@@ -28,6 +28,7 @@ mod import;
 mod import_plan;
 mod inferred;
 pub mod json;
+mod local;
 mod methods;
 mod mismatch;
 mod modules;
@@ -148,6 +149,7 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
             hidden::<SE, signature_define::SignatureDefine>(),
         ),
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
+        ("__lucash_local", hidden::<SE, local::Local>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),
         ("__lucash_needs", hidden::<SE, needs::Needs>()),
