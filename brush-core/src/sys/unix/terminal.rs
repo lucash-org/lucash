@@ -41,7 +41,9 @@ impl Config {
     /// * `settings` - The high-level terminal settings to apply to this configuration.
     pub fn update(&mut self, settings: &terminal::Settings) {
         if settings.raw_input {
+            let tostop = self.termios.local_flags & nix::sys::termios::LocalFlags::TOSTOP;
             nix::sys::termios::cfmakeraw(&mut self.termios);
+            self.termios.local_flags |= tostop;
         }
 
         if let Some(echo_input) = &settings.echo_input {
@@ -167,4 +169,36 @@ pub fn get_columns(file: &openfiles::OpenFile) -> Option<usize> {
     let fd = file.try_borrow_as_fd().ok()?;
     let (terminal_size::Width(columns), _) = terminal_size::terminal_size_of(fd)?;
     Some(usize::from(columns))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+    use nix::sys::termios::LocalFlags;
+
+    fn local_flags_after_raw_input(initial: LocalFlags) -> LocalFlags {
+        // SAFETY: termios is plain data, and all zero bits are a valid value of it.
+        let mut termios: nix::libc::termios = unsafe { std::mem::zeroed() };
+        termios.c_lflag = initial.bits();
+        let mut config = Config {
+            termios: termios.into(),
+        };
+        config.update(&crate::terminal::Settings::builder().raw_input(true).build());
+        config.termios.local_flags
+    }
+
+    #[test]
+    fn raw_input_keeps_tostop_when_it_is_set() {
+        let flags =
+            local_flags_after_raw_input(LocalFlags::TOSTOP | LocalFlags::ICANON | LocalFlags::ECHO);
+        assert!(flags.contains(LocalFlags::TOSTOP));
+        assert!(!flags.contains(LocalFlags::ICANON));
+    }
+
+    #[test]
+    fn raw_input_leaves_tostop_unset_when_it_is_unset() {
+        let flags = local_flags_after_raw_input(LocalFlags::ICANON | LocalFlags::ECHO);
+        assert!(!flags.contains(LocalFlags::TOSTOP));
+        assert!(!flags.contains(LocalFlags::ICANON));
+    }
 }
