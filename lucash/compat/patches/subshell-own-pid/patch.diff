@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 10f6e86901f36a75f8df2ac7ab764a706670785f..72c660b949bfc6c353d57aa3894c32cf9ed67798 100644
+index 418f9c280b354c6d73a8f7eb210076394eeed29d..be9ab07f6c4f3a3caad3bc0acccb6998a5802972 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -164,6 +164,9 @@ fn send_signal(

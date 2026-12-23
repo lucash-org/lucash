@@ -262,9 +262,9 @@ mod tests {
             .collect();
         for option in ["-s", "-n", "-l", "-L"] {
             assert!(
-                option_lines.iter().any(|line| line
-                    .split([' ', ','])
-                    .any(|word| word == option)),
+                option_lines
+                    .iter()
+                    .any(|line| line.split([' ', ',']).any(|word| word == option)),
                 "help kill does not list {option}:\n{help}"
             );
         }

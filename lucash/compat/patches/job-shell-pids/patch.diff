@@ -73,7 +73,7 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..7805d1d3e7ed6ff04941a85364db5985
              }
          } else {
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 14c07e70ed1408cc90f44242eb1bfff260418d9f..10f6e86901f36a75f8df2ac7ab764a706670785f 100644
+index e6e014ee43bafe9465740531953ee38fe34fca1d..418f9c280b354c6d73a8f7eb210076394eeed29d 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -164,6 +164,15 @@ fn send_signal(
