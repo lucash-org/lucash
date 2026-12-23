@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 3866250736468c270419676c069479e39c7379ee..f8e2502ca76b02c606b443f8b9f9a1302c3f61d1 100644
+index 10f6e86901f36a75f8df2ac7ab764a706670785f..72c660b949bfc6c353d57aa3894c32cf9ed67798 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
-@@ -144,6 +144,9 @@ fn send_signal(
+@@ -164,6 +164,9 @@ fn send_signal(
      let Ok(pid) = operand.parse() else {
          return Err(format!("`{operand}': not a pid or valid job spec"));
      };

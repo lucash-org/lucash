@@ -24,10 +24,10 @@ index 7805d1d3e7ed6ff04941a85364db5985660af9df..19144456c9753c15fdcf1deebc099bf2
                  context.shell.jobs_mut().remove_ended(id, exit_code);
              }
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index f8e2502ca76b02c606b443f8b9f9a1302c3f61d1..70e7cab0dc8cb106d56a131c4a027ab80f7006d5 100644
+index 72c660b949bfc6c353d57aa3894c32cf9ed67798..2fe9f9f187a3e8594ad0df1a9d67865453d19cb0 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
-@@ -136,7 +136,9 @@ fn send_signal(
+@@ -156,7 +156,9 @@ fn send_signal(
          };
          let sent = match signal {
              Some(signal) => job.kill(signal),
