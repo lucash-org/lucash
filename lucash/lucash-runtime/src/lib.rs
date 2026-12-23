@@ -35,10 +35,10 @@ mod modules;
 mod needs;
 mod operators;
 mod packages;
-pub mod packed_arena;
+pub use ::packed_arena::packed_arena;
 mod packed_command;
 mod packed_term_command;
-pub mod packed_terms;
+pub use ::packed_arena::packed_terms;
 mod place;
 mod quiet_check;
 mod require;
@@ -167,6 +167,7 @@ fn packed_builtins<SE: brush_core::ShellExtensions>()
     packed_command::builtins()
         .into_iter()
         .chain(packed_term_command::builtins())
+        .chain(packed_term_command::deep_builtins())
         .map(|(name, registration)| (name, registration.hidden()))
 }
 
