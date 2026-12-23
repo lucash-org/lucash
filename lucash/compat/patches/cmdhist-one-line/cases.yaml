@@ -98,3 +98,22 @@ cases:
       second
       EOF
       history
+
+  - name: "cmdhist joins the lines after a here document"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      {
+      cat <<EOF
+      first
+      EOF
+      echo b
+      }
+      if true; then
+      cat <<'END'
+      x
+      END
+      fi
+      history
