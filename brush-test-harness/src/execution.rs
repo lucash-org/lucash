@@ -351,4 +351,28 @@ mod tests {
         let result = test_case.run_command_with_stdin(cmd).unwrap();
         assert!(!result.exit_status.success(), "the shell inherited fd {fd}");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn shell_does_not_run_when_it_cannot_get_a_session_of_its_own() {
+        use std::os::unix::process::CommandExt;
+
+        let marker = assert_fs::TempDir::new().unwrap();
+        let ran = marker.path().join("ran");
+        let mut cmd = std::process::Command::new("sh");
+        cmd.arg("-c").arg(format!("touch '{}'", ran.display()));
+        // SAFETY: the closure runs in the child between fork and exec. It only makes a syscall.
+        unsafe {
+            cmd.pre_exec(|| {
+                let own = nix::unistd::Pid::from_raw(0);
+                nix::unistd::setpgid(own, own)?;
+                Ok(())
+            });
+        }
+
+        let test_case: super::TestCase = yaml_serde::from_str("{}").unwrap();
+        let result = test_case.run_command_with_stdin(cmd);
+        assert!(result.is_err(), "the shell started outside a session of its own");
+        assert!(!ran.exists(), "the shell ran outside a session of its own");
+    }
 }
