@@ -201,4 +201,30 @@ mod tests {
         let output = command.output().unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "64");
     }
+
+    /// A program forked between the two steps of `ulimit -Sn 80`, after `setrlimit` and before
+    /// the saved soft limit is cleared, gets the soft limit from before the change or after it,
+    /// never the limit that the shell raised for itself.
+    #[test]
+    fn a_program_forked_while_ulimit_runs_gets_the_old_or_the_new_limit() {
+        if !in_own_process(
+            "sys::unix::resource::tests::a_program_forked_while_ulimit_runs_gets_the_old_or_the_new_limit",
+        ) {
+            return;
+        }
+        let (_, hard) = getrlimit(Resource::RLIMIT_NOFILE).unwrap();
+        assert!(hard > 128, "the hard limit is too low for the test");
+        setrlimit(Resource::RLIMIT_NOFILE, 64, hard).unwrap();
+        assert!(super::raise_open_files());
+        setrlimit(Resource::RLIMIT_NOFILE, 80, hard).unwrap();
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", "ulimit -Sn"]);
+        command.keep_user_open_files();
+        let output = command.output().unwrap();
+        let soft = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        assert!(
+            soft == "64" || soft == "80",
+            "the program got the soft limit {soft}"
+        );
+    }
 }
