@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index 36046365ffe2ffac339cba24866de1688b018836..e064f2168bed05f2d53bb40acb8b3c60932b508c 100644
+index 36046365ffe2ffac339cba24866de1688b018836..d00a3af48c8973dd415f2cf252251ffa65a7944e 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
 @@ -82,6 +82,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -80,7 +80,7 @@ index 36046365ffe2ffac339cba24866de1688b018836..e064f2168bed05f2d53bb40acb8b3c60
 +            break;
 +        }
 +        if op.starts_with("<<") && op != "<<<" {
-+            let delimiter: String = word.chars().filter(|c| !"'\"\\".contains(*c)).collect();
++            let delimiter = brush_parser::unquote_str(word);
 +            end = here_doc_end(command, end, &delimiter, op == "<<-");
 +        }
 +    }

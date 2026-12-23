@@ -207,7 +207,7 @@ fn join_after_here_docs(command: &str, tokens: &[brush_parser::Token]) -> String
             break;
         }
         if op.starts_with("<<") && op != "<<<" {
-            let delimiter: String = word.chars().filter(|c| !"'\"\\".contains(*c)).collect();
+            let delimiter = brush_parser::unquote_str(word);
             end = here_doc_end(command, end, &delimiter, op == "<<-");
         }
     }
