@@ -144,10 +144,10 @@ index f0ec45f17999b86c7908afb022f86c2bef37b574..a45a6a67a282f3a56c74dc6ed197d92e
              let TrapSignal::Signal(native) = signal else {
 diff --git a/brush-core/src/subshells.rs b/brush-core/src/subshells.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1557627ceb5aa1989adc86d587a5fdefeb066de
+index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec1a228a32
 --- /dev/null
 +++ b/brush-core/src/subshells.rs
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,110 @@
 +//! The process IDs of subshells, which run in the shell's process, and the signals that
 +//! `kill` sends to them.
 +
@@ -251,7 +251,10 @@ index 0000000000000000000000000000000000000000..c1557627ceb5aa1989adc86d587a5fde
 +
 +    #[test]
 +    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
-+        assert_eq!(next_subshell_pid(FIRST_SUBSHELL_PID), FIRST_SUBSHELL_PID + 1);
++        assert_eq!(
++            next_subshell_pid(FIRST_SUBSHELL_PID),
++            FIRST_SUBSHELL_PID + 1
++        );
 +        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
 +    }
 +}

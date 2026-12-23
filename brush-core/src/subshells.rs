@@ -101,7 +101,10 @@ mod tests {
 
     #[test]
     fn subshell_pids_stay_above_the_process_ids_of_the_system() {
-        assert_eq!(next_subshell_pid(FIRST_SUBSHELL_PID), FIRST_SUBSHELL_PID + 1);
+        assert_eq!(
+            next_subshell_pid(FIRST_SUBSHELL_PID),
+            FIRST_SUBSHELL_PID + 1
+        );
         assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
     }
 }
