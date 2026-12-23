@@ -29,3 +29,9 @@ cases:
       set -u
       x=$(< "$nope")
       echo "after $?"
+
+  - name: "An expansion error in the file of $(<file) drops the line"
+    ignore_stderr: true
+    stdin: |
+      x=$(< "$((1/0))"); echo "same line: $?"
+      echo "next line"

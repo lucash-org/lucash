@@ -1014,8 +1014,7 @@ async fn run_substitution_command(
     if let Ok(program) = &parse_result {
         if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
             if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
-                if err.is_fatal()
-                    || matches!(err.kind(), error::ErrorKind::FunctionSubstitutionFlow(..))
+                if err.is_fatal() || !matches!(err.kind(), error::ErrorKind::RedirectionFailure(..))
                 {
                     return Err(err);
                 }
