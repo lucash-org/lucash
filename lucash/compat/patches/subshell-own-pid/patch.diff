@@ -144,10 +144,10 @@ index f0ec45f17999b86c7908afb022f86c2bef37b574..a45a6a67a282f3a56c74dc6ed197d92e
              let TrapSignal::Signal(native) = signal else {
 diff --git a/brush-core/src/subshells.rs b/brush-core/src/subshells.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988afecf056
+index 0000000000000000000000000000000000000000..c1557627ceb5aa1989adc86d587a5fdefeb066de
 --- /dev/null
 +++ b/brush-core/src/subshells.rs
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,107 @@
 +//! The process IDs of subshells, which run in the shell's process, and the signals that
 +//! `kill` sends to them.
 +
@@ -178,9 +178,10 @@ index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988
 +impl SubshellProcess {
 +    /// Gives a new subshell a process ID of its own.
 +    pub(crate) fn new() -> Self {
-+        let pid = NEXT_PID.fetch_add(1, Ordering::Relaxed);
 +        let mailbox = Arc::new(Mailbox::default());
 +        let mut subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
++        let pid = NEXT_PID.load(Ordering::Relaxed);
++        NEXT_PID.store(next_subshell_pid(pid), Ordering::Relaxed);
 +        subshells.retain(|(_, mailbox)| mailbox.strong_count() > 0);
 +        subshells.push((pid, Arc::downgrade(&mailbox)));
 +        drop(subshells);
@@ -231,6 +232,28 @@ index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988
 +    }
 +    drop(subshells);
 +    found
++}
++
++/// Returns the process ID that the subshell after the one with `pid` gets. After the highest
++/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a
++/// process group for those.
++const fn next_subshell_pid(pid: ProcessId) -> ProcessId {
++    if pid == ProcessId::MAX {
++        FIRST_SUBSHELL_PID
++    } else {
++        pid + 1
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{FIRST_SUBSHELL_PID, ProcessId, next_subshell_pid};
++
++    #[test]
++    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
++        assert_eq!(next_subshell_pid(FIRST_SUBSHELL_PID), FIRST_SUBSHELL_PID + 1);
++        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
++    }
 +}
 diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
 index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c50658507c447 100644
