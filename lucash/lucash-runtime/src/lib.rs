@@ -157,11 +157,19 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
     .into_iter()
     .chain(wasm_builtins())
     .chain(platform_builtins())
-    .chain(packed_command::builtins())
-    .chain(packed_term_command::builtins())
-    .chain(packed_term_command::deep_builtins())
+    .chain(packed_builtins())
     .map(|(name, registration)| (String::from(name), registration))
     .collect()
+}
+
+/// Returns the builtins of the packed arenas, which the shell does not list.
+fn packed_builtins<SE: brush_core::ShellExtensions>()
+-> impl Iterator<Item = (&'static str, Registration<SE>)> {
+    packed_command::builtins()
+        .into_iter()
+        .chain(packed_term_command::builtins())
+        .chain(packed_term_command::deep_builtins())
+        .map(|(name, registration)| (name, registration.hidden()))
 }
 
 /// Returns the builtins that run WebAssembly code.
