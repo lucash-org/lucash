@@ -85,10 +85,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
         for spec in &self.job_specs {
             let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
                 Some(job) => {
-                    let ended = job
-                        .note_final_status()
-                        .ok()
-                        .and_then(|()| job.final_status());
+                    let ended = match job.poll_done()? {
+                        Some(result) => result.ok().map(|result| result.exit_code),
+                        None => job.final_status(),
+                    };
                     (Some(job.id), ended)
                 }
                 None => (None, None),

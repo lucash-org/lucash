@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 363d3c217541e17d47f44d95d828fc0d759e8989..5895ae9061be7bce25d3e1bc317cea74a1744f56 100644
+index 363d3c217541e17d47f44d95d828fc0d759e8989..7805d1d3e7ed6ff04941a85364db5985660af9df 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
 @@ -49,22 +49,44 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
@@ -43,10 +43,10 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..5895ae9061be7bce25d3e1bc317cea74
 -                None => None,
 +            let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
 +                Some(job) => {
-+                    let ended = job
-+                        .note_final_status()
-+                        .ok()
-+                        .and_then(|()| job.final_status());
++                    let ended = match job.poll_done()? {
++                        Some(result) => result.ok().map(|result| result.exit_code),
++                        None => job.final_status(),
++                    };
 +                    (Some(job.id), ended)
 +                }
 +                None => (None, None),
