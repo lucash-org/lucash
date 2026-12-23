@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 22c9ff217d311b3e75419790ac574591b05e328a..8a41ebfcc2d929015d2f659859e5de7cebc66aef 100644
+index 6603a1a77b2b9805966ef6fec24a3919034689c0..cabb4f695c3d293a67644948f77cb963aac2f089 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -143,6 +143,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -123,6 +123,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                  return self.end_for_signal(signal).await.map(Some);
              }
          }

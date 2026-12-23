@@ -63,3 +63,34 @@ cases:
       x=$(echo "$BASHPID")
       [ "$x" != "$$" ] && echo differ
       echo "$BASHPID" | { read -r y; [ "$y" != "$$" ] && echo differ; }
+
+  - name: "set lists the same BASHPID in each subshell"
+    stdin: |
+      a=$( (set -o posix; set) | grep '^BASHPID=' )
+      b=$( (set -o posix; set) | grep '^BASHPID=' )
+      [ "$a" = "$b" ] && echo same
+      : "$BASHPID"
+      a=$( (set -o posix; set) | grep '^BASHPID=' )
+      b=$( (set -o posix; set) | grep '^BASHPID=' )
+      [ "$a" = "$b" ] && echo same
+
+  - name: "each way to read BASHPID in a subshell gives the same value"
+    stdin: |
+      (
+        d=$BASHPID
+        [ "$d" != "$$" ] && echo not-the-shell
+        n=BASHPID; [ "${!n}" = "$d" ] && echo indirect
+        declare -n r=BASHPID; [ "$r" = "$d" ] && echo nameref
+        [ "$((BASHPID))" = "$d" ] && echo arithmetic
+        (( x = BASHPID )); [ "$x" = "$d" ] && echo arithmetic-assignment
+        declare -p BASHPID > declared; [ "$(< declared)" = "declare -i BASHPID=\"$d\"" ] && echo declare
+        rm declared
+        [ "${BASHPID:-0}" = "$d" ] && echo operator
+        [ "${#BASHPID}" = "${#d}" ] && echo length
+        [[ -v BASHPID ]] && echo is-set
+      )
+
+  - name: "an assignment to BASHPID has no effect, and unset removes it"
+    stdin: |
+      ( d=$BASHPID; BASHPID=5; [ "$BASHPID" = "$d" ] && echo kept )
+      ( unset BASHPID; echo "[${BASHPID-unset}]"; BASHPID=7; echo "[$BASHPID]" )

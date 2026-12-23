@@ -29,7 +29,7 @@ index 371942d96ae46c3b0b2965358b4177b2a4b2b3d9..4af66edbbc34b8dfe48e9ecabb5b451f
                  .iter()
                  .flat_map(|value| value.split(':'))
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index eba157396946a5d0d319be1e0ec73260d237b305..657b7155728c0ced5226870817d01786e4605b42 100644
+index 19f7b5154c67cef2bfd5605bc21b73c86f9436a5..687e849da6a776fecaefd1be080faed82cdf88db 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -155,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -51,7 +51,7 @@ index eba157396946a5d0d319be1e0ec73260d237b305..657b7155728c0ced5226870817d01786
              parser_impl: self.parser_impl,
              key_bindings: self.key_bindings.clone(),
              history: self.history.clone(),
-@@ -439,6 +444,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -437,6 +442,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
      pub(crate) const fn command_number(&self) -> usize {
          self.command_number
      }
@@ -105,10 +105,10 @@ index f3b99b13812f0fa2fd1e5f7b0963777a121d05ff..567255034b78aef7469de3e75ff48633
  
      /// Resolves a command name by searching the shell's current PATH.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 8a41ebfcc2d929015d2f659859e5de7cebc66aef..85b52ef45047cdbce9fee59b75f0a0199373cd21 100644
+index cabb4f695c3d293a67644948f77cb963aac2f089..92905c1b8472c520c50e5d4a78408bf57f8716af 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -433,6 +433,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -413,6 +413,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          text: String,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {

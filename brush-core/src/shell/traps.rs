@@ -36,26 +36,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
-    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
-    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
-        self.subshell_process.as_ref().map_or_else(
-            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
-            crate::subshells::SubshellProcess::pid,
-        )
-    }
-
-    /// Gives `$BASHPID` the process ID of the shell.
-    pub(crate) fn update_bash_pid(&mut self) {
-        let pid = self.bash_pid().to_string();
-        let _ = self.env_mut().update_or_add(
-            "BASHPID",
-            crate::variables::ShellValueLiteral::Scalar(pid),
-            |_| Ok(()),
-            crate::env::EnvironmentLookup::Anywhere,
-            crate::env::EnvironmentScope::Global,
-        );
-    }
-
     /// Acts on each signal that `kill` sent to this subshell: runs its trap, or ignores it, or
     /// ends the subshell with the status of the signal. Returns the result that ends it.
     async fn run_subshell_signals(

@@ -173,7 +173,7 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
 
 impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
     fn clone(&self) -> Self {
-        let mut subshell = Self {
+        Self {
             error_formatter: self.error_formatter.clone(),
             process_launcher: self.process_launcher.clone(),
             task_spawner: self.task_spawner.clone(),
@@ -224,9 +224,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             depth: self.depth + 1,
             command_number: self.command_number,
             subshell_process: Some(crate::subshells::SubshellProcess::new()),
-        };
-        subshell.update_bash_pid();
-        subshell
+        }
     }
 }
 
@@ -661,6 +659,14 @@ impl<SE: extensions::ShellExtensions> ShellState for Shell<SE> {
     /// Returns the product display name for this shell.
     pub fn product_display_str(&self) -> Option<&str> {
         self.product_display_str.as_deref()
+    }
+
+    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
+    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
+        self.subshell_process.as_ref().map_or_else(
+            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
+            crate::subshells::SubshellProcess::pid,
+        )
     }
 }
 

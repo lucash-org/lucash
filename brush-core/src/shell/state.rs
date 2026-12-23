@@ -121,4 +121,9 @@ pub trait ShellState {
 
     /// Returns the product display name for this shell.
     fn product_display_str(&self) -> Option<&str>;
+
+    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
+    fn bash_pid(&self) -> crate::sys::process::ProcessId {
+        crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0)
+    }
 }
