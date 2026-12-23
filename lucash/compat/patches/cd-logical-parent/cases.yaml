@@ -44,3 +44,13 @@ cases:
       cd link
       rmdir "${base}/real/sub"
       cd ..; echo "rc=$? ${PWD##*/}"
+
+  - name: "cd .. from a deleted directory follows a chain of symlinks to its physical parent"
+    stdin: |
+      base=$PWD
+      mkdir -p real/sub
+      ln -s "${base}/real/sub" link1
+      ln -s "${base}/link1" link2
+      cd link2
+      rmdir "${base}/real/sub"
+      cd ..; echo "rc=$? ${PWD##*/}"

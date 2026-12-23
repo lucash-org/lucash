@@ -67,11 +67,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(lexical) = lexical_dir(&abs_path) {
             return lexical;
         }
-        let cwd = self.working_dir();
-        let cwd = std::fs::read_link(cwd).map_or_else(
-            |_| cwd.to_path_buf(),
-            |link| cwd.parent().unwrap_or(cwd).join(link),
-        );
+        let mut cwd = self.working_dir().to_path_buf();
+        for _ in 0..40 {
+            let Ok(link) = std::fs::read_link(&cwd) else {
+                break;
+            };
+            cwd = cwd
+                .parent()
+                .map_or_else(|| link.clone(), |parent| parent.join(&link));
+        }
         let after_parent = target
             .strip_prefix(".")
             .unwrap_or(target)
