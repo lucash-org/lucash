@@ -20,3 +20,12 @@ cases:
       ulimit -Sn 80
       ulimit -Sn
       sh -c 'ulimit -Sn'
+
+  - name: "A redirection in the shell itself still meets the soft limit"
+    ignore_stderr: true
+    stdin: |
+      ulimit -Sn 16
+      cmd="true"
+      for i in $(seq 3 25); do cmd="$cmd $i</dev/null"; done
+      eval "$cmd"
+      echo "rc=$?"

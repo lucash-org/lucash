@@ -31,7 +31,14 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
 
     let mut command = tokio::process::Command::from(compose_std_command(command)?);
     command.kill_on_drop(kill_on_drop);
-    let child = crate::sys::resource::with_more_open_files(|| command.spawn())?;
+    let mut kept = crate::sys::resource::user_open_files().is_some();
+    let child = crate::sys::resource::with_more_open_files(|| {
+        if !kept && crate::sys::resource::user_open_files().is_some() {
+            command.as_std_mut().keep_user_open_files();
+            kept = true;
+        }
+        command.spawn()
+    })?;
 
     #[expect(clippy::cast_possible_wrap)]
     let pid = child.id().map(|id| id as ProcessId);

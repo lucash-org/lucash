@@ -88,13 +88,12 @@ impl CommandFgControlExt for std::process::Command {
         let Some(soft) = crate::sys::resource::user_open_files() else {
             return;
         };
-        let Ok((_, hard)) = getrlimit(Resource::RLIMIT_NOFILE) else {
-            return;
-        };
-        // SAFETY: setrlimit is async-signal-safe, and the closure allocates nothing.
+        // SAFETY: getrlimit and setrlimit are single system calls on the Unix platforms that
+        // brush supports, and the closure allocates nothing.
         unsafe {
             self.pre_exec(move || {
-                let _ = setrlimit(Resource::RLIMIT_NOFILE, soft, hard);
+                let (_, hard) = getrlimit(Resource::RLIMIT_NOFILE)?;
+                setrlimit(Resource::RLIMIT_NOFILE, soft.min(hard), hard)?;
                 Ok(())
             });
         }

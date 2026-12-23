@@ -30,8 +30,19 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
     std::time::Duration::new(time.tv_sec() as u64, time.tv_usec() as u32 * 1000)
 }
 
-/// The soft limit of open files that the user set, while the shell runs with a higher one.
+/// The soft limit of open files that the user set, while the shell runs with a higher one. Its
+/// lock also covers each change of the limit, so that raises and `ulimit` do not race.
 static USER_OPEN_FILES: std::sync::Mutex<Option<nix::libc::rlim_t>> = std::sync::Mutex::new(None);
+
+/// The number of raises so far, so that an operation that failed during another raise tries
+/// again.
+static RAISES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn user_open_files_lock() -> std::sync::MutexGuard<'static, Option<nix::libc::rlim_t>> {
+    USER_OPEN_FILES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Runs `op`, and when it fails because the process has as many open files as its soft limit
 /// allows, raises that limit toward the hard limit and runs `op` again. The shell runs its
@@ -40,57 +51,67 @@ static USER_OPEN_FILES: std::sync::Mutex<Option<nix::libc::rlim_t>> = std::sync:
 pub(crate) fn with_more_open_files<T>(
     mut op: impl FnMut() -> std::io::Result<T>,
 ) -> std::io::Result<T> {
+    use std::sync::atomic::Ordering;
     loop {
+        let raises = RAISES.load(Ordering::Acquire);
         match op() {
-            Err(err) if err.raw_os_error() == Some(nix::libc::EMFILE) && raise_open_files() => {}
+            Err(err)
+                if err.raw_os_error() == Some(nix::libc::EMFILE)
+                    && (RAISES.load(Ordering::Acquire) != raises || raise_open_files()) => {}
             result => return result,
         }
     }
 }
 
-/// Doubles the soft limit of open files, up to the hard limit. Returns whether it rose.
+/// Raises the soft limit of open files toward the hard limit: by doubling it, or by a smaller
+/// step where the system caps it below the hard limit, as macOS does. Returns whether it rose.
+#[expect(
+    clippy::significant_drop_tightening,
+    reason = "the lock covers the change of the limit"
+)]
 fn raise_open_files() -> bool {
     use nix::sys::resource::{Resource, getrlimit, setrlimit};
+    let mut user = user_open_files_lock();
     let Ok((soft, hard)) = getrlimit(Resource::RLIMIT_NOFILE) else {
         return false;
     };
-    let raised = soft.saturating_mul(2).min(hard);
-    if raised <= soft || setrlimit(Resource::RLIMIT_NOFILE, raised, hard).is_err() {
-        return false;
+    let mut step = soft.min(hard.saturating_sub(soft));
+    while step > 0 {
+        if setrlimit(Resource::RLIMIT_NOFILE, soft + step, hard).is_ok() {
+            user.get_or_insert(soft);
+            RAISES.fetch_add(1, std::sync::atomic::Ordering::Release);
+            return true;
+        }
+        step /= 2;
     }
-    let mut user = USER_OPEN_FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    user.get_or_insert(soft);
-    true
+    false
 }
 
 /// Returns the soft limit of open files that the user set, if the shell raised its own.
 pub(crate) fn user_open_files() -> Option<nix::libc::rlim_t> {
-    *USER_OPEN_FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    *user_open_files_lock()
 }
 
 /// Returns the soft and hard limits of open files as the user set them.
 pub fn open_files_limit() -> std::io::Result<(u64, u64)> {
+    let user = user_open_files_lock();
     let (soft, hard) = nix::sys::resource::getrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE)?;
-    Ok((
-        limit_to_u64(user_open_files().unwrap_or(soft)),
-        limit_to_u64(hard),
-    ))
+    Ok((limit_to_u64(user.unwrap_or(soft)), limit_to_u64(hard)))
 }
 
 /// Sets the limits of open files that the user asks for, which ends a raise of the shell's own.
+#[expect(
+    clippy::significant_drop_tightening,
+    reason = "the lock covers the change of the limit"
+)]
 pub fn set_open_files_limit(soft: u64, hard: u64) -> std::io::Result<()> {
+    let mut user = user_open_files_lock();
     nix::sys::resource::setrlimit(
         nix::sys::resource::Resource::RLIMIT_NOFILE,
         u64_to_limit(soft),
         u64_to_limit(hard),
     )?;
-    *USER_OPEN_FILES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *user = None;
     Ok(())
 }
 
