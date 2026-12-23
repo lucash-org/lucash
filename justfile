@@ -28,7 +28,7 @@ lint:
 test:
     cargo test {{ lucash_packages }}
 
-# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet, compat queue.
+# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet, compat queue, vendored crates.
 guardrails:
     scripts/lucash/check-file-length.sh
     scripts/lucash/check-comments.sh
@@ -37,6 +37,8 @@ guardrails:
     scripts/lucash/compat.sh check
     scripts/lucash/compat-queue.sh check
     scripts/lucash/test/compat-queue-test.sh
+    scripts/lucash/check-vendor.sh
+    scripts/lucash/test/check-vendor-test.sh
     scripts/lucash/test/compat-measure-test.sh
 
 # Check the standard library in lucash/std at the strong level, then run its lest tests with no network.

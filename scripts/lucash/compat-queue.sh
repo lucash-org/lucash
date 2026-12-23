@@ -146,11 +146,16 @@ check_cases_file() {
 
 check_patch_paths() {
   local id=$1
-  local path lucash_path
+  local path lucash_path vendored_path
   while IFS= read -r path; do
     for lucash_path in "${lucash_paths[@]}"; do
       if [[ "${path}" == "${lucash_path}" || "${path}" == "${lucash_path}"/* ]]; then
         report_error "the patch ${id} changes ${path}, which is a lucash path. A compat patch changes only brush files."
+      fi
+    done
+    for vendored_path in "${vendored_paths[@]}"; do
+      if [[ "${path}" == "${vendored_path}" || "${path}" == "${vendored_path}"/* ]]; then
+        report_error "the patch ${id} changes ${path}, which is a vendored path. Change a copied crate with its patch in lucash/vendor."
       fi
     done
   done < <(sed -n 's|^diff --git a/\([^ ]*\) b/.*|\1|p' "${patches_dir}/${id}/patch.diff")

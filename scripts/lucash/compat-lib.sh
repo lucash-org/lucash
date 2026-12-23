@@ -29,8 +29,16 @@ readonly lucash_paths=(
   Cargo.lock
 )
 
+# The copies of third-party crates, each at an exact path. Their files are neither
+# brush files nor lucash files: no compat patch and no glue changes them.
+# scripts/lucash/check-vendor.sh checks each copy against its crates.io source and
+# its patch in lucash/vendor.
+readonly vendored_paths=(
+  vendor/crossterm
+)
+
 brush_pathspec=(.)
-for lucash_path in "${lucash_paths[@]}"; do
+for lucash_path in "${lucash_paths[@]}" "${vendored_paths[@]}"; do
   brush_pathspec+=(":(exclude)${lucash_path}")
 done
 readonly brush_pathspec

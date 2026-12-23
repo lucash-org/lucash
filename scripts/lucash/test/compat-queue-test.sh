@@ -596,4 +596,37 @@ test_sync_stops_on_a_glue_conflict_and_continues_after_the_fix() {
   assert_status 0
 }
 
+test_fork_diff_and_absorb_leave_out_a_vendored_path() {
+  add_patch p1 12
+  mkdir -p vendor/crossterm
+  seq -f 'vendored line %g' 1 400 >vendor/crossterm/lib.rs
+  git add -A
+  git commit -qm "copy a crate"
+  run scripts/lucash/check-fork-diff.sh
+  assert_status 0
+  echo "changed" >>vendor/crossterm/lib.rs
+  replace_line brush-core/src/lib.rs "line 25" "line 25 fixed"
+  run queue absorb p1
+  assert_status 0
+  assert_not_contains "$(cat lucash/compat/patches/p1/patch.diff)" "vendor/crossterm"
+  assert_contains "$(cat lucash/compat/patches/p1/patch.diff)" "line 25 fixed"
+}
+
+test_check_fails_for_a_patch_that_changes_a_vendored_path() {
+  add_patch p1 12
+  cat >>lucash/compat/patches/p1/patch.diff <<'EOF'
+diff --git a/vendor/crossterm/lib.rs b/vendor/crossterm/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/vendor/crossterm/lib.rs
+@@ -0,0 +1 @@
++a vendored line
+EOF
+  git add -A
+  git commit -qm "a patch that changes a vendored path"
+  run queue check
+  assert_status 1
+  assert_contains "${output}" "vendored path"
+}
+
 run_tests
