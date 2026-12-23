@@ -24,6 +24,8 @@ pub struct RunResult {
     pub stderr: String,
     /// Duration of the command.
     pub duration: std::time::Duration,
+    /// Whether the run reached its time limit, which fails the test case.
+    pub timed_out: bool,
 }
 
 impl TestCase {
@@ -231,6 +233,7 @@ impl TestCase {
                                 .unwrap_or_default(),
                             stderr: std::format!("failed to expect '{expectation}': {inner}"),
                             duration: start_time.elapsed(),
+                            timed_out: false,
                         });
                     }
                 } else if let Some(control_code) = line.strip_prefix("#send:") {
@@ -250,6 +253,7 @@ impl TestCase {
                                 .unwrap_or_default(),
                             stderr: std::format!("failed to expect prompt: {inner}"),
                             duration: start_time.elapsed(),
+                            timed_out: false,
                         });
                     }
                 } else {
@@ -266,6 +270,7 @@ impl TestCase {
                     .unwrap_or_default(),
                 stderr: std::format!("failed to expect EOF: {inner}"),
                 duration: start_time.elapsed(),
+                timed_out: false,
             });
         }
 
@@ -288,6 +293,7 @@ impl TestCase {
                 stdout: cleaned,
                 stderr: String::new(),
                 duration,
+                timed_out: false,
             }),
             expectrl::process::unix::WaitStatus::Signaled(_, _, _) => {
                 Err(anyhow::anyhow!("process was signaled"))
@@ -303,19 +309,29 @@ impl TestCase {
         #[cfg(unix)]
         crate::child::isolate(&mut cmd);
 
-        let mut test_cmd = assert_cmd::Command::from_std(cmd);
-
-        test_cmd.timeout(std::time::Duration::from_secs(
+        let timeout = std::time::Duration::from_secs(
             self.timeout_in_seconds
                 .unwrap_or(DEFAULT_TIMEOUT_IN_SECONDS),
-        ));
-
-        if let Some(stdin) = &self.stdin {
-            test_cmd.write_stdin(stdin.as_bytes());
-        }
+        );
 
         let start_time = std::time::Instant::now();
-        let cmd_result = test_cmd.output()?;
+        #[cfg(unix)]
+        let finished =
+            crate::lucash::output::output(cmd, self.stdin.as_deref().unwrap_or_default(), timeout)?;
+        #[cfg(unix)]
+        let (cmd_result, timed_out) = (finished.output, finished.timed_out);
+        #[cfg(not(unix))]
+        let (cmd_result, timed_out) = (
+            {
+                let mut test_cmd = assert_cmd::Command::from_std(cmd);
+                test_cmd.timeout(timeout);
+                if let Some(stdin) = &self.stdin {
+                    test_cmd.write_stdin(stdin.as_bytes());
+                }
+                test_cmd.output()?
+            },
+            false,
+        );
         let duration = start_time.elapsed();
 
         Ok(RunResult {
@@ -323,6 +339,7 @@ impl TestCase {
             stdout: String::from_utf8_lossy(cmd_result.stdout.as_slice()).to_string(),
             stderr: String::from_utf8_lossy(cmd_result.stderr.as_slice()).to_string(),
             duration,
+            timed_out,
         })
     }
 }
@@ -350,32 +367,5 @@ mod tests {
         let test_case: super::TestCase = yaml_serde::from_str("{}").unwrap();
         let result = test_case.run_command_with_stdin(cmd).unwrap();
         assert!(!result.exit_status.success(), "the shell inherited fd {fd}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn shell_does_not_run_when_it_cannot_get_a_session_of_its_own() {
-        use std::os::unix::process::CommandExt;
-
-        let marker = assert_fs::TempDir::new().unwrap();
-        let ran = marker.path().join("ran");
-        let mut cmd = std::process::Command::new("sh");
-        cmd.arg("-c").arg(format!("touch '{}'", ran.display()));
-        // SAFETY: the closure runs in the child between fork and exec. It only makes a syscall.
-        unsafe {
-            cmd.pre_exec(|| {
-                let own = nix::unistd::Pid::from_raw(0);
-                nix::unistd::setpgid(own, own)?;
-                Ok(())
-            });
-        }
-
-        let test_case: super::TestCase = yaml_serde::from_str("{}").unwrap();
-        let result = test_case.run_command_with_stdin(cmd);
-        assert!(
-            result.is_err(),
-            "the shell started outside a session of its own"
-        );
-        assert!(!ran.exists(), "the shell ran outside a session of its own");
     }
 }

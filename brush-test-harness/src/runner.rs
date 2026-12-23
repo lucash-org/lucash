@@ -333,6 +333,7 @@ fn run_single_test(
         oracle: oracle_comparison,
         expectation: expectation_comparison,
         duration,
+        timed_out: test_result.as_ref().is_some_and(|result| result.timed_out),
     };
 
     let success = !comparison.is_failure();
@@ -378,6 +379,7 @@ fn run_oracle_comparison(
             oracle: oracle_result.duration,
             test: test_result.duration,
         },
+        timed_out: oracle_result.timed_out || test_result.timed_out,
     };
 
     // Compare exit status

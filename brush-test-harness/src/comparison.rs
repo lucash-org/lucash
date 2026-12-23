@@ -111,12 +111,15 @@ pub struct OracleComparison {
     pub temp_dir: DirComparison,
     /// Comparison of durations.
     pub duration: DurationComparison,
+    /// Whether the oracle's run or the test's run reached its time limit.
+    pub timed_out: bool,
 }
 
 impl OracleComparison {
     /// Returns whether this comparison indicates a failure.
     pub const fn is_failure(&self) -> bool {
-        self.exit_status.is_failure()
+        self.timed_out
+            || self.exit_status.is_failure()
             || self.stdout.is_failure()
             || self.stderr.is_failure()
             || self.temp_dir.is_failure()
@@ -136,6 +139,7 @@ impl OracleComparison {
             },
             temp_dir: DirComparison::Ignored,
             duration: DurationComparison::default(),
+            timed_out: false,
         }
     }
 }
@@ -237,12 +241,16 @@ pub struct TestComparison {
     pub expectation: ExpectationComparison,
     /// Duration of the test run.
     pub duration: std::time::Duration,
+    /// Whether the test's run reached its time limit.
+    pub timed_out: bool,
 }
 
 impl TestComparison {
     /// Returns whether this comparison indicates a failure.
     pub fn is_failure(&self) -> bool {
-        self.oracle.as_ref().is_some_and(|o| o.is_failure()) || self.expectation.is_failure()
+        self.timed_out
+            || self.oracle.as_ref().is_some_and(|o| o.is_failure())
+            || self.expectation.is_failure()
     }
 
     /// Creates a skipped comparison.
@@ -251,6 +259,7 @@ impl TestComparison {
             oracle: None,
             expectation: ExpectationComparison::not_specified(),
             duration: std::time::Duration::default(),
+            timed_out: false,
         }
     }
 }
