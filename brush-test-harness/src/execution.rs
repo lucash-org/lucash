@@ -372,7 +372,10 @@ mod tests {
 
         let test_case: super::TestCase = yaml_serde::from_str("{}").unwrap();
         let result = test_case.run_command_with_stdin(cmd);
-        assert!(result.is_err(), "the shell started outside a session of its own");
+        assert!(
+            result.is_err(),
+            "the shell started outside a session of its own"
+        );
         assert!(!ran.exists(), "the shell ran outside a session of its own");
     }
 }
