@@ -24,8 +24,3 @@ pub(crate) fn with_more_open_files<T>(
 ) -> std::io::Result<T> {
     op()
 }
-
-/// Returns no limit of open files: this platform has none to raise.
-pub(crate) const fn user_open_files() -> Option<u64> {
-    None
-}

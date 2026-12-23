@@ -84,18 +84,10 @@ pub trait CommandFgControlExt {
 
 impl CommandFgControlExt for std::process::Command {
     fn keep_user_open_files(&mut self) {
-        use nix::sys::resource::{Resource, getrlimit, setrlimit};
-        let Some(soft) = crate::sys::resource::user_open_files() else {
-            return;
-        };
-        // SAFETY: getrlimit and setrlimit are single system calls on the Unix platforms that
-        // brush supports, and the closure allocates nothing.
+        // SAFETY: the function reads an atomic and makes two system calls; it takes no lock
+        // and allocates nothing.
         unsafe {
-            self.pre_exec(move || {
-                let (_, hard) = getrlimit(Resource::RLIMIT_NOFILE)?;
-                setrlimit(Resource::RLIMIT_NOFILE, soft.min(hard), hard)?;
-                Ok(())
-            });
+            self.pre_exec(crate::sys::resource::restore_user_open_files);
         }
     }
 
