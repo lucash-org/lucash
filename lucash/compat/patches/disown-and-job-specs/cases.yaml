@@ -72,4 +72,4 @@ cases:
     stdin: |
       (exit 0) & sleep 0.2
       sleep 3 >/dev/null 2>&1 & disown -r
-      jobs >listing; wc -l <listing | tr -d ' '; rm listing
+      jobs >listing; wc -l <listing | tr -d ' '; grep -c 'exit 0' <listing; rm listing

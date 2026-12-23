@@ -19,4 +19,6 @@ cases:
       compgen -A command packed_ | grep -c packed_
       help | grep -c packed_
       type -t packed_open
-    expected_stdout: "0\n0\n0\n0\nbuiltin\n"
+      packed_terms_open 4; echo "open: $?"
+      packed_terms_close; echo "close: $?"
+    expected_stdout: "0\n0\n0\n0\nbuiltin\nopen: 0\nclose: 0\n"
