@@ -24,8 +24,9 @@
 #                                        Runs COMMAND with its output in OUTPUT, and
 #                                        once more when the output has no total line.
 #   compat-measure.sh with-limit SECONDS COMMAND...
-#                                        Runs COMMAND, and stops it and its child
-#                                        processes after SECONDS.
+#                                        Runs COMMAND, and stops it after SECONDS: the
+#                                        processes of its group, and each shell that the
+#                                        harness started.
 #
 # The gates: patched brush passes each case that pristine brush passes, and
 # both lucash modes pass each case that patched brush passes. A case that
@@ -72,51 +73,73 @@ command_areas() {
   ' "$1" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 | awk -F'\t' '{ printf "| %s | %d | %d |\n", $2, $1, $3 }'
 }
 
-stop_tree() {
-  local process=$1
-  local child
-  for child in $(pgrep -P "${process}" || true); do
-    stop_tree "${child}"
-  done
-  kill -KILL "${process}" 2>/dev/null || true
-}
-
-watch_process() {
-  local limit=$1
-  local pid_file=$2
-  local stopped_file=$3
-  local waited=0
-  while ((waited < limit)); do
-    sleep 1
-    waited=$((waited + 1))
-  done
-  if [[ ! -s "${pid_file}" ]]; then
-    return
-  fi
-  touch "${stopped_file}"
-  stop_tree "$(cat "${pid_file}")"
-}
-
+# Runs COMMAND, and stops it after SECONDS. The command runs under a leader in a process
+# group of its own, which set -m gives. A timer in that group waits for the leader to report
+# the end of the command. At the limit, the timer sends SIGTERM to its own group: the test
+# harness then kills the group of each shell that it started and did not reap, and exits. The
+# leader catches SIGTERM, and the timer ignores it. When the command ends, or after
+# limit_grace_seconds, the timer sends SIGKILL to its own group.
+#
+# The timer sends each signal with kill 0, to the group of the sender. The sender is alive and
+# in that group, so no other process can have the group ID. The function sends no other signal.
 with_limit() {
   local limit=$1
   shift
-  local pid_file="${scratch}/limit.pid"
-  local stopped_file="${scratch}/limit.stopped"
-  rm -f "${pid_file}" "${stopped_file}"
-  watch_process "${limit}" "${pid_file}" "${stopped_file}" &
-  local watchdog=$!
+  local verdict
+  verdict=$(mktemp "${scratch}/limit.XXXXXX")
   local status=0
-  (
-    echo "${BASHPID}" >"${pid_file}"
-    exec "$@"
-  ) || status=$?
-  kill "${watchdog}" 2>/dev/null || true
-  wait "${watchdog}" 2>/dev/null || true
-  if [[ -f "${stopped_file}" ]]; then
+  set -m
+  (limit_leader "${limit}" "${verdict}" "$@") || status=$?
+  set +m
+  if [[ "$(cat "${verdict}")" == stopped ]]; then
     echo "error: the command ran for more than ${limit} seconds, so it stopped: $*" >&2
     return 1
   fi
   return "${status}"
+}
+
+readonly limit_grace_seconds=10
+
+group_of() {
+  ps -o pgid= -p "$1" | tr -d ' '
+}
+
+limit_leader() {
+  local limit=$1 verdict=$2
+  shift 2
+  if [[ "$(group_of "${BASHPID}")" != "${BASHPID}" ]]; then
+    echo "error: with-limit got no process group of its own, so it does not run: $*" >&2
+    return 2
+  fi
+  trap ':' TERM
+  exec 4> >(limit_timer "${limit}" "${verdict}" "${BASHPID}" >/dev/null 2>&1)
+  local status=0
+  "$@" 4>&- || status=$?
+  trap '' PIPE
+  echo finished >&4 2>/dev/null || true
+  local waits=0
+  until [[ -s "${verdict}" ]] || ((waits >= 100)); do
+    sleep 0.1
+    waits=$((waits + 1))
+  done
+  return "${status}"
+}
+
+limit_timer() {
+  local limit=$1 verdict=$2 leader=$3 line=""
+  trap '' TERM
+  if read -r -t "${limit}" line && [[ "${line}" == finished ]]; then
+    echo released >"${verdict}"
+    return 0
+  fi
+  if [[ "$(group_of "${BASHPID}")" != "${leader}" ]]; then
+    echo stopped >"${verdict}"
+    return 0
+  fi
+  kill -TERM 0
+  read -r -t "${limit_grace_seconds}" line || true
+  echo stopped >"${verdict}"
+  kill -KILL 0
 }
 
 command_signals() {
