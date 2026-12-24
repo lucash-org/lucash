@@ -60,6 +60,12 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 - A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
 - A fix of bash behavior in a brush crate is not glue. Make it a compat patch in `lucash/compat/patches/`, with its own regression cases. `lucash/compat/README.md` tells how.
 - `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
+- A copy of a third-party crate goes in `vendor/<crate>`, only when a fix in that crate cannot wait for upstream. The root `Cargo.toml` replaces the crate with the copy in `[patch.crates-io]`.
+  - The folder `lucash/vendor/<crate>` holds `vendor.ini` (the crate, the version, the crates.io checksum, the git tree of the source, and the reason) and `patch.diff`, the lucash change.
+  - List the path in `vendored_paths` of `scripts/lucash/compat-lib.sh`, and give it the attribute `-text` in `.gitattributes`. No file of the copy can have an `eol`, `filter`, `ident`, or `working-tree-encoding` attribute. The glue and the compat patches do not count the copy.
+  - `scripts/lucash/check-vendor.sh` checks that crates.io gives the checksum of `vendor.ini`, that the archive has it and holds the tree of `vendor.ini`, and that the copy is that tree with `patch.diff` and nothing else. It also checks that `Cargo.lock` takes the crate from the copy, and that `patch.diff` adds and removes 50 lines or fewer together. A binary change, a rename, or a change of mode in `patch.diff` fails.
+  - The check needs the crates.io index entry and the archive. Cargo does not get the archive of a replaced crate, so run `scripts/lucash/fetch-vendor-sources.sh` first. It writes them to `target/vendor-sources`. CI runs it before the guardrails. Without them, the check reads only the crates.io folders (`index.crates.io-*`) of the cargo cache, and never the folder of another registry.
+  - To move a copy to a new version: extract the archive into `vendor/<crate>`, write its tree and checksum in `vendor.ini`, apply `patch.diff` again, write the new `patch.diff`, and run `scripts/lucash/check-vendor.sh`.
 - To add a lucash crate:
   1. Put it in `lucash/<name>/`.
   2. Add it to the workspace members in the root `Cargo.toml`.

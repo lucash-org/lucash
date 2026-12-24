@@ -108,6 +108,10 @@ jobs:
           gh issue create --title "Upstream sync conflict: brush ${SHORT}" --body "${body}"
           exit 1
 
+      - name: Fetch the crates.io sources of the copied crates
+        if: steps.sync.outputs.status == '0'
+        run: scripts/lucash/fetch-vendor-sources.sh
+
       - name: Run the fast gate on the merge
         id: gate
         if: steps.sync.outputs.status == '0'

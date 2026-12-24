@@ -37,6 +37,31 @@ readonly vendored_paths=(
   vendor/crossterm
 )
 
+# The downloads of fetch-vendor-sources.sh: the crates.io index entry and the archive of
+# each copied crate.
+readonly vendor_sources_dir=${LUCASH_VENDOR_SOURCES:-target/vendor-sources}
+
+# Returns whether NAME is a crates.io crate name, which holds no `/` and no `..`.
+valid_crate_name() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]]
+}
+
+# Returns whether VERSION is a semantic version, which holds no `/`.
+valid_crate_version() {
+  [[ $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
+}
+
+# Prints the path of CRATE in the crates.io index, as index.crates.io and cargo use it.
+crates_io_index_path() {
+  local crate=$1
+  case ${#crate} in
+    1) echo "1/${crate}" ;;
+    2) echo "2/${crate}" ;;
+    3) echo "3/${crate:0:1}/${crate}" ;;
+    *) echo "${crate:0:2}/${crate:2:2}/${crate}" ;;
+  esac
+}
+
 brush_pathspec=(.)
 for lucash_path in "${lucash_paths[@]}" "${vendored_paths[@]}"; do
   brush_pathspec+=(":(exclude)${lucash_path}")
