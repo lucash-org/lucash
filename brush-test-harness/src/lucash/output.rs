@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 pub(crate) fn output(mut cmd: Command, input: &str, limit: Duration) -> Result<Finished> {
     let deadline = Instant::now() + limit;
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut child = cmd.stderr(Stdio::piped()).spawn()?;
+    let mut child = super::owned::spawn(cmd.stderr(Stdio::piped()))?;
     let (stdin, input) = (child.stdin.take(), input.to_owned());
     std::thread::spawn(move || stdin.map(|mut stdin| stdin.write_all(input.as_bytes())));
     let (stdout, stderr) = (read(child.stdout.take()), read(child.stderr.take()));
@@ -24,7 +24,7 @@ pub(crate) fn output(mut cmd: Command, input: &str, limit: Duration) -> Result<F
             (Err(error), _) | (_, Err(error)) => return end_group(&mut child).and(Err(error)),
         };
         while Instant::now() < deadline {
-            if let Some(status) = child.try_wait()? {
+            if let Some(status) = super::owned::try_reap(&mut child)? {
                 return Ok(Finished::in_time(status, stdout, stderr));
             }
             std::thread::sleep(Duration::from_millis(5));

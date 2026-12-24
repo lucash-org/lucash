@@ -6,11 +6,16 @@ use std::io::{Read, Result};
 use std::process::{Child, ExitStatus};
 use std::sync::mpsc::{Receiver, channel};
 
-/// Kills the group of `child`, which is not reaped, so the group is its own; then reaps it.
+/// Kills the group of `child`, which is not reaped, so the group is its own; then reaps it and
+/// takes it off the list of `owned`, while the list is locked.
 pub(super) fn end_group(child: &mut Child) -> Result<ExitStatus> {
-    let group = Pid::from_raw(-i32::try_from(child.id()).unwrap_or(i32::MAX));
-    let _ = kill(group, Signal::SIGKILL);
-    child.wait()
+    let mut shells = super::owned::lock();
+    let shell = super::owned::id(child.id());
+    let _ = kill(Pid::from_raw(-shell), Signal::SIGKILL);
+    let status = child.wait()?;
+    shells.retain(|&listed| listed != shell);
+    drop(shells);
+    Ok(status)
 }
 
 /// Reads all of `pipe` on a thread of its own, and sends the result when the pipe closes.

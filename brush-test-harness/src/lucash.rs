@@ -15,7 +15,16 @@ mod output_limit_tests;
 #[cfg(unix)]
 mod output_tests;
 #[cfg(unix)]
+pub(crate) mod owned;
+#[cfg(test)]
+#[cfg(unix)]
+mod owned_tests;
+#[cfg(unix)]
 mod pipes;
+#[cfg(pty)]
+pub(crate) mod pty;
+#[cfg(unix)]
+pub(crate) mod term;
 
 /// Writes `pass`, `fail`, or `skip`, the set name, and the case name for each case,
 /// then a `total` line. A `known_failure` marker does not change the outcome.

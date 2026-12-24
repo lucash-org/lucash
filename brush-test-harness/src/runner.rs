@@ -25,6 +25,8 @@ impl TestRunner {
 
     /// Runs all tests and returns success/failure.
     pub async fn run(&self) -> Result<bool> {
+        #[cfg(unix)]
+        crate::lucash::term::install()?;
         let mut success_count = 0;
         let mut skip_count = 0;
         let mut known_failure_count = 0;

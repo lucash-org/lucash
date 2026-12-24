@@ -216,7 +216,7 @@ impl TestCase {
         let writer = std::io::Cursor::new(&mut log);
 
         let start_time = std::time::Instant::now();
-        let mut p = expectrl::session::log(expectrl::Session::spawn(cmd)?, writer)?;
+        let mut p = crate::lucash::pty::Owned::spawn(cmd, writer)?;
         p.set_echo(true)?;
         if let Some(timeout) = self.timeout_in_seconds {
             p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
@@ -226,6 +226,7 @@ impl TestCase {
             for line in stdin.lines() {
                 if let Some(expectation) = line.strip_prefix("#expect:") {
                     if let Err(inner) = p.expect(expectation) {
+                        drop(p);
                         return Ok(RunResult {
                             exit_status: exited_with(1),
                             stdout: read_expectrl_log(log)
@@ -246,6 +247,7 @@ impl TestCase {
                     }
                 } else if line.trim() == "#expect-prompt" {
                     if let Err(inner) = p.expect("test$ ") {
+                        drop(p);
                         return Ok(RunResult {
                             exit_status: exited_with(1),
                             stdout: read_expectrl_log(log)
@@ -263,6 +265,7 @@ impl TestCase {
         }
 
         if let Err(inner) = p.expect(expectrl::Eof) {
+            drop(p);
             return Ok(RunResult {
                 exit_status: exited_with(1),
                 stdout: read_expectrl_log(log)
@@ -274,28 +277,21 @@ impl TestCase {
             });
         }
 
-        let mut wait_status = p.get_process().status()?;
-
-        if matches!(wait_status, expectrl::process::unix::WaitStatus::StillAlive) {
-            // Try to terminate it safely.
-            p.get_process_mut()
-                .kill(expectrl::process::unix::Signal::SIGTERM)?;
-            wait_status = p.get_process().wait()?;
-        }
+        let wait_status = p.finish()?;
 
         let duration = start_time.elapsed();
         let output = read_expectrl_log(log)?;
         let cleaned = make_expectrl_output_readable(output);
 
         match wait_status {
-            expectrl::process::unix::WaitStatus::Exited(_, code) => Ok(RunResult {
+            Some(expectrl::process::unix::WaitStatus::Exited(_, code)) => Ok(RunResult {
                 exit_status: exited_with(code),
                 stdout: cleaned,
                 stderr: String::new(),
                 duration,
                 timed_out: false,
             }),
-            expectrl::process::unix::WaitStatus::Signaled(_, _, _) => {
+            None | Some(expectrl::process::unix::WaitStatus::Signaled(_, _, _)) => {
                 Err(anyhow::anyhow!("process was signaled"))
             }
             _ => Err(anyhow::anyhow!(
