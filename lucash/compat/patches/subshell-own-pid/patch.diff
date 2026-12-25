@@ -310,7 +310,7 @@ index fcdcc6ffccf9edc433c3f8923c869ab2fafb5b63..739748f85a380410d3e8f356bacee103
      shell.env_mut().set_global("BASHPID", bashpid_var)?;
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index ee24b662d89733815d35507cd2366ada773e2cc7..c17ae1848455affb1835b37fbf6b590381997491 100644
+index e8b18a7a96934fa39be8669a311c3db20a6d048f..20c49ee4c0ac6fa1eb075dc5d92d657000d338cf 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -210,7 +210,6 @@ cases:

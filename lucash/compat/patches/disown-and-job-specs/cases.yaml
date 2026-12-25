@@ -46,7 +46,7 @@ cases:
   - name: "disown of the current job makes the previous job current"
     stdin: |
       set -m
-      sleep 1 &
+      sleep 30 &
       sleep 1 &
       disown %+
       jobs %+ >/dev/null; echo "current: $?"

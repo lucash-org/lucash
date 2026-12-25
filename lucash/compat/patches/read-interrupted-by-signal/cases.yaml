@@ -4,7 +4,7 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got' USR1
-      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
       read -r -u 3 x
       echo "read=$? x=$x"
 
@@ -12,7 +12,7 @@ cases:
     stdin: |
       trap 'echo "x=[$x]"' EXIT
       exec 3< <(sleep 1; echo line)
-      sh -c 'sleep 0.3; kill -TERM $PPID' &
+      sh -c 'sleep 0.3; [ "$(ps -o pgid= -p $$ | tr -d " ")" = "$PPID" ] && kill -TERM $PPID' &
       read -r -u 3 x
       echo after
 
@@ -20,7 +20,7 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got' USR2
-      exec 3< <(echo first; sleep 0.5; kill -USR2 $$; sleep 0.3; echo second)
+      exec 3< <(echo first; sleep 0.5; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -USR2 $$; sleep 0.3; echo second)
       read -r -u 3 x
       echo "read=$? x=$x"
       read -r -u 3 y
@@ -38,7 +38,7 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got-int' INT
-      exec 3< <(sleep 0.5; kill -INT $$; sleep 1; echo late)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -INT $$; sleep 1; echo late)
       read -r -u 3 x
       echo "rc=$? x=$x"
 

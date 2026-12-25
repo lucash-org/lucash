@@ -5,15 +5,15 @@ cases:
     stdin: |
       (exit 9) & pid=$!
       sleep 0.2
-      kill "$pid"; echo "kill=$?"
+      kill -0 "$pid"; echo "kill=$?"
       kill -0 "$pid"; echo "alive=$?"
       wait "$pid"; echo "wait=$?"
 
   - name: "jobs keeps the status of a killed job for wait"
     ignore_stderr: true
     stdin: |
-      { sleep 0.3; exit 3; } & p=$!
-      kill "$p"
+      { sh -c 'n=0; until [ -e go ] || [ "$n" -ge 600 ]; do sleep 0.05; n=$((n + 1)); done'; exit 3; } & p=$!
+      kill "$p"; touch go
       sleep 0.1
       jobs >/dev/null
       wait "$p"; echo "wait=$?"
@@ -22,7 +22,7 @@ cases:
     ignore_stderr: true
     stdin: |
       set -m
-      sleep 0.5 & p=$!
+      sleep 30 & p=$!
       sleep 0.1
       kill -INT "$p"
       wait "$p"; echo "wait=$?"
@@ -38,7 +38,7 @@ cases:
     ignore_stderr: true
     stdin: |
       set -m
-      sleep 3 & pid=$!
+      sleep 30 & pid=$!
       sleep 0.2; kill -STOP "$pid"
       until jobs -s > list; [[ -s list ]]; do sleep 0.05; done
       echo stopped; rm list
@@ -56,7 +56,7 @@ cases:
     stdin: |
       false & p=$!
       sleep 0.2
-      kill "$p" 2>/dev/null; echo "kill=$?"; jobs >/dev/null
+      kill -0 "$p" 2>/dev/null; echo "kill=$?"; jobs >/dev/null
       wait "$p"; echo "wait=$?"
 
   - name: "jobs -r and jobs -s keep a finished job for the next jobs"

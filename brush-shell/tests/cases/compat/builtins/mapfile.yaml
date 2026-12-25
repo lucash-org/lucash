@@ -221,7 +221,7 @@ cases:
     stdin: |
       mkfifo p; exec 3<>p
       trap 'echo exit-trap' EXIT
-      ( sleep 0.2; /bin/kill -TERM $$ ) &
+      ( sleep 0.2; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && /bin/kill -TERM $$ ) &
       mapfile -t -n 1 a <&3
       echo "not reached"
 

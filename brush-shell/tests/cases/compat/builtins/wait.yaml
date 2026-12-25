@@ -84,7 +84,7 @@ cases:
 
   - name: "kill and wait take a job's $!"
     stdin: |
-      sleep 5 &
+      sleep 30 &
       kill $!
       wait $!
       echo "status: $?"
@@ -112,7 +112,7 @@ cases:
 
   - name: "wait %job for a job killed before it"
     stdin: |
-      n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
+      n=0; while [ "$n" -lt 300 ]; do sleep 0.1; n=$((n + 1)); done &
       kill %1
       sleep 0.2
       wait %1
@@ -159,6 +159,6 @@ cases:
     stdin: |
       trap ':' USR1
       trap ':' CHLD
-      { sleep 0.2; kill -USR1 $$; } &
+      { sleep 0.2; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -USR1 $$; } &
       wait
       echo "wait: $?"

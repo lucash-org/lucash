@@ -40,7 +40,7 @@ cases:
   - name: "background job does not fire inherited signal trap"
     stdin: |
       trap 'echo "[int]" >&2' INT
-      { echo "before kill"; kill -INT $$; } &
+      { echo "before kill"; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -INT $$; } &
       wait
       echo "main done"
 

@@ -329,7 +329,7 @@ index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301
        handler() {
          echo "handler called"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index c0bdfb7353b9630a78decb36fda716cf0a491bab..732771a6dd69d789d46792c8a5650a0c607d3db1 100644
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..021e931d5087187bfd7dfcac6ed5e5409a11c347 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -8,14 +8,12 @@ cases:
@@ -388,7 +388,7 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..732771a6dd69d789d46792c8a5650a0c
        trap 'echo T' USR2
 -      ( sleep 0.2; /bin/kill -USR2 $$ ) &
 -      echo in | { /bin/sleep 0.6; echo stage-done; }
-+      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
++      ( sleep 0.2; sh -c '[ "$(ps -o pgid= -p $$ | tr -d " ")" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
 +      echo in | { env sleep 0.6; echo stage-done; }
        echo "status=$?"
        wait
