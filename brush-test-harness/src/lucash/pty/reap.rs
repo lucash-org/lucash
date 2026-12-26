@@ -1,6 +1,7 @@
 //! The spawn and the reap of a pty shell, each while the list of `owned` is locked.
 
 use super::Owned;
+use super::end::Taken;
 use crate::lucash::owned;
 use expectrl::process::unix::{PtyStream, WaitStatus};
 use expectrl::stream::log::LogStream;
@@ -23,12 +24,13 @@ impl<W: std::io::Write> Owned<LogStream<PtyStream, W>> {
 }
 
 impl<S> Owned<S> {
-    /// Takes the status of the shell, drops it, and takes it off `shells` if it is reaped. The
-    /// caller holds the lock, so no new shell can get the ID of this one meanwhile.
-    pub(super) fn close(&mut self, shells: &mut Vec<i32>) -> std::io::Result<Option<WaitStatus>> {
+    /// Drops the shell with the status of `taken`, and takes it off the list if it is reaped. The
+    /// lock of `taken` stays held from the check, so no new shell can get the ID of this one.
+    pub(super) fn close(&mut self, taken: Taken) -> std::io::Result<Option<WaitStatus>> {
+        let (status, mut shells) = taken;
         let pid = self.shell.get_process().pid().as_raw();
         let process = self.shell.get_process_mut();
-        let status = match process.status().map_err(Error::from) {
+        let status = match status {
             Ok(WaitStatus::StillAlive) => process.exit(true).map(|_| None).map_err(Error::from),
             other => other.map(Some),
         };

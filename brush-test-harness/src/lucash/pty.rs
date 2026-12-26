@@ -2,6 +2,7 @@
 //! and reaps a shell that still runs, all hold the lock of `owned`.
 
 use expectrl::process::unix::WaitStatus;
+mod end;
 mod reap;
 #[cfg(test)]
 mod tests;
@@ -18,20 +19,17 @@ pub(crate) struct Owned<S> {
 }
 
 impl<S> Owned<S> {
-    /// Reaps the shell while the list is locked. A shell that still runs gets the signals of
-    /// `PtyProcess::exit`, the last of them SIGKILL, and then has no status (`None`).
+    /// Reaps the shell with the status that it ends with. A shell that still runs `EXIT_LIMIT`
+    /// after the call gets the signals of `PtyProcess::exit`, and then has no status (`None`).
     pub(crate) fn finish(mut self) -> std::io::Result<Option<WaitStatus>> {
-        let mut shells = crate::lucash::owned::lock();
-        let status = self.close(&mut shells);
-        drop(shells);
-        status
+        self.close(self.wait_for_end(end::EXIT_LIMIT))
     }
 }
 
 impl<S> Drop for Owned<S> {
     fn drop(&mut self) {
         if !self.closed {
-            let _ = self.close(&mut crate::lucash::owned::lock());
+            let _ = self.close(self.wait_for_end(std::time::Duration::ZERO));
         }
     }
 }
