@@ -1,0 +1,14 @@
+name: "keys of associative arrays in arithmetic"
+cases:
+  - name: "Arithmetic does not run a command from the text of a stored key"
+    ignore_stderr: true
+    stdin: |
+      declare -A t=([red]=5)
+      stored='t[$(echo ran >&3; echo red)]'
+      exec 3>&1
+      echo "value $(( stored ))"
+      echo "text $(( $stored ))"
+      let 't[$(echo ran >&3; echo red)] = 1'
+      let 't["red"] = 1'
+      echo "red ${t[red]} keys ${#t[@]}"
+    expected_stdout: "red 5 keys 1\n"
