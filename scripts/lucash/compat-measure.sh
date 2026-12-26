@@ -107,12 +107,13 @@ group_of() {
 limit_leader() {
   local limit=$1 verdict=$2
   shift 2
-  if [[ "$(group_of "${BASHPID}")" != "${BASHPID}" ]]; then
+  local leader=${BASHPID}
+  if [[ "$(group_of "${leader}")" != "${leader}" ]]; then
     echo "error: with-limit got no process group of its own, so it does not run: $*" >&2
     return 2
   fi
   trap ':' TERM
-  exec 4> >(limit_timer "${limit}" "${verdict}" "${BASHPID}" >/dev/null 2>&1)
+  exec 4> >(limit_timer "${limit}" "${verdict}" "${leader}" >/dev/null 2>&1)
   local status=0
   "$@" 4>&- || status=$?
   trap '' PIPE

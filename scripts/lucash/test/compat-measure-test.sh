@@ -138,16 +138,20 @@ test_with_limit_ends_the_shells_that_the_harness_started() {
   mkdir -p "${work}/cases"
   printf 'name: "Hold"\ncases:\n  - name: "past the limit"\n    timeout_in_seconds: 60\n    stdin: |\n      "%s"\n' \
     "${work}/holder.sh" >"${work}/cases/hold.yaml"
+  local start=${SECONDS}
   run measure with-limit 3 "${harness}" --bash-path "$(command -v bash)" --format outcomes \
     --test-cases-path "${work}/cases" --brush-path "$(command -v bash)"
   assert_status 1
   assert_contains "${output}" "3 seconds"
+  if ((SECONDS - start > 15)); then
+    fail "the harness ran for $((SECONDS - start)) seconds"
+  fi
   no_holder_within_5_seconds || fail "a shell that the harness started still runs; it ends by itself"
 }
 
 test_with_limit_sends_no_signal_when_the_command_ends_in_time() {
   write_holder 3
-  run measure with-limit 5 bash -c '"$1" & exit 0' with-limit "${work}/holder.sh"
+  run measure with-limit 5 bash -c '"$1" >/dev/null 2>&1 & exit 0' with-limit "${work}/holder.sh"
   assert_status 0
   assert_eq 1 "$(holders)" "a child of a command that ends in time keeps its run"
 }
