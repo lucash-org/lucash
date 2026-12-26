@@ -2,11 +2,11 @@
 
 Lucash adds types to Bash the same way TypeScript adds types to JavaScript. Start with a Bash script and add types one function at a time.
 
-`lsc` checks your scripts before you run them. At runtime, the Lucash shell checks user input and command output against declared types. For stronger guarantees, `lsc --verify` uses Z3 to prove supported function contracts or find counterexamples.
+`lsc` checks your scripts before you run them. Start without changing shells: run [`lsc --audit script.sh`](#audit-existing-bash-scripts) to check existing Bash scripts without executing them or adding types. At runtime, the Lucash shell checks user input and command output against declared types. For typed functions, `lsc --verify` uses Z3 to prove supported contracts or find counterexamples; it does not prove arbitrary Bash scripts.
 
 [Try it in your browser](https://play.lucash.org/) · [Get started](https://lucash.org/docs/getting-started/) · [Documentation](https://lucash.org/docs/)
 
-> **Status: early.** Lucash passes 2,766 of 3,671 Bash compatibility tests (75.3%). The goal is 95%. See the [latest release](https://github.com/lucash-org/lucash/releases/latest) and the [language spec](docs/lucash/language.md).
+> **Status: early.** The Bash compatibility score is 2,766 of 3,671 cases (75.3%), estimated from the test suite's known-failure and skip markers, not a measured execution pass rate. The goal is 95%. See the [latest release](https://github.com/lucash-org/lucash/releases/latest) and the [language spec](docs/lucash/language.md).
 
 ## Add types one step at a time
 
@@ -634,7 +634,7 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 The goal is that 95% of the bash test cases pass. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
 
-[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` prints the score of your checkout from the case files, and `just compat` runs the cases against real bash.
+[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` estimates compatibility by counting cases without known-failure or skip markers; `just compat` executes the cases against real Bash. The estimated score is not a substitute for the measured test results.
 
 ## Build and test
 
