@@ -59,6 +59,7 @@ pub mod typed_value;
 pub mod value;
 mod wasm_call;
 mod wasm_extensions;
+mod wasm_run;
 
 #[cfg(test)]
 mod access_tests;
@@ -151,10 +152,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ("__lucash_local", hidden::<SE, local::Local>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),
-        ("__lucash_wasm_call", hidden::<SE, wasm_call::WasmCall>()),
         ("__lucash_needs", hidden::<SE, needs::Needs>()),
     ]
     .into_iter()
+    .chain(wasm_builtins())
     .chain(platform_builtins())
     .chain(packed_builtins())
     .map(|(name, registration)| (String::from(name), registration))
@@ -169,6 +170,14 @@ fn packed_builtins<SE: brush_core::ShellExtensions>()
         .chain(packed_term_command::builtins())
         .chain(packed_term_command::deep_builtins())
         .map(|(name, registration)| (name, registration.hidden()))
+}
+
+/// Returns the builtins that run WebAssembly code.
+const fn wasm_builtins<SE: brush_core::ShellExtensions>() -> [(&'static str, Registration<SE>); 2] {
+    [
+        ("__lucash_wasm_call", hidden::<SE, wasm_call::WasmCall>()),
+        ("__lucash_wasm_run", hidden::<SE, wasm_run::WasmRun>()),
+    ]
 }
 
 /// Returns the builtins that stand in for programs on WASI, where no
