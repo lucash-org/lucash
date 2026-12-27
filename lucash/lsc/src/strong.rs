@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 
-use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS};
+use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS, words};
 
 /// The names whose type a strong rule needs to know.
 pub struct Names<'program> {
@@ -56,7 +56,7 @@ fn dynamic_name(
     command: &SimpleCommand,
     blocks: &BTreeSet<&str>,
 ) -> Option<Diagnostic> {
-    let (name, _) = crate::words::invocation(command)?;
+    let (name, _) = words::invocation(command)?;
     if !expansions::has_expansion(&name.value) || is_block(&name.value, blocks) {
         return None;
     }
@@ -71,17 +71,15 @@ fn dynamic_name(
 /// group of flags such as `-rn`. `export -n` removes the export flag, so it
 /// is allowed.
 fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let name = command.word_or_name.as_ref()?;
-    if !["declare", "local", "typeset"].contains(&name.value.as_str()) {
+    let (name, arguments) = words::invocation(command)?;
+    let keyword = words::literal(name);
+    if !["declare", "local", "typeset"].contains(&keyword.as_str()) {
         return None;
     }
-    let flags = command_words(command)
-        .skip(1)
-        .find(|word| word.value.starts_with('-') && word.value.contains('n'))?;
-    let message = format!(
-        "`{} {}` makes an indirect name; use a record",
-        name.value, flags.value
-    );
+    let (flags, text) = arguments
+        .map(|word| (word, words::literal(word)))
+        .find(|(_word, text)| text.starts_with('-') && text.contains('n'))?;
+    let message = format!("`{keyword} {text}` makes an indirect name; use a record");
     at_word(file, flags, message)
 }
 
@@ -130,11 +128,12 @@ pub fn indirect_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
 }
 
 fn forbidden_command(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let (name, _) = crate::words::invocation(command)?;
-    let message = match name.value.as_str() {
+    let (name, _) = words::invocation(command)?;
+    let message = match words::literal(name).as_str() {
         "eval" => "`eval` is not allowed in a strong file",
         "source" => "`source` is not allowed in a strong file; use import",
         "." => "`.` is not allowed in a strong file; use import",
+        "alias" => "`alias` is not allowed in a strong file; use a function",
         _ => return None,
     };
     at_word(file, name, message.to_owned())
@@ -172,3 +171,7 @@ pub fn at_word(file: &str, word: &Word, message: String) -> Option<Diagnostic> {
     let start = &word.loc.as_ref()?.start;
     Some(Diagnostic::at(file, start.line, start.column, message))
 }
+
+#[cfg(test)]
+#[path = "strong_names_tests.rs"]
+mod names_tests;

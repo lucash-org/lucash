@@ -7,6 +7,12 @@ use brush_parser::ast::{
 
 use crate::calls::Found;
 
+/// Returns the text of a word after bash removes its quotes: `'eval'`,
+/// `\eval`, and `e"va"l` all give `eval`.
+pub fn literal(word: &Word) -> String {
+    brush_parser::unquote_str(&word.value)
+}
+
 /// Returns the command name and its arguments. After `builtin` or
 /// `command`, it is the first word that is not an option. `command -v` and
 /// `command -V` only print what a name is, so they run no command.

@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use brush_parser::{
     SourceSpan,
-    ast::{Assignment, AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand},
+    ast::{Assignment, AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand, Word},
 };
 use lucash_syntax::TypedFunction;
 
-use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES};
+use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES, words};
 
 /// The commands that declare names. Their assignment words do not split.
 pub const DECLARATION_COMMANDS: [&str; 6] = [
@@ -65,9 +65,9 @@ fn untyped_declarations(
                 .any(|(binding, _types)| std::ptr::eq(*binding, **command))
         })
         .filter_map(|command| {
-            let keyword = command.word_or_name.as_ref()?;
-            let needs_type = TYPED_COMMANDS.contains(&keyword.value.as_str());
-            (needs_type && !has_type_flag(command)).then_some((keyword.value.as_str(), command))
+            let keyword = words::literal(command.word_or_name.as_ref()?);
+            let needs_type = TYPED_COMMANDS.contains(&keyword.as_str());
+            (needs_type && !has_type_flag(command)).then_some((keyword, command))
         })
         .flat_map(|(keyword, command)| {
             declared_words(command)
@@ -93,8 +93,12 @@ fn has_type_flag(command: &SimpleCommand) -> bool {
         .flat_map(|suffix| suffix.0.iter())
         .any(|item| {
             matches!(item, CommandPrefixOrSuffixItem::Word(word)
-            if word.value.starts_with('-') && word.value.contains(TYPE_FLAGS))
+            if is_flag(word) && words::literal(word).contains(TYPE_FLAGS))
         })
+}
+
+fn is_flag(word: &Word) -> bool {
+    words::literal(word).starts_with('-')
 }
 
 /// Returns each name that a declaration command declares, with its place.
@@ -107,7 +111,7 @@ fn declared_words(command: &SimpleCommand) -> Vec<(&str, &SourceSpan)> {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some((assigned_name(assignment), &assignment.loc))
             }
-            CommandPrefixOrSuffixItem::Word(word) if !word.value.starts_with('-') => {
+            CommandPrefixOrSuffixItem::Word(word) if !is_flag(word) => {
                 Some((word.value.as_str(), word.loc.as_ref()?))
             }
             CommandPrefixOrSuffixItem::Word(_)

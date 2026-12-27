@@ -159,6 +159,8 @@ Code that the file calls without types, such as a function from a sourced file, 
 #### 2.4.3 Strong rules
 
 - No `eval`, and no `source` or `.`, also after `builtin` or `command`. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
+- No `alias`. With `shopt -s expand_aliases`, an alias can give a fixed name to `eval`. Use a function.
+- Each rule that names a command or a flag reads the word after bash removes its quotes. Thus `'eval'`, `\eval`, `e"va"l`, `'declare' -n`, and `declare '-n'` get the same errors as the forms without quotes.
 - No unquoted expansion that can split into words. The rule applies to each argument of a command, to the word list of `for … in`, and to the target of a redirect such as `> $log`. A here-string does not split. A `number` cannot split, so these expansions need no quotes:
   - `$name` and `${name}`, if the file declares `name` only as a `number`, with `var`, `const`, or a typed parameter.
   - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
