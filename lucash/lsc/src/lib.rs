@@ -128,6 +128,8 @@ mod strong_forms_tests;
 #[cfg(test)]
 mod strong_tests;
 #[cfg(test)]
+mod strong_walk_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod type_tests;

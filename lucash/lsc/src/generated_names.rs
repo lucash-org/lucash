@@ -5,8 +5,8 @@
 //! write these names itself, so that it cannot look like that code.
 //!
 //! The check reads the source as bash can join it: it joins a line that
-//! ends in `\\` with the next line, and it removes each quote and each
-//! backslash. Thus `'__lucash_'type`, `__lucash_\\` with `type` on the next
+//! ends in `\` with the next line, and it removes each quote and each
+//! backslash. Thus `'__lucash_'type`, `__lucash_\` with `type` on the next
 //! line, and a name in quotes inside `"$( … )"` count. The check needs no
 //! bash tokens, so lucash forms that bash cannot split into words do not
 //! stop it. A comment line does not count.
@@ -56,7 +56,8 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
 }
 
 /// Returns the text of the source without comment lines, quotes, and
-/// backslashes, with each line that ends in `\\` joined to the next line,
+/// backslashes, with each line that ends in an odd number of `\` joined
+/// to the next line: `\\` at a line end is one backslash, not a join,
 /// and the line and the column of each character of that text.
 fn joined_text(source: &str) -> (String, Vec<(usize, usize)>) {
     let mut text = String::new();
@@ -66,9 +67,18 @@ fn joined_text(source: &str) -> (String, Vec<(usize, usize)>) {
         if !joins && line.trim_start().starts_with('#') {
             continue;
         }
-        let body = line.strip_suffix('\\');
-        joins = body.is_some();
-        for (letter, column) in body.unwrap_or(line).chars().zip(1..) {
+        let backslashes = line
+            .chars()
+            .rev()
+            .take_while(|letter| *letter == '\\')
+            .count();
+        joins = backslashes % 2 == 1;
+        let body = if joins {
+            line.strip_suffix('\\').unwrap_or(line)
+        } else {
+            line
+        };
+        for (letter, column) in body.chars().zip(1..) {
             if !matches!(letter, '\'' | '"' | '\\') {
                 text.push(letter);
                 places.push((number, column));

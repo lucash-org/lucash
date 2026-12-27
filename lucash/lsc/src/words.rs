@@ -21,24 +21,50 @@ pub fn literal(word: &Word) -> String {
 /// `command`, and `exec`. In a subshell, `exec` can run a builtin.
 pub const WRAPPERS: [&str; 3] = ["builtin", "command", "exec"];
 
-/// Returns the command name and its arguments. After `builtin`, `command`,
-/// or `exec`, it is the first word that is not an option. `command -v` and
-/// `command -V` only print what a name is, so they run no command. An
-/// option that lsc cannot read counts as the command name.
-pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
-    let mut words = command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
-        .filter_map(item_word);
-    let mut name = command.word_or_name.as_ref()?;
+/// The words of a command up to its name.
+pub struct Walk<'program> {
+    /// The first word, each word of `builtin`, `command`, or `exec` and of
+    /// their options, and the command name. The value of `exec -a` is not
+    /// one of them.
+    pub words: Vec<&'program Word>,
+    /// The command name, or `None` if lsc finds none, as for `command -v`.
+    pub name: Option<&'program Word>,
+    /// The words after the command name.
+    pub arguments: Vec<&'program Word>,
+}
+
+/// Returns the words of a command up to its name. After `builtin`,
+/// `command`, or `exec`, the name is the first word that is not an option.
+/// `command -v` and `command -V` only print what a name is, so they run no
+/// command. An option that lsc cannot read counts as the command name.
+pub fn walk(command: &SimpleCommand) -> Option<Walk<'_>> {
+    let first = command.word_or_name.as_ref()?;
+    let mut rest = suffix_words(command);
+    let mut walk = Walk {
+        words: vec![first],
+        name: None,
+        arguments: Vec::new(),
+    };
+    let mut current = first;
     loop {
-        let wrapper = brush_parser::unquote_str(&name.value);
+        let wrapper = brush_parser::unquote_str(&current.value);
         if !WRAPPERS.contains(&wrapper.as_str()) {
-            return Some((name, words));
+            walk.name = Some(current);
+            walk.arguments = rest.collect();
+            return Some(walk);
         }
-        name = wrapped_command(&wrapper, &mut words)?;
+        let Some(next) = wrapped_command(&wrapper, &mut rest, &mut walk.words) else {
+            return Some(walk);
+        };
+        walk.words.push(next);
+        current = next;
     }
+}
+
+/// Returns the command name and its arguments (see [`walk`]).
+pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
+    let walk = walk(command)?;
+    Some((walk.name?, walk.arguments.into_iter()))
 }
 
 /// Returns the command name that `invocation` finds, and each item of the
@@ -113,9 +139,12 @@ pub fn declared_name(word: &Word) -> Option<&str> {
     word.value.get(start..start + name.len())
 }
 
+/// Reads the options of a wrapper into `options`, and returns the word
+/// after them. Returns `None` for an option that does not run a command.
 fn wrapped_command<'program>(
     wrapper: &str,
     words: &mut impl Iterator<Item = &'program Word>,
+    options: &mut Vec<&'program Word>,
 ) -> Option<&'program Word> {
     loop {
         let word = words.next()?;
@@ -123,18 +152,42 @@ fn wrapped_command<'program>(
             return Some(word);
         }
         let literal = brush_parser::unquote_str(&word.value);
-        match literal.strip_prefix('-') {
-            Some("-") => return words.next(),
-            None | Some("") => return Some(word),
-            Some(flags) if wrapper == "command" && flags.chars().all(|flag| flag == 'p') => {}
-            Some(flags) if wrapper == "exec" && flags.chars().all(|flag| "acl".contains(flag)) => {
-                if flags.contains('a') {
-                    words.next()?;
-                }
+        let Some(flags) = literal.strip_prefix('-').filter(|flags| !flags.is_empty()) else {
+            return Some(word);
+        };
+        options.push(word);
+        if flags == "-" {
+            return words.next();
+        }
+        read_flags(wrapper, flags, words)?;
+    }
+}
+
+/// Reads one group of flags of a wrapper. `command -p` and `exec -c` or
+/// `-l` take nothing. `exec -a NAME` takes a value, in the same word after
+/// `a` or in the next word. Returns `None` for each other flag.
+fn read_flags<'program>(
+    wrapper: &str,
+    flags: &str,
+    words: &mut impl Iterator<Item = &'program Word>,
+) -> Option<()> {
+    if wrapper == "command" {
+        return flags.chars().all(|flag| flag == 'p').then_some(());
+    }
+    if wrapper != "exec" {
+        return None;
+    }
+    for (index, flag) in flags.char_indices() {
+        match flag {
+            'c' | 'l' => {}
+            'a' if index + 1 == flags.len() => {
+                words.next()?;
             }
-            Some(_) => return None,
+            'a' => return Some(()),
+            _ => return None,
         }
     }
+    Some(())
 }
 
 /// Returns each word of the commands, the loops, the tests, the `case`

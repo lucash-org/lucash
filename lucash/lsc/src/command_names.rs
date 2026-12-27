@@ -47,25 +47,11 @@ pub fn name_error(
 }
 
 /// Returns the first word of a command, then, after `builtin`, `command`,
-/// or `exec`, each option and the command name. If lsc finds no command
-/// name, as for `command -v`, it returns each option.
+/// or `exec`, each option and the command name (see [`words::walk`]).
 fn name_words(command: &SimpleCommand) -> Vec<&Word> {
-    let Some(first) = command.word_or_name.as_ref() else {
-        return Vec::new();
-    };
-    let mut names = vec![first];
-    let suffix = words::suffix_words(command);
-    let Some((name, _arguments)) = words::invocation(command) else {
-        if is_wrapper(first) {
-            names.extend(suffix.take_while(|word| words::literal(word).starts_with('-')));
-        }
-        return names;
-    };
-    if !std::ptr::eq(first, name) {
-        names.extend(suffix.take_while(|word| !std::ptr::eq(*word, name)));
-        names.push(name);
-    }
-    names
+    words::walk(command)
+        .map(|walk| walk.words)
+        .unwrap_or_default()
 }
 
 fn is_wrapper(word: &Word) -> bool {

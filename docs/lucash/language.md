@@ -156,13 +156,13 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 
-A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` reads the source as bash can join it: it joins a line that ends in `\` with the next line, and it removes each quote and backslash, also in `"$( … )"`. `lsc` trusts that code, so a file must not look like it. A comment can name them.
+A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` reads the source as bash can join it: it joins a line that ends in an odd number of `\` with the next line, and it removes each quote and backslash, also in `"$( … )"`. `lsc` trusts that code, so a file must not look like it. A comment line can name them.
 
 #### 2.4.3 Strong rules
 
 - No `eval`, and no `source` or `.`, also after `builtin`, `command`, or `exec`. In a subshell, `exec eval` runs the `eval` builtin. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
 - No `alias`. With `shopt -s expand_aliases`, an alias can give a fixed name to `eval`. Use a function.
-- Each word that names a command is plain text: the first word, and after `builtin`, `command`, or `exec`, each of their options and the command name. A process substitution in that place, as in `command <(…) args`, is an error, because bash runs its path as the command. Plain text has only letters, digits, and `_ . / + : @ % , -`, or it is a path that starts with `~/`, or it is `[` alone. Bash runs such a word as it is.
+- Each word that names a command is plain text: the first word, and after `builtin`, `command`, or `exec`, each of their options and the command name. A process substitution in that place, as in `command <(…) args`, is an error, because bash runs its path as the command. The value of `exec -a NAME`, also in the form `-aNAME`, is not a command name, so it can be any word. Plain text has only letters, digits, and `_ . / + : @ % , -`, or it is a path that starts with `~/`, or it is `[` alone. Bash runs such a word as it is.
   - Quotes, `\`, `$'…'` and `$"…"` quotes, a brace expansion, a pattern, and a `~` alone are errors in these words. Each of `'eval'`, `ev$'\x61'l`, `ev{a..a}l`, `e?al`, `command -{p..p} eval`, and `~` after `HOME=eval` can run `eval`.
   - A value in these quotes is allowed, as in `local tab: string = $'\t'`.
 - Each word of `local`, `declare`, `typeset`, `readonly`, or `export` is a plain option such as `-rx`, a plain name, or an assignment to a plain name with no `[`, such as `count=5`. Bash expands the other words before the command reads them, so `declare -r "$flag" ref`, `local -r "count=a b"`, and `local -a count[=]` are errors.

@@ -18,12 +18,15 @@ pub struct TypedFunction {
 }
 
 /// Returns each function with a typed signature in a lucash program, also
-/// each function after `export`.
+/// each function after `export`. A line inside a heredoc or a quoted
+/// string is text, as for the translation, so it has no signature.
 pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
     let heads = contract_heads(source);
+    let quoted = crate::quoted_lines::inside_words(source);
     source
         .lines()
         .zip(1..)
+        .filter(|(_line, number)| !quoted.contains(&(number - 1)))
         .filter_map(|(line, number)| {
             let form = module::exported(line).map_or(line, |(_indent, form)| form);
             signature_on(form, number, &heads)
@@ -33,12 +36,15 @@ pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
 }
 
 /// Returns the name and the return type of each typed function, in source
-/// order. The return type is empty text for a function without one.
+/// order. The return type is empty text for a function without one. A
+/// line inside a heredoc or a quoted string has no signature.
 pub fn return_types(source: &str) -> Vec<(String, String)> {
     let heads = contract_heads(source);
+    let quoted = crate::quoted_lines::inside_words(source);
     source
         .lines()
         .zip(1..)
+        .filter(|(_line, number)| !quoted.contains(&(number - 1)))
         .filter_map(|(line, number)| {
             let form = module::exported(line).map_or(line, |(_indent, form)| form);
             signature_on(form, number, &heads)

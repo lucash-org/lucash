@@ -413,3 +413,25 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy.lsh:4:7: error: `eval` is not allowed in a strong file\ndeploy.lsh:5:1: error: `command` gets a process substitution as its command name; use a fixed name\ndeploy.lsh:8:48: error: `__lucash_type` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:18:8: error: `$size` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strong file runs no line when a heredoc holds a signature, two backslashes end a line, or exec has an attached name"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          : <<'EOS'
+          function f(cmd: block, x: string): boolean {
+          EOS
+          function f(cmd: string, x: string): boolean {
+            "$cmd" "$x"
+          }
+          f eval "echo eval ran"
+          : a\\
+          __lucash_type x
+          const cmd: string = "sh"
+          exec -afoo "$cmd" -c "echo exec ran"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:7:3: error: the command name `\"$cmd\"` comes from an expansion; use a fixed name\ndeploy.lsh:11:1: error: `__lucash_type` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:13:12: error: the command name `\"$cmd\"` comes from an expansion; use a fixed name\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_exit_code: 2
