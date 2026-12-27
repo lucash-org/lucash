@@ -19,7 +19,9 @@ pub fn literal(word: &Word) -> String {
 
 /// Returns the command name and its arguments. After `builtin` or
 /// `command`, it is the first word that is not an option. `command -v` and
-/// `command -V` only print what a name is, so they run no command.
+/// `command -V` only print what a name is, so they run no command. An
+/// option with an expansion or with `$'…'` or `$"…"` quotes counts as the
+/// command name, because lsc cannot read it.
 pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
     let mut words = command
         .suffix
@@ -79,6 +81,9 @@ fn wrapped_command<'program>(
 ) -> Option<&'program Word> {
     loop {
         let word = words.next()?;
+        if has_dollar_quotes(word) || crate::expansions::has_expansion(&word.value) {
+            return Some(word);
+        }
         let literal = brush_parser::unquote_str(&word.value);
         match literal.strip_prefix('-') {
             Some("-") => return words.next(),

@@ -80,6 +80,21 @@ impl<'program> Scopes<'program> {
         }
     }
 
+    /// Returns the scope without the names that the text of a command
+    /// substitution declares: a function or a subshell there can hide them
+    /// with a value of any type.
+    pub fn without(&self, declared: &BTreeSet<&str>) -> Self {
+        Self {
+            file: self
+                .file
+                .iter()
+                .filter(|name| !declared.contains(*name))
+                .copied()
+                .collect(),
+            functions: Vec::new(),
+        }
+    }
+
     /// Returns the names that hold only numbers at a byte offset. The
     /// innermost function at the offset decides for each name that it
     /// always declares before the offset.
@@ -154,37 +169,26 @@ fn bytes_of(group: &BraceGroupCommand) -> RangeInclusive<usize> {
     group.loc.start.byte_offset..=group.loc.end.byte_offset
 }
 
-/// Returns, for each name, the end of the first line where each command
-/// that declares the name always runs. A typed declaration can be two
-/// commands, such as `local count=5 | cat; __lucash_type local count …`,
-/// and only the first one makes the variable.
+/// Returns, for each name, the end of the first declaration that always
+/// runs. A typed declaration of two commands, such as
+/// `local count=5 | cat; __lucash_type local count …`, always runs only if
+/// both commands do, because only the first one makes the variable.
 fn always_after<'program>(
     inside: &[&Declaration<'program>],
     always: &[&SimpleCommand],
 ) -> BTreeMap<&'program str, usize> {
-    let mut lines: BTreeMap<(&str, usize), Option<usize>> = BTreeMap::new();
-    for declaration in inside {
-        let Some(line) = declaration.line else {
+    let runs = |command: &SimpleCommand| always.iter().any(|item| std::ptr::eq(*item, command));
+    let mut after: BTreeMap<&str, usize> = BTreeMap::new();
+    for declaration in inside.iter().filter(|found| found.gives_type) {
+        let both_run =
+            declaration.command.is_some_and(runs) && declaration.bash_half.is_none_or(runs);
+        let Some((_start, end)) = declaration.bytes.filter(|_bytes| both_run) else {
             continue;
         };
-        let runs = declaration
-            .command
-            .is_some_and(|command| always.iter().any(|item| std::ptr::eq(*item, command)));
-        let end = declaration
-            .bytes
-            .filter(|_bytes| runs)
-            .map(|(_start, end)| end);
-        let entry = lines.entry((declaration.name, line)).or_insert(Some(0));
-        *entry = entry.zip(end).map(|(first, second)| first.max(second));
-    }
-    let mut after: BTreeMap<&str, usize> = BTreeMap::new();
-    for ((name, _line), end) in lines {
-        if let Some(end) = end {
-            after
-                .entry(name)
-                .and_modify(|first| *first = (*first).min(end))
-                .or_insert(end);
-        }
+        after
+            .entry(declaration.name)
+            .and_modify(|first| *first = (*first).min(end))
+            .or_insert(end);
     }
     after
 }

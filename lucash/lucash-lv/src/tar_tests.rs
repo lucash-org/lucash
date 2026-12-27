@@ -143,6 +143,21 @@ fn a_path_with_a_drive_is_an_error() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn a_top_folder_with_a_drive_is_an_error() {
+    let bytes = archive(&[entry("C:/outside.lsh", b'0', b"echo outside\n")]);
+
+    let (_folder, result) = unpacked(&bytes);
+
+    assert_eq!(
+        result,
+        Err(String::from(
+            "the archive has a path outside its folder: C:/outside.lsh"
+        ))
+    );
+}
+
 #[test]
 fn an_absolute_path_is_an_error() {
     let bytes = archive(&[entry("/tmp/outside.lsh", b'0', b"echo outside\n")]);

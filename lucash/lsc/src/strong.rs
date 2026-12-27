@@ -47,6 +47,7 @@ fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec
         .chain(nameref(file, command))
         .chain(dollar_quoted(file, command))
         .collect();
+    errors.extend(unplain_declaration_words(file, command));
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
     errors.extend(command_words(command).flat_map(|word| indirect_errors(file, word)));
     errors
@@ -87,35 +88,74 @@ fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
     at_word(file, flags, message)
 }
 
-/// Returns an error for a command name in `$'…'` or `$"…"` quotes, and
-/// for each option or name of a declaration command in them. Bash decodes
-/// these quotes when the command runs, so the strong rules cannot read the
-/// command or the options.
-fn dollar_quoted(file: &str, command: &SimpleCommand) -> Vec<Diagnostic> {
-    let Some((name, arguments)) = words::invocation(command) else {
+/// Returns an error for a command name in `$'…'` or `$"…"` quotes. Bash
+/// decodes these quotes when the command runs, so `ev$'\x61'l` is `eval`.
+fn dollar_quoted(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
+    let (name, _arguments) = words::invocation(command)?;
+    if !words::has_dollar_quotes(name) {
+        return None;
+    }
+    let message = format!(
+        "the command name `{}` is in `$'…'` or `$\"…\"` quotes; write the name without them",
+        name.value
+    );
+    at_word(file, name, message)
+}
+
+/// The bash commands whose words are options, names, and assignments.
+const PLAIN_COMMANDS: [&str; 5] = ["local", "declare", "typeset", "readonly", "export"];
+
+/// Returns an error for each word of a declaration command that is not a
+/// plain option, a plain name, or an assignment to a plain name. Bash
+/// expands the other words before the command reads them, so
+/// `declare -r "$flag" ref` or `local -r "count=a b"` can hide an option or
+/// a name from the strong rules.
+fn unplain_declaration_words(file: &str, command: &SimpleCommand) -> Vec<Diagnostic> {
+    let Some((name, items)) = words::invocation_items(command) else {
         return Vec::new();
     };
-    if words::has_dollar_quotes(name) {
-        let message = format!(
-            "the command name `{}` is in `$'…'` or `$\"…\"` quotes; write the name without them",
-            name.value
-        );
-        return at_word(file, name, message).into_iter().collect();
-    }
     let keyword = words::literal(name);
-    if !DECLARATION_COMMANDS.contains(&keyword.as_str()) {
+    if !PLAIN_COMMANDS.contains(&keyword.as_str()) {
         return Vec::new();
     }
-    arguments
-        .filter(|word| words::has_dollar_quotes(word) && !is_assignment(&word.value))
+    items
+        .into_iter()
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word) => Some(word),
+            CommandPrefixOrSuffixItem::AssignmentWord(..)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+        .filter(|word| !is_plain_declaration_word(&word.value))
         .filter_map(|word| {
             let message = format!(
-                "`{}` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `{keyword}` without them",
+                "`{}` is not a plain option or name of `{keyword}`; write it without quotes, expansions, or patterns",
                 word.value
             );
             at_word(file, word, message)
         })
         .collect()
+}
+
+/// Returns `true` for `--`, a group of letter options such as `-rx` or
+/// `+x`, a variable name, or an assignment to a variable name.
+fn is_plain_declaration_word(text: &str) -> bool {
+    if text == "--" || is_assignment(text) {
+        return true;
+    }
+    if let Some(flags) = text.strip_prefix(['-', '+']) {
+        return !flags.is_empty() && flags.chars().all(|letter| letter.is_ascii_alphabetic());
+    }
+    is_name(text)
+}
+
+fn is_name(text: &str) -> bool {
+    text.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && text
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
 }
 
 /// Returns `true` if a word starts with a variable name and `=` or `+=`,
@@ -125,13 +165,7 @@ fn is_assignment(text: &str) -> bool {
         return false;
     };
     let target = target.strip_suffix('+').unwrap_or(target);
-    let name = target.split_once('[').map_or(target, |(name, _index)| name);
-    name.chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && name
-            .chars()
-            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+    is_name(target.split_once('[').map_or(target, |(name, _index)| name))
 }
 
 /// Returns `true` if a word is only the expansion of a block parameter:

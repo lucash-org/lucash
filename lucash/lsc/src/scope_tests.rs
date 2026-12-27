@@ -180,3 +180,34 @@ fn a_local_string_after_builtin_hides_a_number_of_the_file() {
         ]
     );
 }
+
+#[test]
+fn a_bash_local_string_on_the_line_of_a_typed_local_in_a_branch_hides_a_number() {
+    assert_eq!(
+        strong(
+            "const count: number = 5\nfunction bad(): boolean {\n  local -r count=\"$(echo a b)\"; if false; then local count: number = 1; fi\n  echo $count\n}\n"
+        ),
+        [split_error(5, 8, "$count")]
+    );
+}
+
+#[test]
+fn a_local_number_that_always_runs_stays_a_number_with_a_branch_local_on_its_line() {
+    assert_eq!(
+        strong(
+            "const count: string = \"a b\"\necho \"$count\"\n\
+             function first(flag: boolean): boolean {\n  local count: number = 5; if [[ $flag == true ]]; then local count: number = 6; fi\n  echo $count\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_local_string_in_a_command_substitution_hides_a_number_of_the_function() {
+    assert_eq!(
+        strong(
+            "function first(count: number): boolean {\n  echo \"$(f() { local count=\"a b\"; echo $count; }; f)\"\n}\n"
+        ),
+        [split_error(3, 8, "$count")]
+    );
+}

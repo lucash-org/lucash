@@ -284,7 +284,7 @@ cases:
           command $'-p' eval "echo eval ran"
           declare -$'\x6e' ref=PATH
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:4:1: error: the command name `$\"source\"` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:9: error: the command name `$'-p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:6:9: error: `-$'\\x6e'` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `declare` without them\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:4:1: error: the command name `$\"source\"` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:9: error: the command name `$'-p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:6:9: error: `-$'\\x6e'` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs no line when a function reads a string before its number local, in a command substitution, or after a quoted local"
@@ -312,4 +312,26 @@ cases:
           echo "first line ran"
     expected_stdout: ""
     expected_stderr: "deploy.lsh:6:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:13:8: error: `$total` can split into words; put it in double quotes\ndeploy.lsh:16:8: error: `$total` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file runs no line when a wrapper option, a declaration word, a typed local in a branch, or a command substitution hides a value"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          command -$'p' eval "echo eval ran"
+          const flag: string = "-n"
+          declare -r "$flag" ref=PATH
+          const count: number = 5
+          function branch(): boolean {
+            local -r count="$(echo a b)"; if false; then local count: number = 1; fi
+            echo $count
+          }
+          function inner(count: number): boolean {
+            echo "$(f() { local count="a b"; echo $count; }; f)"
+          }
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:3:9: error: the command name `-$'p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:12: error: `\"$flag\"` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\ndeploy.lsh:9:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:12:8: error: `$count` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2

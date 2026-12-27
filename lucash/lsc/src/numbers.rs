@@ -22,12 +22,13 @@ pub struct Declaration<'program> {
     pub name: &'program str,
     /// `true` if the declaration gives the type `number` or `integer`.
     pub is_number: bool,
-    /// The line of the declaration.
-    pub line: Option<usize>,
     /// The byte offsets of the start and the end of the declaration.
     pub bytes: Option<(usize, usize)>,
     /// The command of the declaration. A loop has no command.
     pub command: Option<&'program SimpleCommand>,
+    /// The bash half of a typed declaration of two commands, which makes
+    /// the variable (see [`crate::pairs`]).
+    pub bash_half: Option<&'program SimpleCommand>,
     /// `false` for the bash command of a typed declaration, such as
     /// `local count` before `__lucash_type`: the call of `__lucash_type` on
     /// its line gives the type.
@@ -75,14 +76,13 @@ pub fn declarations<'program>(
     aliases: &Aliases,
 ) -> Vec<Declaration<'program>> {
     let bindings = parameter_bindings(found, functions);
-    let typed = crate::typed_names::typed_names(found);
-    let commands = found.commands.iter().flat_map(|command| {
+    let pairs = crate::pairs::pairs(found);
+    let pairs = &pairs;
+    let commands = found.commands.iter().flat_map(move |command| {
         let parameter_types = bindings
             .iter()
             .find(|(binding, _types)| std::ptr::eq(*binding, *command))
             .map(|(_binding, types)| *types);
-        let typed_here = typed_on_line(command, &typed);
-        let line = line_of(command);
         let bytes = command
             .location()
             .map(|span| (span.start.byte_offset, span.end.byte_offset));
@@ -91,49 +91,21 @@ pub fn declarations<'program>(
             .map(move |(name, is_number)| Declaration {
                 name,
                 is_number,
-                line,
                 bytes,
                 command: Some(*command),
-                gives_type: !typed_here.contains(&name),
+                bash_half: crate::pairs::bash_half(pairs, command),
+                gives_type: !crate::pairs::is_bash_half(pairs, command, name),
             })
     });
     let loops = found.loops.iter().map(|clause| Declaration {
         name: clause.variable_name.as_str(),
         is_number: false,
-        line: Some(clause.loc.start.line),
         bytes: Some((clause.loc.start.byte_offset, clause.loc.end.byte_offset)),
         command: None,
+        bash_half: None,
         gives_type: true,
     });
     commands.chain(loops).collect()
-}
-
-fn line_of(command: &SimpleCommand) -> Option<usize> {
-    let name = command.word_or_name.as_ref()?;
-    Some(name.loc.as_ref()?.start.line)
-}
-
-/// Returns the names that a typed declaration types on the line of a plain
-/// declaration command, such as `local count=0` before `__lucash_type`. The
-/// type of `__lucash_type` counts, and the plain command does not.
-fn typed_on_line<'program>(
-    command: &SimpleCommand,
-    typed: &[crate::typed_names::TypedName<'program>],
-) -> Vec<&'program str> {
-    let is_plain = command
-        .word_or_name
-        .as_ref()
-        .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()));
-    let line = command
-        .word_or_name
-        .as_ref()
-        .and_then(|name| name.loc.as_ref())
-        .map(|span| span.start.line);
-    typed
-        .iter()
-        .filter(|entry| is_plain && Some(entry.line) == line)
-        .map(|entry| entry.name)
-        .collect()
 }
 
 /// Returns the `local` command that binds the parameters of each typed
@@ -197,7 +169,8 @@ fn command_declarations<'program>(
     Vec::new()
 }
 
-fn declared_names<'program>(
+/// Returns the names of the items of a declaration command.
+pub fn declared_names<'program>(
     items: impl IntoIterator<Item = &'program CommandPrefixOrSuffixItem>,
 ) -> Vec<&'program str> {
     items

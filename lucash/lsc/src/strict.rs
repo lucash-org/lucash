@@ -1,6 +1,6 @@
 //! The strict rules: each function and each new name needs a type.
 
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use brush_parser::{
     SourceSpan,
@@ -54,7 +54,7 @@ fn untyped_declarations(
     found: &Found<'_>,
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
-    let typed = crate::typed_names::typed_names(found);
+    let pairs = crate::pairs::pairs(found);
     let bindings = crate::numbers::parameter_bindings(found, functions);
     found
         .commands
@@ -68,14 +68,15 @@ fn untyped_declarations(
             let (name, items) = words::invocation_items(command)?;
             let keyword = words::literal(name);
             let needs_type = TYPED_COMMANDS.contains(&keyword.as_str());
-            (needs_type && !has_type_flag(&items)).then_some((keyword, items))
+            (needs_type && !has_type_flag(&items)).then_some((keyword, *command, items))
         })
-        .flat_map(|(keyword, items)| {
+        .flat_map(|(keyword, command, items)| {
+            let pairs = &pairs;
             declared_words(&items)
                 .into_iter()
-                .filter(|(name, span)| {
-                    !SHELL_VARIABLES.contains(name)
-                        && !crate::typed_names::is_typed_on(&typed, name, span.start.line)
+                .filter(move |(name, _span)| {
+                    !SHELL_VARIABLES.contains(&name.as_ref())
+                        && !crate::pairs::is_bash_half(pairs, command, name)
                 })
                 .map(move |(name, span)| {
                     let message = format!(
@@ -99,18 +100,22 @@ fn is_flag(word: &Word) -> bool {
 }
 
 /// Returns each name that a declaration command declares, with its place.
+/// The name of a word is the text before `=` after bash removes the
+/// quotes, as in `local "PATH=/usr/bin"`.
 fn declared_words<'program>(
     items: &[&'program CommandPrefixOrSuffixItem],
-) -> Vec<(&'program str, &'program SourceSpan)> {
+) -> Vec<(Cow<'program, str>, &'program SourceSpan)> {
     items
         .iter()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
-                Some((assigned_name(assignment), &assignment.loc))
+                Some((Cow::Borrowed(assigned_name(assignment)), &assignment.loc))
             }
             CommandPrefixOrSuffixItem::Word(word) if !is_flag(word) => {
-                let name = word.value.split('=').next()?;
-                Some((name.strip_suffix('+').unwrap_or(name), word.loc.as_ref()?))
+                let text = words::literal(word);
+                let name = text.split('=').next()?;
+                let name = name.strip_suffix('+').unwrap_or(name).to_owned();
+                Some((Cow::Owned(name), word.loc.as_ref()?))
             }
             CommandPrefixOrSuffixItem::Word(_)
             | CommandPrefixOrSuffixItem::IoRedirect(_)
@@ -155,12 +160,15 @@ fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// Returns each name that a declaration command or a call of
+/// `__lucash_type` declares. The command can be after `builtin` or
+/// `command`, and in quotes.
 pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
-    let declarations = found.commands.iter().filter(|command| {
-        command
-            .word_or_name
-            .as_ref()
-            .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()))
+    let declarations = found.commands.iter().filter_map(|command| {
+        let (name, items) = words::invocation_items(command)?;
+        DECLARATION_COMMANDS
+            .contains(&words::literal(name).as_str())
+            .then_some(items)
     });
     let typed = found
         .commands
@@ -169,7 +177,7 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
         .filter_map(|command| crate::arguments(command).nth(1))
         .map(|word| word.value.as_str());
     declarations
-        .flat_map(|command| command.suffix.iter().flat_map(|suffix| suffix.0.iter()))
+        .flatten()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))

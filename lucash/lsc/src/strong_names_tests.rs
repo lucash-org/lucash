@@ -88,7 +88,12 @@ fn a_strong_nameref_after_builtin_is_an_error() {
 fn a_strong_nameref_with_quoted_flags_is_an_error() {
     assert_eq!(
         strong("typeset '-rn' ref=target\n"),
-        [nameref_error(9, "typeset -rn")]
+        [
+            String::from(
+                "deploy.lsh:2:9: error: `'-rn'` is not a plain option or name of `typeset`; write it without quotes, expansions, or patterns"
+            ),
+            nameref_error(9, "typeset -rn")
+        ]
     );
 }
 
@@ -164,14 +169,79 @@ fn a_strong_command_option_in_ansi_c_quotes_is_an_error() {
     );
 }
 
+fn plain_error(line: usize, column: usize, word: &str, keyword: &str) -> String {
+    format!(
+        "deploy.lsh:{line}:{column}: error: `{word}` is not a plain option or name of `{keyword}`; write it without quotes, expansions, or patterns"
+    )
+}
+
 #[test]
 fn a_strong_declaration_option_in_ansi_c_quotes_is_an_error() {
     let errors = strong("declare -$'\\x6e' ref=target\n");
     assert!(
-        errors.contains(&String::from(
-            "deploy.lsh:2:9: error: `-$'\\x6e'` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `declare` without them"
-        )),
+        errors.contains(&plain_error(2, 9, "-$'\\x6e'", "declare")),
         "{errors:?}"
+    );
+}
+
+#[test]
+fn a_strong_declaration_option_from_an_expansion_is_an_error() {
+    let errors = strong("const flag: string = \"-n\"\ndeclare -r \"$flag\" ref=PATH\n");
+    assert!(
+        errors.contains(&plain_error(3, 12, "\"$flag\"", "declare")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_strong_declaration_with_a_quoted_name_is_an_error() {
+    assert_eq!(
+        strong(
+            "const count: number = 5\nfunction bad(): boolean {\n  local -r \"count=a b\"\n  echo $count\n}\n"
+        ),
+        [plain_error(4, 12, "\"count=a b\"", "local")]
+    );
+}
+
+#[test]
+fn a_strong_declaration_with_plain_options_names_and_assignments_is_allowed() {
+    assert_eq!(
+        strong(
+            "function show(): boolean {\n  local -a files\n  declare -A ports=()\n  export PATH\n  readonly -a list=(a b)\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_strong_command_option_with_ansi_c_quotes_after_a_dash_is_an_error() {
+    assert_eq!(
+        strong("command -$'p' eval \"echo hello\"\n"),
+        [dollar_quote_error(9, "-$'p'")]
+    );
+    assert_eq!(
+        strong("builtin -$'-' eval \"echo hello\"\n"),
+        [dollar_quote_error(9, "-$'-'")]
+    );
+}
+
+#[test]
+fn a_strong_command_option_from_an_expansion_is_an_error() {
+    assert_eq!(
+        strong("const p: string = \"p\"\ncommand \"-$p\" eval \"echo hello\"\n"),
+        [
+            "deploy.lsh:3:9: error: the command name `\"-$p\"` comes from an expansion; use a fixed name"
+        ]
+    );
+}
+
+#[test]
+fn a_strict_quoted_or_wrapped_declaration_declares_its_name() {
+    assert_eq!(
+        messages(
+            "# typed: strict\nfunction show(): boolean {\n  'local' -i count=0\n  count=1\n  local \"PATH=/usr/bin\"\n}\n"
+        ),
+        Vec::<String>::new()
     );
 }
 

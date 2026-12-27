@@ -54,6 +54,7 @@ mod numbers;
 mod operator_types;
 mod options;
 mod packages;
+mod pairs;
 mod project;
 mod scope;
 mod shell_variables;
