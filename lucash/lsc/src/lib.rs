@@ -24,6 +24,7 @@ mod block_columns;
 mod calls;
 mod check_files;
 mod clause_comparison;
+mod command_names;
 mod commands;
 mod conditions;
 mod contract_calls;

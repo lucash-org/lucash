@@ -11,57 +11,56 @@ fn strong(body: &str) -> Vec<String> {
     messages(&format!("# typed: strong\n{body}"))
 }
 
-fn eval_error(column: usize) -> String {
-    format!("deploy.lsh:2:{column}: error: `eval` is not allowed in a strong file")
+fn plain(column: usize, name: &str) -> String {
+    format!(
+        "deploy.lsh:2:{column}: error: the command name `{name}` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`"
+    )
 }
 
 #[test]
 fn a_strong_eval_in_single_quotes_is_an_error() {
-    assert_eq!(strong("'eval' \"echo hello\"\n"), [eval_error(1)]);
+    assert_eq!(strong("'eval' \"echo hello\"\n"), [plain(1, "'eval'")]);
 }
 
 #[test]
 fn a_strong_eval_in_double_quotes_is_an_error() {
-    assert_eq!(strong("\"eval\" \"echo hello\"\n"), [eval_error(1)]);
+    assert_eq!(strong("\"eval\" \"echo hello\"\n"), [plain(1, "\"eval\"")]);
 }
 
 #[test]
 fn a_strong_eval_after_a_backslash_is_an_error() {
-    assert_eq!(strong("\\eval \"echo hello\"\n"), [eval_error(1)]);
+    assert_eq!(strong("\\eval \"echo hello\"\n"), [plain(1, "\\eval")]);
 }
 
 #[test]
 fn a_strong_eval_with_quotes_inside_the_name_is_an_error() {
-    assert_eq!(strong("e\"va\"l \"echo hello\"\n"), [eval_error(1)]);
+    assert_eq!(strong("e\"va\"l \"echo hello\"\n"), [plain(1, "e\"va\"l")]);
 }
 
 #[test]
 fn a_strong_eval_in_quotes_after_builtin_is_an_error() {
-    assert_eq!(strong("builtin 'eval' \"echo hello\"\n"), [eval_error(9)]);
+    assert_eq!(
+        strong("builtin 'eval' \"echo hello\"\n"),
+        [plain(9, "'eval'")]
+    );
 }
 
 #[test]
 fn a_strong_eval_in_quotes_after_a_quoted_command_is_an_error() {
     assert_eq!(
         strong("'command' \"eval\" \"echo hello\"\n"),
-        [eval_error(11)]
+        [plain(1, "'command'")]
     );
 }
 
 #[test]
 fn a_strong_source_in_quotes_is_an_error_that_names_import() {
-    assert_eq!(
-        strong("'source' ./lib.lsh\n"),
-        ["deploy.lsh:2:1: error: `source` is not allowed in a strong file; use import"]
-    );
+    assert_eq!(strong("'source' ./lib.lsh\n"), [plain(1, "'source'")]);
 }
 
 #[test]
 fn a_strong_dot_in_quotes_is_an_error_that_names_import() {
-    assert_eq!(
-        strong("\".\" ./lib.lsh\n"),
-        ["deploy.lsh:2:1: error: `.` is not allowed in a strong file; use import"]
-    );
+    assert_eq!(strong("\".\" ./lib.lsh\n"), [plain(1, "\".\"")]);
 }
 
 fn nameref_error(column: usize, form: &str) -> String {
@@ -70,10 +69,7 @@ fn nameref_error(column: usize, form: &str) -> String {
 
 #[test]
 fn a_strong_nameref_with_a_quoted_command_name_is_an_error() {
-    assert_eq!(
-        strong("'declare' -n ref=target\n"),
-        [nameref_error(11, "declare -n")]
-    );
+    assert_eq!(strong("'declare' -n ref=target\n"), [plain(1, "'declare'")]);
 }
 
 #[test]
@@ -108,7 +104,7 @@ fn a_strong_alias_is_an_error_at_the_command_name() {
 
 #[test]
 fn a_strong_alias_in_quotes_is_an_error() {
-    assert_eq!(strong("'alias' run=eval\n"), [alias_error(1)]);
+    assert_eq!(strong("'alias' run=eval\n"), [plain(1, "'alias'")]);
 }
 
 #[test]
@@ -132,9 +128,7 @@ fn a_strict_file_allows_an_alias() {
 }
 
 fn dollar_quote_error(column: usize, name: &str) -> String {
-    format!(
-        "deploy.lsh:2:{column}: error: the command name `{name}` is in `$'…'` or `$\"…\"` quotes; write the name without them"
-    )
+    plain(column, name)
 }
 
 #[test]

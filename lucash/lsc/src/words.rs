@@ -20,9 +20,7 @@ pub fn literal(word: &Word) -> String {
 /// Returns the command name and its arguments. After `builtin` or
 /// `command`, it is the first word that is not an option. `command -v` and
 /// `command -V` only print what a name is, so they run no command. An
-/// option with an expansion or with `$'…'` or `$"…"` quotes counts as the
-/// command name, because lsc cannot read it, and so does an option with a
-/// brace expansion or a pattern.
+/// option that lsc cannot read counts as the command name.
 pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
     let mut words = command
         .suffix
@@ -62,34 +60,40 @@ pub fn invocation_items(
     ))
 }
 
-/// Returns `true` if a word has `$'…'` or `$"…"` quotes. Bash decodes them
-/// when it runs the word, so `ev$'\x61'l` is `eval`.
-pub fn has_dollar_quotes(word: &Word) -> bool {
-    let Ok(pieces) = brush_parser::word::parse(&word.value, &ParserOptions::default()) else {
-        return word.value.contains("$'") || word.value.contains("$\"");
-    };
-    pieces.iter().any(|piece| {
-        matches!(
-            piece.piece,
-            WordPiece::AnsiCQuotedText(_) | WordPiece::GettextDoubleQuotedSequence(_)
-        )
-    })
-}
-
-/// Returns `true` if bash runs a word as the text that lsc reads: it has
-/// no expansion, no `$'…'` or `$"…"` quotes, no brace expansion, and no
-/// pattern character outside quotes. `[` alone is the test command.
-pub fn is_static(word: &Word) -> bool {
-    if word.value == "[" {
+/// Returns `true` if a word is plain text, so bash runs it as it is:
+/// letters, digits, and `_ . / + : @ % , -`, a path that starts with `~/`,
+/// or `[` alone.
+pub fn is_plain(word: &Word) -> bool {
+    let text = word.value.as_str();
+    if text == "[" {
         return true;
     }
-    !has_dollar_quotes(word)
-        && !crate::expansions::has_expansion(&word.value)
+    let rest = text.strip_prefix("~/").unwrap_or(text);
+    !rest.is_empty()
+        && rest
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "_./+:@%,-".contains(letter))
+}
+
+/// Returns `true` if lsc reads a word as bash runs it, after quote
+/// removal: it has no expansion, no `$'…'` or `$"…"` quotes, no brace
+/// expansion, no pattern character outside quotes, and no `~`.
+fn is_readable(word: &Word) -> bool {
+    !crate::expansions::has_expansion(&word.value)
         && !crate::word_count::has_brace_expansion(&word.value)
         && brush_parser::word::parse(&word.value, &ParserOptions::default()).is_ok_and(|pieces| {
-            pieces.iter().all(|piece| {
-                !matches!(&piece.piece, WordPiece::Text(text)
-                    if text.contains(crate::word_count::PATTERN_CHARACTERS))
+            pieces.iter().all(|piece| match &piece.piece {
+                WordPiece::Text(text) => !text.contains(crate::word_count::PATTERN_CHARACTERS),
+                WordPiece::SingleQuotedText(_)
+                | WordPiece::DoubleQuotedSequence(_)
+                | WordPiece::EscapeSequence(_) => true,
+                WordPiece::AnsiCQuotedText(_)
+                | WordPiece::GettextDoubleQuotedSequence(_)
+                | WordPiece::TildeExpansion(_)
+                | WordPiece::ParameterExpansion(_)
+                | WordPiece::CommandSubstitution(_)
+                | WordPiece::BackquotedCommandSubstitution(_)
+                | WordPiece::ArithmeticExpression(_) => false,
             })
         })
 }
@@ -111,7 +115,7 @@ fn wrapped_command<'program>(
 ) -> Option<&'program Word> {
     loop {
         let word = words.next()?;
-        if !is_static(word) {
+        if !is_readable(word) {
             return Some(word);
         }
         let literal = brush_parser::unquote_str(&word.value);

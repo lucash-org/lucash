@@ -253,7 +253,7 @@ cases:
           shopt -s expand_aliases
           'alias' run=eval
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:1: error: `eval` is not allowed in a strong file\ndeploy.lsh:4:9: error: `source` is not allowed in a strong file; use import\ndeploy.lsh:5:11: error: `declare -n` makes an indirect name; use a record\ndeploy.lsh:7:1: error: `alias` is not allowed in a strong file; use a function\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:1: error: the command name `'eval'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:4:9: error: the command name `\\source` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:1: error: the command name `'declare'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:7:1: error: the command name `'alias'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs when a number name of one function is a string in another"
@@ -284,7 +284,7 @@ cases:
           command $'-p' eval "echo eval ran"
           declare -$'\x6e' ref=PATH
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:4:1: error: the command name `$\"source\"` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:9: error: the command name `$'-p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:6:9: error: `-$'\\x6e'` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:4:1: error: the command name `$\"source\"` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:9: error: the command name `$'-p'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:6:9: error: `-$'\\x6e'` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs no line when a function reads a string before its number local, in a command substitution, or after a quoted local"
@@ -311,7 +311,7 @@ cases:
           }
           echo "first line ran"
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:6:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:13:8: error: `$total` can split into words; put it in double quotes\ndeploy.lsh:16:8: error: `$total` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:6:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:12:3: error: the command name `'local'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:13:8: error: `$total` can split into words; put it in double quotes\ndeploy.lsh:16:8: error: `$total` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs no line when a wrapper option, a declaration word, a typed local in a branch, or a command substitution hides a value"
@@ -333,7 +333,7 @@ cases:
             echo "$(f() { local count="a b"; echo $count; }; f)"
           }
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:9: error: the command name `-$'p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:12: error: `\"$flag\"` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\ndeploy.lsh:9:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:12:8: error: `$count` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:9: error: the command name `-$'p'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:12: error: `\"$flag\"` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\ndeploy.lsh:9:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:12:8: error: `$count` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs no line when a brace hides a command name, builtin runs a block, or the file writes a generated name"
@@ -357,5 +357,31 @@ cases:
             echo $count
           }
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:1: error: the command name `ev{a..a}l` has a brace or a pattern; write the name as plain text\ndeploy.lsh:8:11: error: the command name `\"$body\"` comes from an expansion; use a fixed name\ndeploy.lsh:13:48: error: `__lucash_type` belongs to the code that lucash makes; a strict or strong file cannot use it\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:1: error: the command name `ev{a..a}l` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:8:11: error: the command name `\"$body\"` comes from an expansion; use a fixed name\ndeploy.lsh:13:48: error: `__lucash_type` belongs to the code that lucash makes; a strict or strong file cannot use it\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file runs no line when a tilde names a command, quotes split a generated name, a declaration has brackets, or a function is defined again"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          HOME=eval
+          ~ "echo eval ran"
+          '__lucash_'declare var x '' 'y' deploy.lsh 5
+          const count: number = 5
+          function bad(): boolean {
+            local -a count[=]
+            mapfile -t count <<< "a b"
+            echo $count
+          }
+          function f(size: number): boolean {
+            echo $size
+          }
+          function f(size: string): boolean {
+            echo $size
+          }
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:4:1: error: the command name `~` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:1: error: `__lucash_declare` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:5:1: error: the command name `'__lucash_'declare` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:8:12: error: `count[=]` is not a plain option or name of `local`; write it without quotes, expansions, or patterns\ndeploy.lsh:16:8: error: `$size` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 5 type errors. No line ran.\n"
     expected_exit_code: 2

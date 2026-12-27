@@ -162,7 +162,12 @@ fn a_quoted_local_string_hides_a_number_of_the_file() {
         strong(
             "const count: number = 5\nfunction bad(): boolean {\n  'local' -r count=\"a b\"\n  echo $count\n}\n"
         ),
-        [split_error(5, 8, "$count")]
+        [
+            String::from(
+                "deploy.lsh:4:3: error: the command name `'local'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`"
+            ),
+            split_error(5, 8, "$count")
+        ]
     );
 }
 

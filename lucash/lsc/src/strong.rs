@@ -41,41 +41,20 @@ pub fn check(file: &str, found: &Found<'_>, names: &Names<'_>) -> Vec<Diagnostic
 
 fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec<Diagnostic> {
     let numbers = &names.numbers;
-    let mut errors: Vec<Diagnostic> = forbidden_command(file, command)
-        .into_iter()
-        .chain(dynamic_name(file, command, &names.blocks))
-        .chain(nameref(file, command))
-        .chain(dollar_quoted(file, command))
-        .chain(patterned_name(file, command))
-        .collect();
+    let mut errors: Vec<Diagnostic> =
+        crate::command_names::name_error(file, command, &names.blocks).map_or_else(
+            || {
+                forbidden_command(file, command)
+                    .into_iter()
+                    .chain(nameref(file, command))
+                    .collect()
+            },
+            |error| vec![error],
+        );
     errors.extend(unplain_declaration_words(file, command));
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
     errors.extend(command_words(command).flat_map(|word| indirect_errors(file, word)));
     errors
-}
-
-/// Returns an error for a command name that comes from an expansion. The
-/// expansion of a `block` parameter alone is allowed as the first word:
-/// the runtime checked that it names a function. After `builtin` or
-/// `command`, bash skips that function and can run a builtin of its name.
-fn dynamic_name(
-    file: &str,
-    command: &SimpleCommand,
-    blocks: &BTreeSet<&str>,
-) -> Option<Diagnostic> {
-    let (name, _) = words::invocation(command)?;
-    let first = command
-        .word_or_name
-        .as_ref()
-        .is_some_and(|word| std::ptr::eq(word, name));
-    if !expansions::has_expansion(&name.value) || (first && is_block(&name.value, blocks)) {
-        return None;
-    }
-    let message = format!(
-        "the command name `{}` comes from an expansion; use a fixed name",
-        name.value
-    );
-    at_word(file, name, message)
 }
 
 /// Returns an error for `declare -n`, `local -n`, or `typeset -n`, also in a
@@ -92,35 +71,6 @@ fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
         .find(|(_word, text)| text.starts_with('-') && text.contains('n'))?;
     let message = format!("`{keyword} {text}` makes an indirect name; use a record");
     at_word(file, flags, message)
-}
-
-/// Returns an error for a command name in `$'…'` or `$"…"` quotes. Bash
-/// decodes these quotes when the command runs, so `ev$'\x61'l` is `eval`.
-fn dollar_quoted(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let (name, _arguments) = words::invocation(command)?;
-    if !words::has_dollar_quotes(name) {
-        return None;
-    }
-    let message = format!(
-        "the command name `{}` is in `$'…'` or `$\"…\"` quotes; write the name without them",
-        name.value
-    );
-    at_word(file, name, message)
-}
-
-/// Returns an error for a command name with a brace expansion or a
-/// pattern, such as `ev{a..a}l` or `e?al`: bash expands it before it runs.
-fn patterned_name(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let (name, _arguments) = words::invocation(command)?;
-    let read_elsewhere = words::has_dollar_quotes(name) || expansions::has_expansion(&name.value);
-    if words::is_static(name) || read_elsewhere {
-        return None;
-    }
-    let message = format!(
-        "the command name `{}` has a brace or a pattern; write the name as plain text",
-        name.value
-    );
-    at_word(file, name, message)
 }
 
 /// The bash commands whose words are options, names, and assignments.
@@ -180,13 +130,13 @@ fn is_name(text: &str) -> bool {
 }
 
 /// Returns `true` if a word starts with a variable name and `=` or `+=`,
-/// such as `tab=$'\t'`.
+/// such as `tab=$'\t'`. A word with `[` before `=` is not one: bash can
+/// read `count[=]` as an array name.
 fn is_assignment(text: &str) -> bool {
     let Some((target, _value)) = text.split_once('=') else {
         return false;
     };
-    let target = target.strip_suffix('+').unwrap_or(target);
-    is_name(target.split_once('[').map_or(target, |(name, _index)| name))
+    is_name(target.strip_suffix('+').unwrap_or(target))
 }
 
 /// Returns `true` if a word is only the expansion of a block parameter:
