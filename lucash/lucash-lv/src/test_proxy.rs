@@ -30,6 +30,7 @@ impl Proxy {
         write_files(&folder.path().join(&top), files);
         let archive = folder.path().join("archive.tar");
         let status = Command::new("tar")
+            .env("COPYFILE_DISABLE", "1")
             .arg("-cf")
             .arg(&archive)
             .arg("-C")
