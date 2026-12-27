@@ -196,7 +196,9 @@ fn write(entry: &Entry<'_>, into: &Path) -> Result<(), String> {
 /// Returns the path of an entry without its top folder, or `None` for the
 /// top folder. A path that is absolute, that has `..` or a backslash, or
 /// that this system reads as more than plain names, such as `C:` on
-/// Windows, is an error, also in the top folder.
+/// Windows, is an error, also in the top folder. Each part is one plain
+/// name, because Windows reads a drive such as `C:` only at the start of a
+/// path.
 fn relative(path: &str) -> Result<Option<String>, String> {
     let outside = || format!("the archive has a path outside its folder: {path}");
     let parts: Vec<&str> = path
@@ -206,9 +208,13 @@ fn relative(path: &str) -> Result<Option<String>, String> {
     if path.starts_with('/') || path.contains('\\') || parts.contains(&"..") {
         return Err(outside());
     }
-    let plain = Path::new(&parts.join("/"))
-        .components()
-        .all(|component| matches!(component, Component::Normal(_)));
+    let plain = parts.iter().all(|part| {
+        let mut components = Path::new(part).components();
+        matches!(
+            (components.next(), components.next()),
+            (Some(Component::Normal(_)), None)
+        )
+    });
     if !plain {
         return Err(outside());
     }

@@ -6,7 +6,6 @@ use std::{
 };
 
 pub use lucash_lv::settings::Mode;
-use lucash_syntax::TypedFunction;
 
 use words::arguments;
 
@@ -37,10 +36,12 @@ mod expect;
 mod expression_types;
 mod forms;
 mod generated;
+mod generated_names;
 mod imports;
 mod inference;
 mod integer_types;
 mod level;
+mod level_checks;
 mod literals;
 mod located_contract;
 mod missing_exports;
@@ -194,9 +195,10 @@ fn check_with_solver(
         Err(error) => return unparsed(script, &error, contract_errors, project.comments),
     };
     let found = calls::walk(&program);
-    let checked = normal_checks(script, &found, &functions, level);
+    let checked = level_checks::normal_checks(script, &found, &functions, level);
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
+    diagnostics.extend(level_checks::source_checks(file, source, level));
     if let Some(solver) = solver
         && !expect::has_unexpected(source, &diagnostics, project.comments)
     {
@@ -204,46 +206,6 @@ fn check_with_solver(
     }
     let mut diagnostics = expect::apply(file, source, diagnostics, project.comments);
     diagnostics.sort();
-    diagnostics
-}
-
-fn normal_checks(
-    script: &Script<'_>,
-    found: &calls::Found<'_>,
-    functions: &[TypedFunction],
-    level: Level,
-) -> Vec<Diagnostic> {
-    let file = script.name;
-    let source = script.source;
-    let commands = commands::load(script, found);
-    let mut diagnostics = basic::basic_errors(script, found, functions, &commands);
-    diagnostics.extend(commands.diagnostics);
-    diagnostics.extend(needs::check(file, source));
-    diagnostics.extend(conditions::check(file, source));
-    diagnostics.extend(packages::check(script, found));
-    diagnostics.extend(missing_exports::check(script, found));
-    if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, found, functions));
-    }
-    if level >= Level::Strong {
-        diagnostics.extend(strong_errors(script, found, functions));
-    }
-    diagnostics
-}
-
-/// Returns the errors of the strong rules.
-fn strong_errors(
-    script: &Script<'_>,
-    found: &calls::Found<'_>,
-    functions: &[TypedFunction],
-) -> Vec<Diagnostic> {
-    let names = strong::Names {
-        numbers: scope::Scopes::new(found, functions, &aliases::collect(script, found).0),
-        blocks: numbers::block_names(found, functions),
-    };
-    let mut diagnostics = strong::check(script.name, found, &names);
-    diagnostics.extend(substitutions::check(script.name, found, &names));
-    diagnostics.extend(imports::check(script, found));
     diagnostics
 }
 

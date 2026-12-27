@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The characters that start a pattern in text outside quotes.
-const PATTERN_CHARACTERS: [char; 4] = ['*', '?', '[', '('];
+pub const PATTERN_CHARACTERS: [char; 4] = ['*', '?', '[', '('];
 
 /// Returns the number of words that the arguments of a command give, or
 /// `None` if an argument can give zero words or more than one word. A
@@ -42,7 +42,7 @@ fn gives_one_word(word: &str) -> bool {
 /// Returns `true` if a word has a brace expansion outside quotes, such as
 /// `{web,db}` or `web{1..3}`. Braces without a comma or a range, such as
 /// `{web}`, stay text.
-fn has_brace_expansion(word: &str) -> bool {
+pub fn has_brace_expansion(word: &str) -> bool {
     match brush_parser::word::parse_brace_expansions(word, &ParserOptions::default()) {
         Ok(pieces) => pieces
             .iter()

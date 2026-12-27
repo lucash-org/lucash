@@ -182,7 +182,7 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))
             }
-            CommandPrefixOrSuffixItem::Word(word) => word.value.split('=').next(),
+            CommandPrefixOrSuffixItem::Word(word) => words::declared_name(word),
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
         })

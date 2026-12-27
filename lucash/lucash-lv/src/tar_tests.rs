@@ -131,16 +131,16 @@ fn a_path_with_a_backslash_is_an_error() {
 #[cfg(windows)]
 #[test]
 fn a_path_with_a_drive_is_an_error() {
-    let bytes = archive(&[entry("repo/C:/outside.lsh", b'0', b"echo outside\n")]);
+    for path in ["repo/C:/outside.lsh", "repo/C:outside.lsh"] {
+        let bytes = archive(&[entry(path, b'0', b"echo outside\n")]);
 
-    let (_folder, result) = unpacked(&bytes);
+        let (_folder, result) = unpacked(&bytes);
 
-    assert_eq!(
-        result,
-        Err(String::from(
-            "the archive has a path outside its folder: repo/C:/outside.lsh"
-        ))
-    );
+        assert_eq!(
+            result,
+            Err(format!("the archive has a path outside its folder: {path}"))
+        );
+    }
 }
 
 #[cfg(windows)]

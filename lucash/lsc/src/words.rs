@@ -21,7 +21,8 @@ pub fn literal(word: &Word) -> String {
 /// `command`, it is the first word that is not an option. `command -v` and
 /// `command -V` only print what a name is, so they run no command. An
 /// option with an expansion or with `$'…'` or `$"…"` quotes counts as the
-/// command name, because lsc cannot read it.
+/// command name, because lsc cannot read it, and so does an option with a
+/// brace expansion or a pattern.
 pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
     let mut words = command
         .suffix
@@ -75,13 +76,42 @@ pub fn has_dollar_quotes(word: &Word) -> bool {
     })
 }
 
+/// Returns `true` if bash runs a word as the text that lsc reads: it has
+/// no expansion, no `$'…'` or `$"…"` quotes, no brace expansion, and no
+/// pattern character outside quotes. `[` alone is the test command.
+pub fn is_static(word: &Word) -> bool {
+    if word.value == "[" {
+        return true;
+    }
+    !has_dollar_quotes(word)
+        && !crate::expansions::has_expansion(&word.value)
+        && !crate::word_count::has_brace_expansion(&word.value)
+        && brush_parser::word::parse(&word.value, &ParserOptions::default()).is_ok_and(|pieces| {
+            pieces.iter().all(|piece| {
+                !matches!(&piece.piece, WordPiece::Text(text)
+                    if text.contains(crate::word_count::PATTERN_CHARACTERS))
+            })
+        })
+}
+
+/// Returns the name that a word of a declaration command declares after
+/// bash removes its quotes: `"count=0"` gives `count`. The name must be a
+/// part of the text of the word, so `c"ou"nt=0` gives `None`.
+pub fn declared_name(word: &Word) -> Option<&str> {
+    let text = literal(word);
+    let name = text.split('=').next()?;
+    let name = name.strip_suffix('+').unwrap_or(name);
+    let start = word.value.find(name)?;
+    word.value.get(start..start + name.len())
+}
+
 fn wrapped_command<'program>(
     wrapper: &str,
     words: &mut impl Iterator<Item = &'program Word>,
 ) -> Option<&'program Word> {
     loop {
         let word = words.next()?;
-        if has_dollar_quotes(word) || crate::expansions::has_expansion(&word.value) {
+        if !is_static(word) {
             return Some(word);
         }
         let literal = brush_parser::unquote_str(&word.value);

@@ -46,6 +46,7 @@ fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec
         .chain(dynamic_name(file, command, &names.blocks))
         .chain(nameref(file, command))
         .chain(dollar_quoted(file, command))
+        .chain(patterned_name(file, command))
         .collect();
     errors.extend(unplain_declaration_words(file, command));
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
@@ -54,15 +55,20 @@ fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec
 }
 
 /// Returns an error for a command name that comes from an expansion. The
-/// expansion of a `block` parameter alone is allowed: the runtime checked
-/// that it names a function.
+/// expansion of a `block` parameter alone is allowed as the first word:
+/// the runtime checked that it names a function. After `builtin` or
+/// `command`, bash skips that function and can run a builtin of its name.
 fn dynamic_name(
     file: &str,
     command: &SimpleCommand,
     blocks: &BTreeSet<&str>,
 ) -> Option<Diagnostic> {
     let (name, _) = words::invocation(command)?;
-    if !expansions::has_expansion(&name.value) || is_block(&name.value, blocks) {
+    let first = command
+        .word_or_name
+        .as_ref()
+        .is_some_and(|word| std::ptr::eq(word, name));
+    if !expansions::has_expansion(&name.value) || (first && is_block(&name.value, blocks)) {
         return None;
     }
     let message = format!(
@@ -97,6 +103,21 @@ fn dollar_quoted(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
     }
     let message = format!(
         "the command name `{}` is in `$'…'` or `$\"…\"` quotes; write the name without them",
+        name.value
+    );
+    at_word(file, name, message)
+}
+
+/// Returns an error for a command name with a brace expansion or a
+/// pattern, such as `ev{a..a}l` or `e?al`: bash expands it before it runs.
+fn patterned_name(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
+    let (name, _arguments) = words::invocation(command)?;
+    let read_elsewhere = words::has_dollar_quotes(name) || expansions::has_expansion(&name.value);
+    if words::is_static(name) || read_elsewhere {
+        return None;
+    }
+    let message = format!(
+        "the command name `{}` has a brace or a pattern; write the name as plain text",
         name.value
     );
     at_word(file, name, message)
@@ -264,6 +285,10 @@ mod names_tests;
 #[cfg(test)]
 #[path = "scope_tests.rs"]
 mod scope_tests;
+
+#[cfg(test)]
+#[path = "strong_static_tests.rs"]
+mod static_tests;
 
 /// Returns the byte offset of the start of a word.
 pub fn offset_of(word: &Word) -> Option<usize> {

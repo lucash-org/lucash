@@ -156,12 +156,15 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 
+A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` trusts that code, so a file must not look like it. A comment line can name them.
+
 #### 2.4.3 Strong rules
 
 - No `eval`, and no `source` or `.`, also after `builtin` or `command`. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
 - No `alias`. With `shopt -s expand_aliases`, an alias can give a fixed name to `eval`. Use a function.
 - Each rule that names a command or a flag reads the word after bash removes its quotes. Thus `'eval'`, `\eval`, `e"va"l`, `'declare' -n`, and `declare '-n'` get the same errors as the forms without quotes.
-- No command name in `$'…'` or `$"…"` quotes, also after `builtin` or `command`. Bash decodes these quotes when the command runs, so `ev$'\x61'l` is `eval`. An option of `builtin` or `command` with these quotes or with an expansion, as in `command "-$p" eval`, counts as the command name. A value in these quotes is allowed, as in `local tab: string = $'\t'`.
+- No command name in `$'…'` or `$"…"` quotes, also after `builtin` or `command`. Bash decodes these quotes when the command runs, so `ev$'\x61'l` is `eval`. An option of `builtin` or `command` with these quotes, an expansion, a brace expansion, or a pattern, as in `command "-$p" eval`, counts as the command name.
+- No command name with a brace expansion or a pattern, such as `ev{a..a}l`, `{eval,x}`, or `e?al`. Bash expands these words before the command runs. `[` alone is the test command, so it is allowed. A value in these quotes is allowed, as in `local tab: string = $'\t'`.
 - Each word of `local`, `declare`, `typeset`, `readonly`, or `export` is a plain option such as `-rx`, a plain name, or an assignment to a plain name. Bash expands the other words before the command reads them, so `declare -r "$flag" ref` and `local -r "count=a b"` are errors.
 - No unquoted expansion that can split into words. The rule applies to each argument of a command, to the word list of `for … in`, and to the target of a redirect such as `> $log`. A here-string does not split. A `number` cannot split, so these expansions need no quotes:
   - `$name` and `${name}`, if the file declares `name` only as a `number`, with `var`, `const`, or a typed parameter.
@@ -169,7 +172,7 @@ Code that the file calls without types, such as a function from a sourced file, 
   - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
 - An expansion in an assignment does not split, so `x=$y` and `local x=$y` need no quotes. In `echo x=$y`, the word `x=$y` is an argument, so it needs quotes.
 - No unquoted expansion in a pattern: the right side of `==`, `=`, or `!=` in `[[ … ]]`, and a `case` pattern. Bash does not split these words, but it matches the expansion as a pattern. The right side of `=~` is a regular expression, so it is allowed.
-- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed, because the runtime checked that it names a function.
+- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed as the first word, because the runtime checked that it names a function. After `builtin` or `command` it is an error: bash then skips the function and can run a builtin of the same name, such as `eval`.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
 - The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
 - An import comes from a `strict` or `strong` module, or from a module with a declaration file that has no errors (section 9.6). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
