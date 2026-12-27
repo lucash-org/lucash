@@ -92,7 +92,9 @@ fn typed_on_line<'program>(
 }
 
 /// Returns the `local` command that binds the parameters of each typed
-/// function, with the types of the parameters.
+/// function, with the types of the parameters. A function without
+/// parameters has no such command, so its first command is code of the
+/// file.
 pub fn parameter_bindings<'program, 'functions>(
     found: &Found<'program>,
     functions: &'functions [TypedFunction],
@@ -101,7 +103,8 @@ pub fn parameter_bindings<'program, 'functions>(
         .functions
         .iter()
         .filter_map(|definition| {
-            let function = crate::generated::typed_function(functions, &definition.fname.value)?;
+            let function = crate::generated::typed_function(functions, &definition.fname.value)
+                .filter(|function| !function.parameter_types.is_empty())?;
             let binding = first_command(&definition.body.0)?;
             Some((binding, function.parameter_types.as_slice()))
         })
