@@ -211,3 +211,18 @@ cases:
             echo inside
           done
     expected_stdout: "before [\"web1\",\"web2\"]\ninside\n"
+
+  - name: "null and an empty array stay apart, and a bash assignment after null gives a value"
+    stdin: |
+      const none: number[] | null = null
+      const empty: number[] | null = []
+      echo "none=${none@J} empty=${empty@J} words=${#none[@]} text=[$none]"
+      var port: number | null = null
+      echo "port=${port@J}"
+      port=80
+      echo "port=${port@J}"
+      const fallback = none ?? [7]
+      echo "fallback=${fallback@J}"
+      export none
+      env | grep '^none='
+    expected_stdout: "none=null empty=[] words=0 text=[]\nport=null\nport=80\nfallback=[7]\nnone=null\n"

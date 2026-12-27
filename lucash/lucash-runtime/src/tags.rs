@@ -69,7 +69,9 @@ pub fn check(tag: &str, value: &ShellValue) -> Result<(), String> {
 /// Returns the lucash value of a bash value, with the type of its tag. Text
 /// that does not have the type stays text.
 pub fn read(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
-    let value = Value::from_shell_value(shell_value)?;
+    let Some(value) = Value::from_shell_value(shell_value) else {
+        return null_of(tag, shell_value);
+    };
     let Some(type_text) = tag.and_then(Tag::parse).map(Tag::type_text) else {
         return Some(value);
     };
@@ -82,6 +84,13 @@ pub fn read(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
         Err(_error) => value,
     };
     Some(convert(type_text, value))
+}
+
+/// Returns `null` for a variable with a type tag and without a value, the
+/// form of `null` in bash. A bash variable without a tag and without a
+/// value has no lucash value.
+fn null_of(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
+    (tag.is_some() && matches!(shell_value, ShellValue::Unset(_))).then_some(Value::Null)
 }
 
 /// Parses each element of an array or a record whose type is an array or

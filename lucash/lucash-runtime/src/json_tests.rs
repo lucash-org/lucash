@@ -32,13 +32,24 @@ fn null_evaluates_to_the_null_value() {
 }
 
 #[test]
-fn null_gives_empty_text_and_an_empty_bash_array() {
+fn null_gives_empty_text_and_a_bash_variable_without_a_value() {
     assert_eq!(Value::Null.word_text(), "");
     assert_eq!(Value::Null.kind(), "null");
     assert!(matches!(
         Value::Null.to_shell_value(),
-        brush_core::ShellValue::IndexedArray(elements) if elements.is_empty()
+        brush_core::ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped)
     ));
+}
+
+#[test]
+fn a_tagged_variable_without_a_value_reads_as_null() {
+    let unset = brush_core::ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped);
+
+    assert_eq!(
+        crate::tags::read(Some("none:number[] | null"), &unset),
+        Some(Value::Null)
+    );
+    assert_eq!(crate::tags::read(None, &unset), None);
 }
 
 #[test]
