@@ -48,13 +48,12 @@ fn found(url: &str, code: &str, errors: &str) -> Result<bool, String> {
 /// Returns the arguments of `curl` for a URL: the fixed options, the extra
 /// arguments, then the URL. Only `http` and `https` are allowed. After a
 /// URL with `https`, a redirect can go only to `https`, so it cannot drop
-/// TLS.
+/// TLS. The scheme can have capital letters.
 pub(crate) fn arguments<'text>(url: &'text str, extra: &[&'text str]) -> Vec<&'text str> {
-    let redirect = if url.starts_with("https://") {
-        "=https"
-    } else {
-        "=http,https"
-    };
+    let is_https = url
+        .get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+    let redirect = if is_https { "=https" } else { "=http,https" };
     let mut arguments = vec![
         "-fsSL",
         "--proto",

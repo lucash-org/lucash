@@ -6,7 +6,10 @@
 //! ustar name and prefix, a pax `path` record, and a GNU long name. Thus
 //! lucash needs no `tar` command to unpack a package.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Component, Path},
+};
 
 use crate::tree::cannot;
 
@@ -51,7 +54,7 @@ fn entries(archive: &[u8]) -> Result<Vec<Entry<'_>>, String> {
             .ok_or_else(|| String::from("the archive ends inside a file"))?;
         offset = start + size.div_ceil(BLOCK) * BLOCK;
         match header.get(156).copied().unwrap_or(0) {
-            b'x' => next_path = pax_path(data).or_else(|| next_path.take()),
+            b'x' => next_path = pax_path(data)?.or_else(|| next_path.take()),
             b'L' => next_path = Some(text(data)),
             b'g' | b'K' => {}
             flag => entries.push(Entry {
@@ -90,20 +93,30 @@ fn header_at(archive: &[u8], offset: usize) -> Result<Option<&[u8]>, String> {
     (sum == stored).then_some(Some(header)).ok_or_else(wrong)
 }
 
-/// Reads an octal number field: spaces, digits, then a NUL or a space.
+/// Reads an octal number field: spaces, octal digits, then NULs or
+/// spaces. Each other byte, such as a base-256 number, is an error.
 fn number(field: Option<&[u8]>) -> Result<usize, String> {
     let not_octal = || String::from("the archive has a number that is not octal");
     let field = field.ok_or_else(not_octal)?;
-    let digits: String = field
+    let start = field
         .iter()
-        .skip_while(|byte| **byte == b' ')
-        .take_while(|byte| byte.is_ascii_digit())
-        .map(|byte| char::from(*byte))
-        .collect();
-    if digits.is_empty() {
+        .position(|byte| *byte != b' ')
+        .unwrap_or(field.len());
+    let rest = field.get(start..).unwrap_or_default();
+    let end = rest
+        .iter()
+        .position(|byte| matches!(byte, 0 | b' '))
+        .unwrap_or(rest.len());
+    let (digits, after) = rest.split_at(end);
+    let octal = digits.iter().all(|byte| (b'0'..=b'7').contains(byte));
+    if !octal || after.iter().any(|byte| !matches!(byte, 0 | b' ')) {
+        return Err(not_octal());
+    }
+    let text: String = digits.iter().map(|byte| char::from(*byte)).collect();
+    if text.is_empty() {
         return Ok(0);
     }
-    usize::from_str_radix(&digits, 8).map_err(|_error| not_octal())
+    usize::from_str_radix(&text, 8).map_err(|_error| not_octal())
 }
 
 /// Returns the ustar path of a header: the prefix of a POSIX header, a
@@ -123,13 +136,30 @@ fn name(header: &[u8]) -> String {
     }
 }
 
-/// Returns the `path` of the records of a pax header, such as
-/// `30 path=repo/a/long/name.lsh`.
-fn pax_path(data: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(data)
-        .lines()
-        .find_map(|record| record.split_once(' ')?.1.strip_prefix("path="))
-        .map(str::to_owned)
+/// Returns the last `path` of the records of a pax header, such as
+/// `30 path=repo/a/long/name.lsh`. Each record starts with its length in
+/// bytes, so a value can hold a newline.
+fn pax_path(data: &[u8]) -> Result<Option<String>, String> {
+    let not_valid = || String::from("the archive has a pax header that is not valid");
+    let mut rest = data;
+    let mut path = None;
+    while !rest.is_empty() {
+        let (record, after) = pax_record(rest).ok_or_else(not_valid)?;
+        if let Some(value) = record.strip_prefix(b"path=") {
+            path = Some(String::from_utf8_lossy(value).into_owned());
+        }
+        rest = after;
+    }
+    Ok(path)
+}
+
+/// Splits the first record of pax data into its `key=value` text and the
+/// data after it.
+fn pax_record(data: &[u8]) -> Option<(&[u8], &[u8])> {
+    let space = data.iter().position(|byte| *byte == b' ')?;
+    let length: usize = std::str::from_utf8(data.get(..space)?).ok()?.parse().ok()?;
+    let record = data.get(space + 1..length)?.strip_suffix(b"\n")?;
+    Some((record, data.get(length..)?))
 }
 
 /// Returns the text of a field up to its first NUL.
@@ -164,17 +194,26 @@ fn write(entry: &Entry<'_>, into: &Path) -> Result<(), String> {
 }
 
 /// Returns the path of an entry without its top folder, or `None` for the
-/// top folder. A path that is absolute or that has `..` is an error.
+/// top folder. A path that is absolute, that has `..` or a backslash, or
+/// that this system reads as more than plain names, such as `C:` on
+/// Windows, is an error.
 fn relative(path: &str) -> Result<Option<String>, String> {
+    let outside = || format!("the archive has a path outside its folder: {path}");
     let parts: Vec<&str> = path
         .split('/')
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
-    if path.starts_with('/') || parts.contains(&"..") {
-        return Err(format!("the archive has a path outside its folder: {path}"));
+    if path.starts_with('/') || path.contains('\\') || parts.contains(&"..") {
+        return Err(outside());
     }
-    let rest = parts.get(1..).unwrap_or_default();
-    Ok((!rest.is_empty()).then(|| rest.join("/")))
+    let rest = parts.get(1..).unwrap_or_default().join("/");
+    let plain = Path::new(&rest)
+        .components()
+        .all(|component| matches!(component, Component::Normal(_)));
+    if !plain {
+        return Err(outside());
+    }
+    Ok((!rest.is_empty()).then_some(rest))
 }
 
 fn write_file(target: &Path, entry: &Entry<'_>) -> Result<(), String> {

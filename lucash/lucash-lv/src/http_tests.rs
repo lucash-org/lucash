@@ -76,6 +76,18 @@ fn a_url_with_https_allows_only_https_after_a_redirect() {
 }
 
 #[test]
+fn a_url_with_https_in_capital_letters_allows_only_https_after_a_redirect() {
+    let arguments = http::arguments("HTTPS://proxy.example.org/list", &[]);
+
+    assert!(
+        arguments
+            .windows(2)
+            .any(|pair| pair == ["--proto-redir", "=https"]),
+        "{arguments:?}"
+    );
+}
+
+#[test]
 fn a_url_with_http_allows_http_and_https_after_a_redirect() {
     let arguments = http::arguments("http://127.0.0.1:8080/list", &[]);
 

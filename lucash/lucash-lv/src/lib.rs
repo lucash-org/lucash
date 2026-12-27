@@ -99,6 +99,8 @@ mod sumdb_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
+mod tar_header_tests;
+#[cfg(test)]
 mod tar_tests;
 #[cfg(test)]
 mod temporary_tests;

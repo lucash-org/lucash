@@ -2,28 +2,33 @@ use std::{fs, process::Command};
 
 use crate::tar::unpack;
 
-const BLOCK: usize = 512;
+pub const BLOCK: usize = 512;
 
-fn put(block: &mut [u8], at: usize, bytes: &[u8]) {
+pub fn put(block: &mut [u8], at: usize, bytes: &[u8]) {
     block[at..at + bytes.len()].copy_from_slice(bytes);
 }
 
 /// A ustar header with a valid checksum.
-fn header(name: &str, flag: u8, size: usize, mode: &str) -> Vec<u8> {
+pub fn header(name: &str, flag: u8, size: usize, mode: &str) -> Vec<u8> {
     let mut block = vec![0_u8; BLOCK];
     put(&mut block, 0, name.as_bytes());
     put(&mut block, 100, format!("{mode}\0").as_bytes());
     put(&mut block, 124, format!("{size:011o}\0").as_bytes());
     put(&mut block, 156, &[flag]);
     put(&mut block, 257, b"ustar\x0000");
-    put(&mut block, 148, b"        ");
-    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
-    put(&mut block, 148, format!("{sum:06o}\0 ").as_bytes());
+    seal(&mut block);
     block
 }
 
+/// Writes the checksum of a header.
+pub fn seal(block: &mut [u8]) {
+    put(block, 148, b"        ");
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    put(block, 148, format!("{sum:06o}\0 ").as_bytes());
+}
+
 /// A header and its data, with the data padded to a whole block.
-fn entry(name: &str, flag: u8, data: &[u8]) -> Vec<u8> {
+pub fn entry(name: &str, flag: u8, data: &[u8]) -> Vec<u8> {
     let mut bytes = header(name, flag, data.len(), "0000644");
     bytes.extend_from_slice(data);
     bytes.resize(bytes.len().div_ceil(BLOCK) * BLOCK, 0);
@@ -31,13 +36,13 @@ fn entry(name: &str, flag: u8, data: &[u8]) -> Vec<u8> {
 }
 
 /// An archive of entries, with the two zero blocks at its end.
-fn archive(entries: &[Vec<u8>]) -> Vec<u8> {
+pub fn archive(entries: &[Vec<u8>]) -> Vec<u8> {
     let mut bytes: Vec<u8> = entries.concat();
     bytes.resize(bytes.len() + 2 * BLOCK, 0);
     bytes
 }
 
-fn unpacked(bytes: &[u8]) -> (tempfile::TempDir, Result<(), String>) {
+pub fn unpacked(bytes: &[u8]) -> (tempfile::TempDir, Result<(), String>) {
     let folder = tempfile::tempdir().unwrap();
     let result = unpack(bytes, &folder.path().join("files"));
     (folder, result)
@@ -47,7 +52,7 @@ fn unpacked(bytes: &[u8]) -> (tempfile::TempDir, Result<(), String>) {
 fn an_archive_from_the_tar_command_unpacks_without_its_top_folder() {
     let source = tempfile::tempdir().unwrap();
     let top = source.path().join("repo-abc");
-    let long = "a-long-folder-name-that-makes-the-path-longer-than-one-hundred-bytes";
+    let long = "a-long-folder-name-that-makes-the-path-longer-than-one-hundred-bytes-in-the-archive-of-the-tar-command";
     fs::create_dir_all(top.join(long).join("lib")).unwrap();
     fs::write(top.join("mod.lsh"), "echo module\n").unwrap();
     fs::write(top.join(long).join("lib").join("util.lsh"), "echo util\n").unwrap();
@@ -110,6 +115,35 @@ fn a_path_with_two_dots_is_an_error_and_writes_nothing_outside() {
 }
 
 #[test]
+fn a_path_with_a_backslash_is_an_error() {
+    let bytes = archive(&[entry("repo/..\\..\\outside.lsh", b'0', b"echo outside\n")]);
+
+    let (_folder, result) = unpacked(&bytes);
+
+    assert_eq!(
+        result,
+        Err(String::from(
+            "the archive has a path outside its folder: repo/..\\..\\outside.lsh"
+        ))
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_path_with_a_drive_is_an_error() {
+    let bytes = archive(&[entry("repo/C:/outside.lsh", b'0', b"echo outside\n")]);
+
+    let (_folder, result) = unpacked(&bytes);
+
+    assert_eq!(
+        result,
+        Err(String::from(
+            "the archive has a path outside its folder: repo/C:/outside.lsh"
+        ))
+    );
+}
+
+#[test]
 fn an_absolute_path_is_an_error() {
     let bytes = archive(&[entry("/tmp/outside.lsh", b'0', b"echo outside\n")]);
 
@@ -121,70 +155,6 @@ fn an_absolute_path_is_an_error() {
             "the archive has a path outside its folder: /tmp/outside.lsh"
         ))
     );
-}
-
-#[test]
-fn a_pax_path_and_a_gnu_long_name_give_the_name_of_the_next_entry() {
-    let pax_path = format!("repo/{}/pax.lsh", "p".repeat(120));
-    let pax_record = format!("path={pax_path}\n");
-    let record = format!("{} {pax_record}", pax_record.len() + 4);
-    let gnu_path = format!("repo/{}/gnu.lsh", "g".repeat(120));
-    let bytes = archive(&[
-        entry(
-            "pax_global_header",
-            b'g',
-            b"52 comment=0123456789012345678901234567890123456789\n",
-        ),
-        entry("PaxHeaders/pax.lsh", b'x', record.as_bytes()),
-        entry("repo/short-pax.lsh", b'0', b"echo pax\n"),
-        entry("././@LongLink", b'L', format!("{gnu_path}\0").as_bytes()),
-        entry("repo/short-gnu.lsh", b'0', b"echo gnu\n"),
-    ]);
-
-    let (folder, result) = unpacked(&bytes);
-
-    assert_eq!(result, Ok(()));
-    let files = folder.path().join("files");
-    let read = |path: &str| fs::read_to_string(files.join(path.trim_start_matches("repo/")));
-    assert_eq!(read(&pax_path).unwrap(), "echo pax\n");
-    assert_eq!(read(&gnu_path).unwrap(), "echo gnu\n");
-    assert!(!files.join("short-pax.lsh").exists());
-    assert!(!files.join("pax_global_header").exists());
-}
-
-#[test]
-fn text_that_is_not_an_archive_is_an_error() {
-    let (_folder, result) = unpacked(b"not a tar archive");
-
-    assert_eq!(
-        result,
-        Err(String::from("the archive ends inside a header"))
-    );
-}
-
-#[test]
-fn a_header_with_a_wrong_checksum_is_an_error() {
-    let mut bytes = archive(&[entry("repo/mod.lsh", b'0', b"echo module\n")]);
-    bytes[0] = b'x';
-
-    let (_folder, result) = unpacked(&bytes);
-
-    assert_eq!(
-        result,
-        Err(String::from(
-            "the archive has a header with a wrong checksum"
-        ))
-    );
-}
-
-#[test]
-fn a_file_that_the_archive_cuts_off_is_an_error() {
-    let mut bytes = header("repo/mod.lsh", b'0', 4096, "0000644");
-    bytes.extend_from_slice(b"echo");
-
-    let (_folder, result) = unpacked(&bytes);
-
-    assert_eq!(result, Err(String::from("the archive ends inside a file")));
 }
 
 #[cfg(unix)]
