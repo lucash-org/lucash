@@ -255,3 +255,19 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy.lsh:3:1: error: `eval` is not allowed in a strong file\ndeploy.lsh:4:9: error: `source` is not allowed in a strong file; use import\ndeploy.lsh:5:11: error: `declare -n` makes an indirect name; use a record\ndeploy.lsh:7:1: error: `alias` is not allowed in a strong file; use a function\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strong file runs when a number name of one function is a string in another"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          function first(count: number): boolean {
+            echo $count
+          }
+          function second(count: string): boolean {
+            echo "$count"
+          }
+          first 3
+          second "a b"
+    expected_stdout: "3\na b\n"

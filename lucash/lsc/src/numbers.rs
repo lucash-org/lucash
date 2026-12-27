@@ -13,17 +13,33 @@ use crate::{
     strict::{DECLARATION_COMMANDS, assigned_name},
 };
 
-/// Returns each name that the program declares only with the type `number`.
-/// A name with one other declaration anywhere in the file is not a number.
-pub fn number_names<'program>(
-    found: &Found<'program>,
-    functions: &[TypedFunction],
-    aliases: &Aliases,
-) -> BTreeSet<&'program str> {
+/// A declaration of a name: a declaration command, a typed parameter, or
+/// the name of a `for` loop.
+pub struct Declaration<'program> {
+    /// The name.
+    pub name: &'program str,
+    /// `true` if the declaration gives the type `number` or `integer`.
+    pub is_number: bool,
+    /// The line of the declaration.
+    pub line: Option<usize>,
+    /// The command of the declaration. A loop has no command.
+    pub command: Option<&'program SimpleCommand>,
+    /// `false` for the bash command of a typed declaration, such as
+    /// `local count` before `__lucash_type`: the call of `__lucash_type` on
+    /// its line gives the type.
+    pub gives_type: bool,
+}
+
+/// Returns each name that the declarations give only the type `number`. A
+/// name with one other declaration is not a number.
+pub fn only_numbers<'program>(declarations: &[Declaration<'program>]) -> BTreeSet<&'program str> {
     let mut only_numbers: BTreeMap<&str, bool> = BTreeMap::new();
-    for (name, is_number) in declarations(found, functions, aliases) {
-        let entry = only_numbers.entry(name).or_insert(true);
-        *entry = *entry && is_number;
+    for declaration in declarations
+        .iter()
+        .filter(|declaration| declaration.gives_type)
+    {
+        let entry = only_numbers.entry(declaration.name).or_insert(true);
+        *entry = *entry && declaration.is_number;
     }
     only_numbers
         .into_iter()
@@ -44,11 +60,12 @@ pub fn block_names<'program>(
         .collect()
 }
 
-fn declarations<'program>(
+/// Returns each declaration of a program.
+pub fn declarations<'program>(
     found: &Found<'program>,
     functions: &[TypedFunction],
     aliases: &Aliases,
-) -> Vec<(&'program str, bool)> {
+) -> Vec<Declaration<'program>> {
     let bindings = parameter_bindings(found, functions);
     let typed = crate::typed_names::typed_names(found);
     let commands = found.commands.iter().flat_map(|command| {
@@ -57,15 +74,30 @@ fn declarations<'program>(
             .find(|(binding, _types)| std::ptr::eq(*binding, *command))
             .map(|(_binding, types)| *types);
         let typed_here = typed_on_line(command, &typed);
+        let line = line_of(command);
         command_declarations(command, parameter_types, aliases)
             .into_iter()
-            .filter(move |(name, _is_number)| !typed_here.contains(name))
+            .map(move |(name, is_number)| Declaration {
+                name,
+                is_number,
+                line,
+                command: Some(*command),
+                gives_type: !typed_here.contains(&name),
+            })
     });
-    let loops = found
-        .loops
-        .iter()
-        .map(|clause| (clause.variable_name.as_str(), false));
+    let loops = found.loops.iter().map(|clause| Declaration {
+        name: clause.variable_name.as_str(),
+        is_number: false,
+        line: Some(clause.loc.start.line),
+        command: None,
+        gives_type: true,
+    });
     commands.chain(loops).collect()
+}
+
+fn line_of(command: &SimpleCommand) -> Option<usize> {
+    let name = command.word_or_name.as_ref()?;
+    Some(name.loc.as_ref()?.start.line)
 }
 
 /// Returns the names that a typed declaration types on the line of a plain

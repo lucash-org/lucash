@@ -1,7 +1,5 @@
 //! The strong rules inside `[[ … ]]`, `case`, and redirects.
 
-use std::collections::BTreeSet;
-
 use brush_parser::ast::{
     BinaryPredicate, CaseClauseCommand, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect, Word,
 };
@@ -10,12 +8,13 @@ use crate::{
     Diagnostic,
     calls::Found,
     expansions,
-    strong::{at_word, indirect_errors, split_errors},
+    scope::Scopes,
+    strong::{self, at_word, indirect_errors, split_errors},
 };
 
 /// Returns the errors of the strong rules in the tests, the `case`
 /// commands, and the redirects of a program.
-pub fn check(file: &str, found: &Found<'_>, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
+pub fn check(file: &str, found: &Found<'_>, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
     let tests = found
         .tests
         .iter()
@@ -34,11 +33,7 @@ pub fn check(file: &str, found: &Found<'_>, numbers: &BTreeSet<&str>) -> Vec<Dia
 /// Bash does not split the words of a test. The right side of `==`, `=`,
 /// and `!=` is a pattern, so an unquoted expansion there matches as a
 /// pattern.
-fn test_errors(
-    file: &str,
-    expression: &ExtendedTestExpr,
-    numbers: &BTreeSet<&str>,
-) -> Vec<Diagnostic> {
+fn test_errors(file: &str, expression: &ExtendedTestExpr, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
     match expression {
         ExtendedTestExpr::And(left, right) | ExtendedTestExpr::Or(left, right) => {
             let mut errors = test_errors(file, left, numbers);
@@ -66,11 +61,7 @@ fn test_errors(
 
 /// Bash does not split the word of a `case`, but each pattern matches as a
 /// pattern.
-fn case_errors(
-    file: &str,
-    clause: &CaseClauseCommand,
-    numbers: &BTreeSet<&str>,
-) -> Vec<Diagnostic> {
+fn case_errors(file: &str, clause: &CaseClauseCommand, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
     let mut errors = indirect_errors(file, &clause.value);
     for pattern in clause.cases.iter().flat_map(|item| item.patterns.iter()) {
         errors.extend(indirect_errors(file, pattern));
@@ -81,7 +72,7 @@ fn case_errors(
 
 /// Bash splits the target of a file redirect. It does not split a
 /// here-string.
-fn redirect_errors(file: &str, redirect: &IoRedirect, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
+fn redirect_errors(file: &str, redirect: &IoRedirect, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
     match redirect {
         IoRedirect::File(
             _,
@@ -103,8 +94,8 @@ fn redirect_errors(file: &str, redirect: &IoRedirect, numbers: &BTreeSet<&str>) 
     }
 }
 
-fn pattern_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
-    expansions::splitting(&word.value, numbers)
+fn pattern_errors(file: &str, word: &Word, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
+    expansions::splitting(&word.value, &numbers.numbers_at(strong::line_of(word)))
         .into_iter()
         .filter_map(|text| {
             let message = format!("`{text}` is a pattern here; put it in double quotes");

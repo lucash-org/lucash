@@ -5,12 +5,15 @@ use std::collections::BTreeSet;
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 
-use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS, words};
+use crate::{
+    Diagnostic, calls::Found, expansions, forms, scope::Scopes, strict::DECLARATION_COMMANDS, words,
+};
 
 /// The names whose type a strong rule needs to know.
 pub struct Names<'program> {
-    /// Each name that is only a number. Its expansion cannot split.
-    pub numbers: BTreeSet<&'program str>,
+    /// Each name that is only a number at a line. Its expansion cannot
+    /// split.
+    pub numbers: Scopes<'program>,
     /// Each `block` parameter. Its expansion can be a command name.
     pub blocks: BTreeSet<&'program str>,
 }
@@ -156,8 +159,8 @@ fn split_positions(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
 }
 
 /// Returns an error for each expansion in a word that can split.
-pub fn split_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
-    expansions::splitting(&word.value, numbers)
+pub fn split_errors(file: &str, word: &Word, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
+    expansions::splitting(&word.value, &numbers.numbers_at(line_of(word)))
         .into_iter()
         .filter_map(|text| {
             let message = format!("`{text}` can split into words; put it in double quotes");
@@ -175,3 +178,12 @@ pub fn at_word(file: &str, word: &Word, message: String) -> Option<Diagnostic> {
 #[cfg(test)]
 #[path = "strong_names_tests.rs"]
 mod names_tests;
+
+#[cfg(test)]
+#[path = "scope_tests.rs"]
+mod scope_tests;
+
+/// Returns the line of a word.
+pub fn line_of(word: &Word) -> Option<usize> {
+    word.loc.as_ref().map(|span| span.start.line)
+}
