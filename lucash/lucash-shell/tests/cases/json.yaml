@@ -223,6 +223,12 @@ cases:
       echo "port=${port@J}"
       const fallback = none ?? [7]
       echo "fallback=${fallback@J}"
+    expected_stdout: "none=null empty=[] words=0 text=[]\nport=null\nport=80\nfallback=[7]\n"
+
+  - name: "export gives a child process null for a null value"
+    incompatible_platforms: ["windows"]
+    stdin: |
+      const none: number[] | null = null
       export none
-      env | grep '^none='
-    expected_stdout: "none=null empty=[] words=0 text=[]\nport=null\nport=80\nfallback=[7]\nnone=null\n"
+      printenv none
+    expected_stdout: "null\n"
