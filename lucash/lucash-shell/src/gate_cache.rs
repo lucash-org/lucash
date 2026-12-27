@@ -3,7 +3,7 @@
 //!
 //! Each entry is a file in the folder `gate` of the cache folder. Its name
 //! is the sha256 of the lucash version, the level, the path of the file,
-//! and the sha256 of its text. Each line of the entry holds the sha256 of
+//! the path of the `lucash.toml` of its project, and the sha256 of its text. Each line of the entry holds the sha256 of
 //! a file that the check read, and the path of that file, in the form of
 //! `sha256sum`. A missing file has the word `missing` in place of the
 //! sha256. An entry counts only if each of these files has the same
@@ -92,11 +92,12 @@ pub fn checked(
 /// Returns the name of the entry of a script at a level.
 fn entry(script: &Script<'_>, level: Level) -> String {
     let key = format!(
-        "lucash gate v2\n{}\n{}\n{}\n{}\n{}\n",
+        "lucash gate v2\n{}\n{}\n{}\n{}\n{}\n{}\n",
         env!("CARGO_PKG_VERSION"),
         lucash_lv::std_library::digest(),
         level.name(),
         script.path.display(),
+        lsc::project_file(script.path).map_or_else(String::new, |file| file.display().to_string()),
         sha256::hex(script.source.as_bytes())
     );
     sha256::hex(key.as_bytes())

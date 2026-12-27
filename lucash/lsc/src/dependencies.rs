@@ -1,7 +1,7 @@
 //! The files that the check of a script reads besides the script: each
 //! module that it imports, the declaration file of each module, and the
-//! manifest of each WASM extension, and the lockfile of the project of a
-//! script with a package import. The cache of
+//! manifest of each WASM extension, the `lucash.toml` of the project, and
+//! the lockfile of the project of a script with a package import. The cache of
 //! the gate keeps the sha256 of each of these files.
 
 use std::{
@@ -52,6 +52,7 @@ pub fn dependencies(script: &Script<'_>) -> Vec<PathBuf> {
             files.extend(lockfile(script.path));
         }
     }
+    files.extend(crate::project::find(script.path));
     files.into_iter().collect()
 }
 

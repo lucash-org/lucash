@@ -183,11 +183,19 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 "$tool" run
 ```
 
+An agent can also add the comment to get past an error. To stop that, set `allow-expect-error = false` in the `[types]` table of `lucash.toml`. In that project, each comment is an error, and it allows no error. The value must be `true` or `false`, and the default is `true`.
+
+```toml
+[types]
+level = "strong"
+allow-expect-error = false
+```
+
 #### 2.4.5 Cost
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
 - The cache keeps only a check that passed. A file with errors gets a check on each run.
-- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, the declaration file of each module, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- The key of an entry is the lucash version, the level, the path of the file, the path of the `lucash.toml` of its project, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, the declaration file of each module, the `lucash.toml` of the project, and `lucash.lock` for a package import. A missing file counts as `missing`.
 - An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
 - The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.

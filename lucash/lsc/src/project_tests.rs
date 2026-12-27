@@ -118,3 +118,79 @@ fn a_lucash_toml_that_is_not_valid_is_an_error() {
     assert_eq!(messages.len(), 1);
     assert!(messages[0].starts_with(&prefix), "{messages:?}");
 }
+
+const EXPECTED_ERROR: &str = "# lsc-expect-error: an old helper\ncheck() {\n  echo checked\n}\n";
+
+const FORBIDDEN_COMMENT: &str = "error: `# lsc-expect-error` is not allowed in this project \
+                                 (`allow-expect-error = false`); fix the error on the next line";
+
+#[test]
+fn a_project_that_forbids_the_comment_reports_the_comment_and_the_error() {
+    let project = project_with(&[
+        (
+            "lucash.toml",
+            "[types]\nlevel = \"strict\"\nallow-expect-error = false\n",
+        ),
+        ("deploy.lsh", EXPECTED_ERROR),
+    ]);
+
+    assert_eq!(
+        messages_for(project.path(), "deploy.lsh"),
+        [
+            format!("deploy.lsh:1:1: {FORBIDDEN_COMMENT}"),
+            format!("deploy.lsh:2:1: {STRICT_ERROR}"),
+        ]
+    );
+}
+
+#[test]
+fn a_project_that_allows_the_comment_keeps_its_effect() {
+    let project = project_with(&[
+        (
+            "lucash.toml",
+            "[types]\nlevel = \"strict\"\nallow-expect-error = true\n",
+        ),
+        ("deploy.lsh", EXPECTED_ERROR),
+    ]);
+
+    assert_eq!(
+        messages_for(project.path(), "deploy.lsh"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn allow_expect_error_that_is_not_true_or_false_is_an_error() {
+    let project = project_with(&[
+        ("lucash.toml", "[types]\nallow-expect-error = \"no\"\n"),
+        ("deploy.lsh", EXPECTED_ERROR),
+    ]);
+    let config = project.path().join("lucash.toml");
+
+    assert_eq!(
+        messages_for(project.path(), "deploy.lsh"),
+        [format!(
+            "deploy.lsh: error: {}: `allow-expect-error` in the [types] table must be true or false",
+            config.display()
+        )]
+    );
+}
+
+#[test]
+fn the_files_of_a_check_include_the_lucash_toml_of_the_project() {
+    let project = project_with(&[("lucash.toml", STRICT_PROJECT), ("bin/deploy.lsh", UNTYPED)]);
+    let path = project.path().join("bin/deploy.lsh");
+
+    let files = crate::dependencies(&Script {
+        name: "bin/deploy.lsh",
+        path: &path,
+        source: UNTYPED,
+        floor: Level::Off,
+        packages: crate::Mode::ReadOnly,
+    });
+
+    assert!(
+        files.contains(&project.path().join("lucash.toml")),
+        "{files:?}"
+    );
+}

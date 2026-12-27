@@ -13,7 +13,7 @@ use words::arguments;
 pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
-pub use project::project_level;
+pub use project::{find as project_file, project_level};
 
 mod aliases;
 mod annotations;
@@ -173,11 +173,11 @@ fn check_with_solver(
     let Script {
         name: file, source, ..
     } = *script;
-    let project = match project_level(script.path) {
-        Ok(level) => level,
+    let project = match project::project_types(script.path) {
+        Ok(types) => types,
         Err(message) => return vec![Diagnostic::in_file(file, message)],
     };
-    let level = level::level(source).max(script.floor).max(project);
+    let level = level::level(source).max(script.floor).max(project.level);
     if level == Level::Off {
         return verify::below_strong(file, solver);
     }
@@ -189,18 +189,18 @@ fn check_with_solver(
     let translated = lucash_syntax::translate(source);
     let program = match parse(&translated) {
         Ok(program) => program,
-        Err(error) => return unparsed(file, source, &error, contract_errors),
+        Err(error) => return unparsed(script, &error, contract_errors, project.comments),
     };
     let found = calls::walk(&program);
     let checked = normal_checks(script, &found, &functions, level);
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     if let Some(solver) = solver
-        && !expect::has_unexpected(source, &diagnostics)
+        && !expect::has_unexpected(source, &diagnostics, project.comments)
     {
         diagnostics.extend(verify::check(script, (&found, &program), level, solver));
     }
-    let mut diagnostics = expect::apply(file, source, diagnostics);
+    let mut diagnostics = expect::apply(file, source, diagnostics, project.comments);
     diagnostics.sort();
     diagnostics
 }
@@ -249,15 +249,15 @@ fn strong_errors(
 /// error, such as a signature without its `{`, explains the parse error
 /// better, so it comes instead of the parse error.
 fn unparsed(
-    file: &str,
-    source: &str,
+    script: &Script<'_>,
     error: &brush_parser::ParseError,
     contract_errors: Vec<Diagnostic>,
+    comments: expect::Comments,
 ) -> Vec<Diagnostic> {
     if contract_errors.is_empty() {
-        return vec![Diagnostic::in_file(file, error.to_string())];
+        return vec![Diagnostic::in_file(script.name, error.to_string())];
     }
-    let mut diagnostics = expect::apply(file, source, contract_errors);
+    let mut diagnostics = expect::apply(script.name, script.source, contract_errors, comments);
     diagnostics.sort();
     diagnostics
 }

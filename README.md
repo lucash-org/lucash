@@ -612,7 +612,7 @@ lucash: check-hosts is strong and has 2 type errors. No line ran.
 
 To fix the file, add `# typed: strict` on line 1 of `hosts.lsh` or write `hosts.d.lsh`, and write `"$host"`. A `number` cannot split, so an expansion of a `number` needs no quotes.
 
-To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If that line has no error, the comment itself is an error, so an old comment cannot stay after a fix.
+To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If that line has no error, the comment itself is an error, so an old comment cannot stay after a fix. To forbid the comment in a project, so that an agent cannot use it to get past an error, set `allow-expect-error = false` in the `[types]` table of `lucash.toml`.
 
 ## How lucash is different
 
