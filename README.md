@@ -16,7 +16,13 @@ Install Lucash with Homebrew, on macOS or Linux:
 brew install cardmagic/tap/lucash
 ```
 
-Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. Other install methods, including the install script, a release archive, cargo, and Vim, are on [Get started](https://lucash.org/docs/getting-started/).
+Without Homebrew, run the install script:
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
+```
+
+Each [GitHub release](https://github.com/lucash-org/lucash/releases) also publishes checksummed archives. Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. Cargo and Vim are on [Get started](https://lucash.org/docs/getting-started/).
 
 ## Check a script you already have
 
@@ -95,7 +101,7 @@ Use Lucash when you want to keep writing Bash, check an existing script, then ad
 
 Do not use Lucash as a replacement for an OS sandbox. Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid. Run untrusted agents in a sandbox as well. [Guardrails for agents](https://lucash.org/docs/agents/) lists what Lucash catches and what it misses.
 
-[ShellCheck](https://www.shellcheck.net/) reports Bash lint, including unquoted expansions: on the unquoted `copy-release.sh` above it reports `SC2086` for `$dest`, `$src`, and the second `$dest`. Lucash adds types, contracts, and proofs, so after a `number` parameter `lsc` reports `"thirty"` as a bad argument, and you can run both tools. If you only need to process JSON, use `jq`.
+[ShellCheck](https://www.shellcheck.net/) reports Bash lint, including unquoted expansions: on the unquoted `copy-release.sh` above it reports `SC2086` for `$dest` in `mkdir`, and for `$src` and `$dest` in `cp`. `lsc --audit` reports only the two `cp` arguments, because its split check covers `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, and `ssh`. Lucash adds types, contracts, and proofs, so after a `number` parameter `lsc` reports `"thirty"` as a bad argument, and you can run both tools. If you only need to process JSON, use `jq`.
 
 ## From error to fix
 
@@ -195,7 +201,10 @@ jobs:
 | Keywords, types, functions, and variables | [Keywords](https://lucash.org/docs/keywords/), [Types](https://lucash.org/docs/types/), [Typed functions](https://lucash.org/docs/typed-functions/), [Typed variables](https://lucash.org/docs/typed-variables/) |
 | Conditions, expressions, JSON, loops, and blocks | [Control flow](https://lucash.org/docs/control-flow/), [Data, loops, and blocks](https://lucash.org/docs/data-and-blocks/) |
 | Contracts and `lsc --verify` | [Contracts](https://lucash.org/docs/contracts/) |
-| Modules, packages, standard library, and lest | [Modules](https://lucash.org/docs/modules/), [Packages](https://lucash.org/docs/packages/), [Standard library](https://lucash.org/docs/standard-library/), [Tests](https://lucash.org/docs/tests/) |
+| Modules: `export` and `import`, each file with its own names | [Modules](https://lucash.org/docs/modules/) |
+| Packages: `lv` packages with semver ranges and a SHA-256 `lucash.lock` | [Packages](https://lucash.org/docs/packages/) |
+| Standard library | [Standard library](https://lucash.org/docs/standard-library/) |
+| Tests: `lest` unit tests | [Tests](https://lucash.org/docs/tests/) |
 | Strict and strong files, `lsc`, and agents | [Levels](https://lucash.org/docs/levels/), [lsc](https://lucash.org/docs/lsc/), [Guardrails for agents](https://lucash.org/docs/agents/) |
 | Build with the engine | [Build with the engine](https://lucash.org/docs/embedding/) |
 | Language spec and agent index | [docs/lucash/language.md](docs/lucash/language.md), [lucash.org/llms.txt](https://lucash.org/llms.txt) |
