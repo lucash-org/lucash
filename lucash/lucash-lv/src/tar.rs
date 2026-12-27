@@ -183,19 +183,7 @@ fn write_file(target: &Path, entry: &Entry<'_>) -> Result<(), String> {
     }
     fs::write(target, entry.data).map_err(|error| cannot("write", target, &error))?;
     if entry.executable {
-        make_executable(target)?;
+        crate::tool::make_executable(target)?;
     }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn make_executable(target: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(target, fs::Permissions::from_mode(0o755))
-        .map_err(|error| cannot("write", target, &error))
-}
-
-#[cfg(not(unix))]
-fn make_executable(_target: &Path) -> Result<(), String> {
     Ok(())
 }

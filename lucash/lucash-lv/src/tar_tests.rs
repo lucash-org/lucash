@@ -1,4 +1,4 @@
-use std::{fs, path::Path, process::Command};
+use std::{fs, process::Command};
 
 use crate::tar::unpack;
 
@@ -190,7 +190,7 @@ fn a_file_that_the_archive_cuts_off_is_an_error() {
 #[cfg(unix)]
 #[test]
 fn an_executable_file_stays_executable() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::{os::unix::fs::PermissionsExt, path::Path};
 
     let mut tool = header("repo/bin/tool", b'0', 3, "0000755");
     tool.extend_from_slice(b"run");
