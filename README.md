@@ -1,12 +1,250 @@
 # Lucash: Gradual typing for Bash
 
-Lucash adds types to Bash the same way TypeScript adds types to JavaScript. Start with a Bash script and add types one function at a time.
+A Bash script can fail in production because a variable was left unquoted, a function got the wrong number of arguments, or a port was the word `http` instead of a number. An agent can write a script that you want checked before the first line runs. Lucash is a Bash shell with gradual typing: start with a Bash script, check it, then add types one function at a time.
 
-`lsc` checks your scripts before you run them. Start without changing shells: run [`lsc --audit script.sh`](#audit-existing-bash-scripts) to check existing Bash scripts without executing them or adding types. At runtime, the Lucash shell checks user input and command output against declared types. For typed functions, `lsc --verify` uses Z3 to prove supported contracts or find counterexamples; it does not prove arbitrary Bash scripts.
+`lsc` checks scripts before they run. You can start without changing shells: `lsc --audit script.sh` reads an existing Bash script and does not execute it. After you add types, `lsc` reports a bad number or a wrong argument count. At runtime, the Lucash shell checks values that come from user input and command output. For typed functions, `lsc --verify` uses Z3 to prove supported contracts or show a counterexample. It does not prove arbitrary Bash scripts.
 
 [Try it in your browser](https://play.lucash.org/) · [Get started](https://lucash.org/docs/getting-started/) · [Documentation](https://lucash.org/docs/)
 
 > **Status: early.** The Bash compatibility score is 2,766 of 3,671 cases (75.3%), estimated from the test suite's known-failure and skip markers, not a measured execution pass rate. The goal is 95%. See the [latest release](https://github.com/lucash-org/lucash/releases/latest) and the [language spec](docs/lucash/language.md).
+
+## Problems it solves
+
+These are the failures people actually hit, and the check that catches each one.
+
+**An unquoted variable split a path.** Save this as `copy-release.sh`:
+
+```sh
+#!/usr/bin/env bash
+src=$1
+dest=$2
+mkdir -p $dest
+cp $src $dest
+echo "copied $src"
+```
+
+`lsc` on that plain Bash file prints nothing. `lsc --audit` reports the unquoted `cp` arguments:
+
+```console
+$ lsc --audit copy-release.sh
+copy-release.sh:5:4: error: [unsafe-split] `$src` can split into multiple arguments to `cp`. Put it in double quotes
+copy-release.sh:5:9: error: [unsafe-split] `$dest` can split into multiple arguments to `cp`. Put it in double quotes
+```
+
+The audit also flags a function assignment that can overwrite a caller, and an unquoted argument to `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, or `ssh`. Quote the expansion, then run the audit again.
+
+**A function got the wrong number of arguments, or a bad number.** Plain Bash does not check that. After you add one type, `lsc` does:
+
+```console
+$ lsc keep-days.sh
+keep-days.sh:6:6: error: argument 1 of `keep` must be a number, but "thirty" is not a number
+```
+
+```console
+$ lsc scale.lsh
+scale.lsh:4:1: error: `scale` takes 2 arguments, but the call gives 1
+scale.lsh:5:1: error: `scale` takes 2 arguments, but the call gives 3
+```
+
+**An agent wrote a script, and you want it checked before it runs.** Put `# typed: strong` on the file. Lucash then checks the whole file before the first line. A strong file that splits `$service`, stores `"30s"` in a `number`, passes `"--replicas=3"` to a `number` parameter, and calls `scale api 50` stops like this:
+
+```console
+$ lucash rollout.lsh
+rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+```
+
+Lucash checks the script. It does not sandbox the commands the script runs.
+
+## When to use Lucash, and when not to
+
+Use Lucash when you want to keep writing Bash, check an existing script, then add types, contracts, and proofs one function at a time.
+
+Do not use Lucash as a replacement for an OS sandbox. Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid. Run untrusted agents in a sandbox as well. [Guardrails for agents](https://lucash.org/docs/agents/) lists what Lucash catches and what it misses.
+
+[ShellCheck](https://www.shellcheck.net/) is the right tool for Bash lint. Lucash adds types, contracts, and proofs. You can run both.
+
+If you only need to process JSON, use `jq`.
+
+## Start with an existing Bash script
+
+You do not need to switch shells or add types first. Install `lsc`, then audit a script you already have:
+
+```console
+$ lsc --help
+usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...
+       lsc --audit [--] FILE...
+```
+
+```console
+$ lsc --audit copy-release.sh
+copy-release.sh:5:4: error: [unsafe-split] `$src` can split into multiple arguments to `cp`. Put it in double quotes
+copy-release.sh:5:9: error: [unsafe-split] `$dest` can split into multiple arguments to `cp`. Put it in double quotes
+```
+
+`--audit` parses each file as Bash. It does not translate Lucash syntax, run commands, or follow `source`. After you quote the `cp` arguments, the same audit exits with status 0 and prints nothing.
+
+Then add one type. The callers stay Bash. Save this as `keep-days.sh`:
+
+```sh
+#!/usr/bin/env bash
+function keep(days: number) {
+  echo "keeping $days days"
+}
+keep 7
+keep thirty
+```
+
+```console
+$ lsc keep-days.sh
+keep-days.sh:6:6: error: argument 1 of `keep` must be a number, but "thirty" is not a number
+```
+
+Change `keep thirty` to `keep 30`. `lsc` then prints nothing and exits with status 0. The [typing steps](#add-types-one-step-at-a-time) below add types to a health-check function the same way.
+
+## Quickstart
+
+Install Lucash with Homebrew, on macOS or Linux:
+
+```sh
+brew install cardmagic/tap/lucash
+```
+
+Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. `lv` and `lvx` are other names of the `lucash` binary.
+
+Or download a release binary from [GitHub Releases](https://github.com/lucash-org/lucash/releases). Each release has archives for macOS and Linux on ARM64 and x86-64, plus a checksum file. Without Homebrew you can also run the install script on macOS or on Linux with glibc:
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
+```
+
+That script installs the four commands in `~/.local/bin`. Put that folder on `PATH`. Then, in a clean directory, save `copy-release.sh` from the section above and audit it:
+
+```console
+$ lsc --audit copy-release.sh
+copy-release.sh:5:4: error: [unsafe-split] `$src` can split into multiple arguments to `cp`. Put it in double quotes
+copy-release.sh:5:9: error: [unsafe-split] `$dest` can split into multiple arguments to `cp`. Put it in double quotes
+$ echo $?
+1
+```
+
+Quote `"$src"` and `"$dest"`, audit again, then add one type in `keep-days.sh` and run `lsc`:
+
+```console
+$ lsc --audit copy-release.sh
+$ echo $?
+0
+$ lsc keep-days.sh
+keep-days.sh:6:6: error: argument 1 of `keep` must be a number, but "thirty" is not a number
+$ echo $?
+1
+```
+
+Fix the call to `keep 30`. `lsc keep-days.sh` then exits with status 0. `lucash keep-days.sh` prints:
+
+```console
+keeping 7 days
+keeping 30 days
+```
+
+More install options, including a source build, are on [Get started](https://lucash.org/docs/getting-started/).
+
+## From error to fix
+
+These diagnostics are copied from `lsc` on the examples in this README. `lsc` prints type errors and audit findings to standard output. A type error or audit finding exits with status 1. Invalid usage exits with status 2.
+
+| What `lsc` printed | What to change |
+|---|---|
+| `` [unsafe-split] `$dest` can split into multiple arguments to `cp`. Put it in double quotes `` | Quote the expansion: `cp "$src" "$dest"`. |
+| `` [missing-local] `target` can overwrite a caller’s variable or a global. Declare it with `local target` `` | Declare the name with `local` before you assign it. |
+| `` argument 1 of `keep` must be a number, but "thirty" is not a number `` | Pass a number, or change the parameter type if the value is meant to be text. |
+| `` `scale` takes 2 arguments, but the call gives 1 `` | Pass every required argument, or give a parameter a default. |
+| `` `timeout` must be a number, but the value is "30s" `` | Store a number, such as `30`, or change the declared type. |
+| `` `$service` can split into words; put it in double quotes `` | In a strong file, quote the expansion: `"$service"`. |
+| `` call of `scale` breaks `requires replicas >= 1 && replicas <= 20` `` | Change the call, or change the contract if the bound is wrong. |
+
+`lsc --audit` is for existing Bash. A file that already uses Lucash types is checked with `lsc`, not `--audit`.
+
+## Lucash and ShellCheck
+
+ShellCheck and Lucash solve different problems. Run both.
+
+ShellCheck reports Bash lint, including unquoted expansions. On the unquoted `copy-release.sh` above, ShellCheck reports `SC2086` for `$dest`, `$src`, and the second `$dest`. Lucash `--audit` reports the `cp` splits. After you add a `number` parameter, `lsc` reports `"thirty"` as a bad argument. ShellCheck does not know that parameter type. Lucash does not replace ShellCheck's lint rules.
+
+## CI
+
+Install Lucash in the job, then run `lsc`. A finding exits with status 1, which fails the job. This workflow uses the install script:
+
+```yaml
+name: Check shell scripts
+on:
+  pull_request:
+
+jobs:
+  lsc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lucash
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Audit Bash and type-check Lucash files
+        run: |
+          sh_files=$(git ls-files '*.sh')
+          lsh_files=$(git ls-files '*.lsh')
+          status=0
+          if [ -n "$sh_files" ]; then
+            lsc --audit $sh_files || status=1
+          fi
+          if [ -n "$lsh_files" ]; then
+            lsc $lsh_files || status=1
+          fi
+          exit "$status"
+```
+
+On a clean checkout with a quoted `copy-release.sh` and a typed `keep-days.lsh` whose calls pass numbers, both `lsc` commands exit with status 0. After `keep thirty` is added, `lsc keep-days.lsh` prints the number error above and exits with status 1.
+
+To prove contracts in CI, install Z3 and run `lsc --verify`. Without Z3, `lsc --verify` prints a skip note.
+
+## Tests
+
+[lest](https://github.com/lucash-org/lest) is the test framework for Lucash. Import it with `gh:lucash-org/lest@^0`:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+import { describe, it, expect } from "gh:lucash-org/lest@^0"
+
+describe "math" do
+  it "adds two numbers" do
+    expect "$((2 + 3))" to-be 5
+  done
+done
+```
+
+```console
+$ lucash math.test.lsh
+✓ math > adds two numbers
+
+1 passed, 0 failed, 0 skipped
+```
+
+The first run fetches the package into the cache. Later runs use the cache. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file in the current folder:
+
+```console
+$ lvx gh:lucash-org/lest@^0
+ ✓ math.test.lsh (1 tests) 403ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Duration  412ms
+```
+
+The duration depends on the machine. See the [lest README](https://github.com/lucash-org/lest) for the rest of the API.
 
 ## Add types one step at a time
 
@@ -103,7 +341,7 @@ If a Bash script uses a keyword such as `const` as a command name, Lucash can in
 
 Suppose `scale` accepts 1 to 20 replicas and `scale_up` adds one to the current count. If `current >= 1 && current < 20`, can the next count exceed 20?
 
-With `current: number`, Z3 finds a counterexample. A count of 19.5 becomes 20.5. Change the parameter to `current: integer` and keep the same bounds. Z3 can then prove that the call satisfies the contract. See the [full example](#contracts).
+With `current: number`, Z3 finds a counterexample. A count of 19.5 becomes 20.5. Change the parameter to `current: integer` and keep the same bounds. Z3 can then prove that the call satisfies the contract. See [Contracts](#contracts).
 
 ## Checking agent-written scripts
 
@@ -133,7 +371,7 @@ rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && repli
 lucash: rollout.lsh is strong and has 4 type errors. No line ran.
 ```
 
-A valid script can still run `rm -rf "$dir"`. Run agents in a sandbox to limit what their commands can do. [Guardrails for agents](https://lucash.org/docs/agents/) explains what Lucash catches and what it misses.
+A valid script can still run `rm -rf "$dir"`. Run agents in a sandbox to limit what their commands can do.
 
 ## Conditions
 
@@ -159,7 +397,7 @@ while (left > 0) {
 if (replicas > 2) { echo "big" } else { echo "small" }
 ```
 
-A whole `if` or `while` can be on one line. In that form, each body is bash text.
+That script prints `two`, then `web3`, `web2`, `web1`, then `small`. A whole `if` or `while` can be on one line. In that form, each body is bash text.
 
 ## Expressions and JSON
 
@@ -177,9 +415,9 @@ echo "$sum $fallback $size"
 echo "$greeting"
 ```
 
-`+` joins two strings or adds two numbers. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error. `${expression}` in a lucash string gives the text of the value. An array or a record gives its JSON text.
+That script prints `523 8080 large` and `world: 42 false`.
 
-`lsc` reports a method or a property that a value does not have, such as `host.toUpperCas()` or `ports.size`, with the error text of the runtime. It also reports a field that the object type of a value does not name, such as `config.prot` for `{ host: string; port: number }`. At runtime, a key that the record does not have gives `null` and no error. `lsc` checks declaration values, conditions and contract clauses when it can determine the receiver type, for example from a literal, a typed variable, a contract parameter or the result of a known member or operator.
+`+` joins two strings or adds two numbers. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error. `${expression}` in a lucash string gives the text of the value. An array or a record gives its JSON text.
 
 `${name@J}` gives the JSON text of a variable, as compact JSON on one line. Bash rejects the `J` operator, so the form is free. A `const` or `var` keeps numbers, booleans, `null`, and nested values. A bash variable gives a JSON string, an array of strings, or an object of strings. An unset name gives `null`.
 
@@ -192,7 +430,7 @@ echo "${ports@J}"
 echo "${missing@J}"
 ```
 
-`export` of a lucash array, record, or `null` gives a child process that JSON text. A nested array or record goes into its bash element as JSON text.
+That script prints `["web1","web2"]`, `{"web1":8080}`, and `null`.
 
 A typed `const` or `var` converts text with an expansion, because outside data comes in there. JSON text becomes an array or a record:
 
@@ -201,6 +439,8 @@ text='["web1", "web2"]'
 const hosts: string[] = "$text"
 echo "${#hosts[@]} ${hosts[1]}"
 ```
+
+That script prints `2 web2`. More on methods, fields, and narrowing is in the [language spec](docs/lucash/language.md) and on [lucash.org](https://lucash.org/docs/).
 
 ## Types and narrowing
 
@@ -250,7 +490,7 @@ done
 retry 2 { ./deploy.sh web1 }
 ```
 
-The `block` type checks that the argument names a function. A call without a block stops with `` `retry` needs a block: add `do … done` ``. A `block` parameter can come after a rest parameter.
+The `block` type checks that the argument names a function. A call without a block stops at runtime with `` `retry` needs a block: add `do … done` ``. `lsc` reports that the call of `retry` has no block. A `block` parameter can come after a rest parameter.
 
 ## Split a script into modules
 
@@ -276,7 +516,7 @@ check web2 8081 || echo "web2 is down" >&2
 
 A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
 
-`lsc` checks each call to an imported function with the signature in the module. It also reports each name that an import lists and the module does not export. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`. The runtime does not read declaration files.
+`lsc` checks each call to an imported function with the signature in the module. It also reports each name that an import lists and the module does not export. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module. The runtime does not read declaration files.
 
 A `.d.lsh` file can also give the types of external commands. `lsc` then checks a call of that command the same way as a call of a typed function. The runtime does not check the arguments or the output of an external command.
 
@@ -304,83 +544,18 @@ A project can also list declaration files in `declarations` of the `[types]` tab
 
 ## Use packages
 
-A package is a git repository with version tags, such as `v0.1.2`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range.
+A package is a git repository with version tags. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range. The lest example is in [Tests](#tests).
 
-[`lest`](https://github.com/lucash-org/lest) (`lucash-org/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.2.0`. An import takes the range `^0`:
+The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
 
-```bash
-#!/usr/bin/env lucash
-# typed: strong
-import { describe, it, expect } from "gh:lucash-org/lest@^0"
-
-describe "math" do
-  it "adds two numbers" do
-    expect "$((2 + 3))" to-be 5
-  done
-done
-```
-
-The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
-
-[`lanoda`](https://github.com/lucash-org/lanoda) (`lucash-org/lanoda`) is a Lean 4 NDJSON checker written in Lucash. `gh:lucash-org/lanoda@^0` currently resolves to `0.1.0`. It can check a real Lean 4 proof export, `audit-quotientSound.ndjson`:
-
-```lucash
-#!/usr/bin/env lucash
-# check-quot.lsh
-import { lanoda } from "gh:lucash-org/lanoda@^0"
-
-# audit-quotientSound.ndjson is the Lean 4 export of:
-#   theorem quotientSound.{u} {α : Sort u}
-#       {r : α → α → Prop} {a b : α} (h : r a b) :
-#       Quot.mk r a = Quot.mk r b := Quot.sound h
-curl -fsSLO https://lucash.org/audit-quotientSound.ndjson
-lanoda audit-quotientSound.ndjson
-```
+[`lanoda`](https://github.com/lucash-org/lanoda) (`lucash-org/lanoda`) is a Lean 4 NDJSON checker written in Lucash. Import it with `gh:lucash-org/lanoda@^0`. After `curl -fsSLO https://lucash.org/audit-quotientSound.ndjson`, `lucash check-quot.lsh` prints:
 
 ```console
-$ lv add gh:lucash-org/lanoda@^0
-added lanoda = "gh:lucash-org/lanoda@^0" (0.1.0)
-$ lv sync
-synced 2 packages
-$ lucash check-quot.lsh
-Assumption: Quot.sound (type 101)
-Checked 1 theorem(s), 1 axiom assumption(s)
-$ lvx lanoda audit-quotientSound.ndjson
 Assumption: Quot.sound (type 101)
 Checked 1 theorem(s), 1 axiom assumption(s)
 ```
 
-### WebAssembly extensions
-
-A package can ship a compiled, sandboxed WebAssembly module and its Lucash
-declarations. No external runtime, install script, or compiler runs when
-the package is imported. For example, a package author can publish
-`mod.wasm` with `mod.d.lsh`:
-
-```lucash
-export function add(a: number, b: number): number
-```
-
-The caller uses the ordinary import and command syntax (here
-`example/fast-math` is an illustrative package name):
-
-```lucash
-import { add } from "gh:example/fast-math@^1"
-const answer: number = $(add 2 3)
-echo "$answer"
-```
-
-The first ABI supports signed 64-bit integers exactly. Modules have no
-host imports or permissions, have bounded execution, and get fresh mutable
-state on each call. See [the extension package format](docs/lucash/language.md#1072-webassembly-extension-packages)
-for the manifest, author requirements and limitations.
-
-A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
-
-```toml
-[package]
-retract = ["1.4.0", "~1.3"]
-```
+A package can ship a compiled WebAssembly module. See [the extension package format](docs/lucash/language.md#1072-webassembly-extension-packages).
 
 `needs` states a command that the file needs. Lucash checks each `needs` line before the first line of the file runs, and it stops with an install hint if the command is missing or its version does not match. Lucash does not install commands.
 
@@ -389,23 +564,14 @@ needs jq ">=1.7"
 needs git
 ```
 
+When `jq --version` reports `1.6.0`:
+
 ```console
 $ lucash deploy.lsh
 deploy.lsh:1: error: needs jq ">=1.7": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise
 ```
 
-`lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. `lv help` prints each command. For example:
-
-```sh
-lv add gh:lucash-org/lest@^0     # add the package to lucash.toml and lock it
-lv sync                         # put each locked package in the cache
-lv search lest                  # find packages on the module proxy
-lucash --offline math.test.lsh  # run without the network
-lvx gh:lucash-org/lest@^0        # run a command of a package without an install
-lv lucash install VERSION       # install that release as lucash-VERSION
-```
-
-`lv search` needs the network and the module proxy. `lv lucash install` does not change the `lucash` on `PATH`. Run the installed release by its link, for example `lucash-VERSION deploy.lsh`.
+`lv` and `lvx` are other names of the `lucash` binary. Homebrew and the install script install them. After a cargo install, make them with the symlinks in [Get started](https://lucash.org/docs/getting-started/). `lv help` prints each command.
 
 Section 10 of the [spec](docs/lucash/language.md) gives the details.
 
@@ -427,6 +593,7 @@ run-cli main "$@"
 
 ```console
 $ deploy web1 --replicas 5 --dry-run
+deployed web1 with 5 replicas
 $ deploy web1 --replicas three
 deploy: --replicas must be a number, but "three" is not a number
 usage: deploy HOST [--replicas NUMBER] [--dry-run]
@@ -438,8 +605,6 @@ options:
   --dry-run
   -h, --help
 ```
-
-To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
 Use `time` to time a whole command. Use `std:prof` to see which parts of a script take the most time. Try this from the root of this repository.
 
@@ -458,11 +623,9 @@ profile do
 done
 ```
 
-The counts of lines that start with `#` go to stdout. The [profile report](docs/lucash/language.md#122-stdprof) goes to stderr. It combines both calls to `count` in one row. The total for `batch` includes both calls. Its self time excludes them.
+The counts of lines that start with `#` go to stdout. The [profile report](docs/lucash/language.md#122-stdprof) goes to stderr.
 
-For tools that construct and structurally rewrite expression trees, the
-experimental `std:terms` module provides a bounded, typed arena in the current
-shell. Use familiar named operations instead of packed row flags:
+For tools that construct and structurally rewrite expression trees, the experimental `std:terms` module provides a bounded, typed arena in the current shell:
 
 ```bash
 # typed: strong
@@ -477,13 +640,11 @@ echo "$value" # 42
 terms.close
 ```
 
-The [terms module](docs/lucash/language.md#123-stdterms-experimental) describes
-its fuel, capacity, recursion limits and single-shell lifetime. These are
-structural rewrites, not a proof checker.
+The [terms module](docs/lucash/language.md#123-stdterms-experimental) describes its fuel, capacity, recursion limits and single-shell lifetime. These are structural rewrites, not a proof checker.
 
 ## Contracts
 
-A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:
+A typed function can have a contract. Put each clause on its own line between the signature and the `{` of the body:
 
 - `requires condition`: each call must meet the condition. The condition can use the parameters.
 - `ensures condition`: the function must meet the condition when it returns. `status` is the exit status. For the return type `boolean`, `result` is `true` if the status is 0. For another return type, `result` is the output of the function, the value that `$(name args)` gives.
@@ -510,14 +671,14 @@ scaled web to 3
 scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)
 ```
 
-`lsc` finds the same error before the script runs, because the arguments of the call are literal text. It also reports a clause that uses a name that is not a parameter.
+`lsc` finds the same error before the script runs, because the arguments of the call are literal text.
 
 ```console
 $ lsc scale-web
 scale-web:11:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)
 ```
 
-For a strong file, `lsc --verify script.lsh` can prove postconditions and call-site preconditions across symbolic inputs. Install Z3 and put `z3` on `PATH` to enable proofs. A counterexample shows the failing clause and input values. A skip note means a check remains open, including when Z3 is missing. The runtime still checks every call. See [contract verification and a Riemann sum example](docs/lucash/language.md#265-checking-contracts-with-lsc---verify) for the supported expressions and exact arithmetic model.
+For a strong file, `lsc --verify script.lsh` can prove postconditions and call-site preconditions across symbolic inputs. Install Z3 and put `z3` on `PATH` to enable proofs. A counterexample shows the failing clause and input values. A skip note means a check remains open, including when Z3 is missing. The runtime still checks every call. See [contract verification](docs/lucash/language.md#265-checking-contracts-with-lsc---verify).
 
 ```lucash
 # typed: strong
@@ -541,7 +702,20 @@ $ lsc --verify scale.lsh
 scale.lsh:13:3: error: cannot prove `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals); counterexample: current=20, next=21
 ```
 
-Change the clause on `scale_up` to `requires current >= 1 && current < 20` and run `lsc --verify scale.lsh` again. Z3 finds a fractional input, 39/2, that gives 41/2 replicas. Keep that clause and change `current: number` to `current: integer`. Now the verifier reports `proven` for the call to `scale`. This proves the range of the argument. It says nothing about what `./scale-service` does.
+Change the clause on `scale_up` to `requires current >= 1 && current < 20` and run `lsc --verify scale.lsh` again. Z3 finds a fractional input that gives a fractional replica count:
+
+```console
+$ lsc --verify scale.lsh
+scale.lsh:13:3: error: cannot prove `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals); counterexample: current=(/ 39.0 2.0), next=(/ 41.0 2.0)
+```
+
+Keep that clause and change `current: number` to `current: integer`. The verifier then reports:
+
+```console
+scale.lsh:13:3: note: proven `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals, excluding runtime rounding and overflow)
+```
+
+This proves the range of the argument. It says nothing about what `./scale-service` does.
 
 ## Audit existing Bash scripts
 
@@ -555,7 +729,7 @@ clean.sh:1:11: error: [missing-local] `target` can overwrite a caller’s variab
 clean.sh:1:28: error: [unsafe-split] `$target` can split into multiple arguments to `rm`. Put it in double quotes
 ```
 
-With `clean() { local target=$1; rm -- "$target"; }`, the name stays local and a path with spaces stays one argument.
+With `clean() { local target=$1; rm -- "$target"; }`, the name stays local and a path with spaces stays one argument. The audit exit status is 0 for a clean scan, 1 for findings or file errors, and 2 for invalid usage.
 
 ## Strict and strong files
 
@@ -616,19 +790,9 @@ To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If
 
 ## How lucash is different
 
-Other projects add types to shell scripts. As far as we know, lucash is the first project that combines these three properties:
+Lucash is a shell, not a compiler. You run lucash as your shell and as your script interpreter. Plain bash is valid lucash: syntax starts only after a lucash keyword, so you add types to one function at a time. `lsc` finds type errors before a script runs. `lsc --verify` can prove contracts with Z3, or show a counterexample. The runtime also checks each declared type where outside data comes in.
 
-1. **A real shell, not a compiler.** You run lucash as your shell and as your script interpreter. Typed projects such as Amber and Lash compile a new language to bash, and you then debug bash code that you did not write.
-2. **Plain bash is valid lucash.** Lucash syntax starts only after a lucash keyword, so lucash reads most bash scripts as bash, the same way each JavaScript file is valid TypeScript. A bash command with the name of a keyword, such as a function named `const`, reads as lucash. `lucash --posix-bash` turns the keywords off. You add types to one function at a time. You do not rewrite the script in a new language. Bash compatibility is not complete yet: see [Bash compatibility](#bash-compatibility).
-3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. `lsc --verify` can prove contracts with Z3, or show a counterexample. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
-
-| Project | What it is | The difference |
-|---|---|---|
-| [Amber](https://github.com/amber-lang/Amber) | A typed language that compiles to bash | A new language. Plain bash is not valid Amber. |
-| [Lash](https://github.com/crainsaw/lash) | TypeScript-like syntax that compiles to bash | A new language. Plain bash is not valid Lash. |
-| [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) (OSH and YSH) | A bash-compatible shell plus a new language with typed data | The types live in a separate language mode, not in annotations on bash. |
-| [RT](https://www.usenix.org/conference/osdi26/presentation/li-zekai) (OSDI '26) | A static type checker for streams in shell programs | A checker, not a shell. Its types describe the contents of streams. |
-| [Type-ish](https://github.com/Mythra/typeish) | Runtime type checks for bash functions, written in bash | No static checks and no new syntax. |
+Typed projects such as [Amber](https://github.com/amber-lang/Amber) and [Lash](https://github.com/crainsaw/lash) compile a new language to bash. [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) keeps types in a separate language mode. Lucash keeps the types on the Bash you already have. Bash compatibility is not complete yet: see [Bash compatibility](#bash-compatibility).
 
 ## Bash compatibility
 
@@ -667,41 +831,7 @@ Install lucash with Homebrew, on macOS or Linux:
 brew install cardmagic/tap/lucash
 ```
 
-Homebrew installs four commands:
-
-- `lucash`, the shell.
-- `lsc`, the type checker.
-- `lv`, the package manager.
-- `lvx`, which runs a command of a package without an install.
-
-`lv` and `lvx` are other names of the `lucash` binary.
-
-Or, without Homebrew, run the install script on macOS or on Linux with glibc, on x86-64 or ARM64. It downloads the newest release for your system, checks the SHA-256 hash of the archive, and installs the four commands in `~/.local/bin`. On other systems, such as Alpine Linux, build from source:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
-```
-
-Or build them from source with cargo. lucash needs a recent stable Rust, so update Rust first:
-
-```sh
-rustup update stable
-cargo install --locked --git https://github.com/lucash-org/lucash lucash-shell lsc
-```
-
-Or, from a clone of this repository:
-
-```sh
-cargo install --locked --path lucash/lucash-shell
-cargo install --locked --path lucash/lsc
-```
-
-cargo puts `lucash` and `lsc` in `~/.cargo/bin`. It does not make `lv` and `lvx`, so make them with symlinks:
-
-```sh
-ln -sf lucash ~/.cargo/bin/lv
-ln -sf lucash ~/.cargo/bin/lvx
-```
+Or run the install script, or download a release binary from [GitHub Releases](https://github.com/lucash-org/lucash/releases). Other install methods, including cargo, are on [lucash.org](https://lucash.org/docs/getting-started/).
 
 Then run `lucash`. It reads `~/.bashrc` and then `~/.lucashrc`, so it picks up your bash setup as it is. Put the settings that are only for lucash in `~/.lucashrc`.
 
