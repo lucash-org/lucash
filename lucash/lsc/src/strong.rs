@@ -45,6 +45,7 @@ fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec
         .into_iter()
         .chain(dynamic_name(file, command, &names.blocks))
         .chain(nameref(file, command))
+        .chain(dollar_quoted(file, command))
         .collect();
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
     errors.extend(command_words(command).flat_map(|word| indirect_errors(file, word)));
@@ -84,6 +85,53 @@ fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
         .find(|(_word, text)| text.starts_with('-') && text.contains('n'))?;
     let message = format!("`{keyword} {text}` makes an indirect name; use a record");
     at_word(file, flags, message)
+}
+
+/// Returns an error for a command name in `$'…'` or `$"…"` quotes, and
+/// for each option or name of a declaration command in them. Bash decodes
+/// these quotes when the command runs, so the strong rules cannot read the
+/// command or the options.
+fn dollar_quoted(file: &str, command: &SimpleCommand) -> Vec<Diagnostic> {
+    let Some((name, arguments)) = words::invocation(command) else {
+        return Vec::new();
+    };
+    if words::has_dollar_quotes(name) {
+        let message = format!(
+            "the command name `{}` is in `$'…'` or `$\"…\"` quotes; write the name without them",
+            name.value
+        );
+        return at_word(file, name, message).into_iter().collect();
+    }
+    let keyword = words::literal(name);
+    if !DECLARATION_COMMANDS.contains(&keyword.as_str()) {
+        return Vec::new();
+    }
+    arguments
+        .filter(|word| words::has_dollar_quotes(word) && !is_assignment(&word.value))
+        .filter_map(|word| {
+            let message = format!(
+                "`{}` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `{keyword}` without them",
+                word.value
+            );
+            at_word(file, word, message)
+        })
+        .collect()
+}
+
+/// Returns `true` if a word starts with a variable name and `=` or `+=`,
+/// such as `tab=$'\t'`.
+fn is_assignment(text: &str) -> bool {
+    let Some((target, _value)) = text.split_once('=') else {
+        return false;
+    };
+    let target = target.strip_suffix('+').unwrap_or(target);
+    let name = target.split_once('[').map_or(target, |(name, _index)| name);
+    name.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
 }
 
 /// Returns `true` if a word is only the expansion of a block parameter:
@@ -160,7 +208,7 @@ fn split_positions(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
 
 /// Returns an error for each expansion in a word that can split.
 pub fn split_errors(file: &str, word: &Word, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
-    expansions::splitting(&word.value, &numbers.numbers_at(line_of(word)))
+    expansions::splitting(&word.value, &numbers.numbers_at(offset_of(word)))
         .into_iter()
         .filter_map(|text| {
             let message = format!("`{text}` can split into words; put it in double quotes");
@@ -183,7 +231,7 @@ mod names_tests;
 #[path = "scope_tests.rs"]
 mod scope_tests;
 
-/// Returns the line of a word.
-pub fn line_of(word: &Word) -> Option<usize> {
-    word.loc.as_ref().map(|span| span.start.line)
+/// Returns the byte offset of the start of a word.
+pub fn offset_of(word: &Word) -> Option<usize> {
+    word.loc.as_ref().map(|span| span.start.byte_offset)
 }

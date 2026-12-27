@@ -65,12 +65,13 @@ fn untyped_declarations(
                 .any(|(binding, _types)| std::ptr::eq(*binding, **command))
         })
         .filter_map(|command| {
-            let keyword = words::literal(command.word_or_name.as_ref()?);
+            let (name, items) = words::invocation_items(command)?;
+            let keyword = words::literal(name);
             let needs_type = TYPED_COMMANDS.contains(&keyword.as_str());
-            (needs_type && !has_type_flag(command)).then_some((keyword, command))
+            (needs_type && !has_type_flag(&items)).then_some((keyword, items))
         })
-        .flat_map(|(keyword, command)| {
-            declared_words(command)
+        .flat_map(|(keyword, items)| {
+            declared_words(&items)
                 .into_iter()
                 .filter(|(name, span)| {
                     !SHELL_VARIABLES.contains(name)
@@ -86,15 +87,11 @@ fn untyped_declarations(
         .collect()
 }
 
-fn has_type_flag(command: &SimpleCommand) -> bool {
-    command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
-        .any(|item| {
-            matches!(item, CommandPrefixOrSuffixItem::Word(word)
+fn has_type_flag(items: &[&CommandPrefixOrSuffixItem]) -> bool {
+    items.iter().any(|item| {
+        matches!(item, CommandPrefixOrSuffixItem::Word(word)
             if is_flag(word) && words::literal(word).contains(TYPE_FLAGS))
-        })
+    })
 }
 
 fn is_flag(word: &Word) -> bool {
@@ -102,17 +99,18 @@ fn is_flag(word: &Word) -> bool {
 }
 
 /// Returns each name that a declaration command declares, with its place.
-fn declared_words(command: &SimpleCommand) -> Vec<(&str, &SourceSpan)> {
-    command
-        .suffix
+fn declared_words<'program>(
+    items: &[&'program CommandPrefixOrSuffixItem],
+) -> Vec<(&'program str, &'program SourceSpan)> {
+    items
         .iter()
-        .flat_map(|suffix| suffix.0.iter())
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some((assigned_name(assignment), &assignment.loc))
             }
             CommandPrefixOrSuffixItem::Word(word) if !is_flag(word) => {
-                Some((word.value.as_str(), word.loc.as_ref()?))
+                let name = word.value.split('=').next()?;
+                Some((name.strip_suffix('+').unwrap_or(name), word.loc.as_ref()?))
             }
             CommandPrefixOrSuffixItem::Word(_)
             | CommandPrefixOrSuffixItem::IoRedirect(_)

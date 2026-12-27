@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::ast::{
     Command, CommandPrefixOrSuffixItem, CompoundCommand, CompoundListItem, SimpleCommand,
+    SourceLocation,
 };
 use lucash_syntax::{TypedFunction, types::Type};
 
@@ -11,6 +12,7 @@ use crate::{
     aliases::Aliases,
     calls::Found,
     strict::{DECLARATION_COMMANDS, assigned_name},
+    words,
 };
 
 /// A declaration of a name: a declaration command, a typed parameter, or
@@ -22,6 +24,8 @@ pub struct Declaration<'program> {
     pub is_number: bool,
     /// The line of the declaration.
     pub line: Option<usize>,
+    /// The byte offsets of the start and the end of the declaration.
+    pub bytes: Option<(usize, usize)>,
     /// The command of the declaration. A loop has no command.
     pub command: Option<&'program SimpleCommand>,
     /// `false` for the bash command of a typed declaration, such as
@@ -54,7 +58,11 @@ pub fn block_names<'program>(
 ) -> BTreeSet<&'program str> {
     parameter_bindings(found, functions)
         .into_iter()
-        .flat_map(|(binding, types)| declared_names(binding).into_iter().zip(types.iter()))
+        .flat_map(|(binding, types)| {
+            declared_names(suffix_items(binding))
+                .into_iter()
+                .zip(types.iter())
+        })
         .filter(|(_name, type_name)| *type_name == lucash_syntax::BLOCK_TYPE)
         .map(|(name, _type_name)| name)
         .collect()
@@ -75,12 +83,16 @@ pub fn declarations<'program>(
             .map(|(_binding, types)| *types);
         let typed_here = typed_on_line(command, &typed);
         let line = line_of(command);
+        let bytes = command
+            .location()
+            .map(|span| (span.start.byte_offset, span.end.byte_offset));
         command_declarations(command, parameter_types, aliases)
             .into_iter()
             .map(move |(name, is_number)| Declaration {
                 name,
                 is_number,
                 line,
+                bytes,
                 command: Some(*command),
                 gives_type: !typed_here.contains(&name),
             })
@@ -89,6 +101,7 @@ pub fn declarations<'program>(
         name: clause.variable_name.as_str(),
         is_number: false,
         line: Some(clause.loc.start.line),
+        bytes: Some((clause.loc.start.byte_offset, clause.loc.end.byte_offset)),
         command: None,
         gives_type: true,
     });
@@ -159,10 +172,12 @@ fn command_declarations<'program>(
     parameter_types: Option<&[String]>,
     aliases: &Aliases,
 ) -> Vec<(&'program str, bool)> {
-    let names = declared_names(command);
     if let Some(types) = parameter_types {
         let are_numbers = types.iter().map(|type_name| is_numeric(type_name, aliases));
-        return names.into_iter().zip(are_numbers).collect();
+        return declared_names(suffix_items(command))
+            .into_iter()
+            .zip(are_numbers)
+            .collect();
     }
     let Some(command_name) = &command.word_or_name else {
         return Vec::new();
@@ -170,14 +185,23 @@ fn command_declarations<'program>(
     if command_name.value == "__lucash_declare" || command_name.value == "__lucash_type" {
         return lucash_declaration(command, aliases).into_iter().collect();
     }
-    if DECLARATION_COMMANDS.contains(&command_name.value.as_str()) {
-        return names.into_iter().map(|name| (name, false)).collect();
+    let Some((name, items)) = words::invocation_items(command) else {
+        return Vec::new();
+    };
+    if DECLARATION_COMMANDS.contains(&words::literal(name).as_str()) {
+        return declared_names(items)
+            .into_iter()
+            .map(|declared| (declared, false))
+            .collect();
     }
     Vec::new()
 }
 
-fn declared_names(command: &SimpleCommand) -> Vec<&str> {
-    suffix_items(command)
+fn declared_names<'program>(
+    items: impl IntoIterator<Item = &'program CommandPrefixOrSuffixItem>,
+) -> Vec<&'program str> {
+    items
+        .into_iter()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))

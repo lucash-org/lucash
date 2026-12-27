@@ -564,7 +564,7 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 | Level | What `lsc` also reports |
 |---|---|
 | `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a type on `local` or `declare`. `$1` or `$@` in a typed function. An environment variable without a type where the file reads it first. |
-| `# typed: strong` | All the strict errors. Also `eval`, `source`, and `alias`, also in quotes, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. |
+| `# typed: strong` | All the strict errors. Also `eval`, `source`, and `alias`, also in quotes, a command name in `$'…'` or `$"…"` quotes, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. |
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 

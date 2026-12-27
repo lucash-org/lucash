@@ -3,16 +3,21 @@
 //! In bash, a `local` name of a function hides each other variable of that
 //! name while the function runs. Thus a read in a function has the type of
 //! the declarations of the function when a command of the function body
-//! that always runs declares the name on the line of the read or before it.
-//! Each other read keeps the rule of the file: each declaration of the name
-//! in the file gives a number. Bash scope is dynamic, so a name that a
-//! function does not declare can come from the function that calls it.
+//! that always runs declares the name before the read. Each other read
+//! keeps the rule of the file: each declaration of the name in the file
+//! gives a number. Bash scope is dynamic, so a name that a function does
+//! not declare can come from the function that calls it.
+//!
+//! The places are byte offsets of the translated program, so the order of
+//! two commands on one line counts too.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
+};
 
 use brush_parser::ast::{
-    BraceGroupCommand, Command, CompoundCommand, CompoundListItem, FunctionDefinition,
-    SeparatorOperator, SimpleCommand,
+    BraceGroupCommand, Command, CompoundCommand, CompoundListItem, SeparatorOperator, SimpleCommand,
 };
 use lucash_syntax::TypedFunction;
 
@@ -30,15 +35,14 @@ pub struct Scopes<'program> {
 
 /// The names that one function declares.
 struct Scope<'program> {
-    first_line: usize,
-    last_line: usize,
+    body: RangeInclusive<usize>,
     names: BTreeMap<&'program str, Local>,
 }
 
 /// The declarations of one name in one function.
 struct Local {
-    /// The first line where a command that always runs declares the name.
-    always_from: Option<usize>,
+    /// The end of the first declaration that always runs.
+    always_after: Option<usize>,
     /// `true` if each declaration of the name in the function gives a number.
     is_number: bool,
 }
@@ -47,36 +51,55 @@ impl<'program> Scopes<'program> {
     /// Collects the names that hold only numbers in a program.
     pub fn new(found: &Found<'program>, functions: &[TypedFunction], aliases: &Aliases) -> Self {
         let declarations = numbers::declarations(found, functions, aliases);
+        let bodies: Vec<&BraceGroupCommand> = found
+            .functions
+            .iter()
+            .filter_map(|definition| {
+                let CompoundCommand::BraceGroup(group) = &definition.body.0 else {
+                    return None;
+                };
+                Some(group)
+            })
+            .collect();
         Self {
             file: numbers::only_numbers(&declarations),
-            functions: found
-                .functions
+            functions: bodies
                 .iter()
-                .filter_map(|definition| Scope::new(definition, &declarations))
+                .map(|group| Scope::new(group, &bodies, &declarations))
                 .collect(),
         }
     }
 
-    /// Returns the names that hold only numbers at a line. The innermost
-    /// function at the line decides for each name that it always declares
-    /// before the line.
-    pub fn numbers_at(&self, line: Option<usize>) -> BTreeSet<&'program str> {
+    /// Returns the scope at one place for the text of a command
+    /// substitution there: lsc parses that text by itself, so its places
+    /// are not places of the program.
+    pub fn at(&self, offset: Option<usize>) -> Self {
+        Self {
+            file: self.numbers_at(offset),
+            functions: Vec::new(),
+        }
+    }
+
+    /// Returns the names that hold only numbers at a byte offset. The
+    /// innermost function at the offset decides for each name that it
+    /// always declares before the offset.
+    pub fn numbers_at(&self, offset: Option<usize>) -> BTreeSet<&'program str> {
         let mut numbers = self.file.clone();
-        let Some(line) = line else {
+        let Some(offset) = offset else {
             return numbers;
         };
         let innermost = self
             .functions
             .iter()
-            .filter(|scope| (scope.first_line..=scope.last_line).contains(&line))
-            .min_by_key(|scope| scope.last_line - scope.first_line);
+            .filter(|scope| scope.body.contains(&offset))
+            .min_by_key(|scope| scope.body.end() - scope.body.start());
         let Some(scope) = innermost else {
             return numbers;
         };
         let decided = scope
             .names
             .iter()
-            .filter(|(_name, local)| local.always_from.is_some_and(|first| first <= line));
+            .filter(|(_name, local)| local.always_after.is_some_and(|end| end <= offset));
         for (name, local) in decided {
             if local.is_number {
                 numbers.insert(name);
@@ -89,61 +112,81 @@ impl<'program> Scopes<'program> {
 }
 
 impl<'program> Scope<'program> {
+    /// Collects the declarations of a function body. A declaration in a
+    /// function that the body defines belongs to that function.
     fn new(
-        definition: &'program FunctionDefinition,
+        group: &BraceGroupCommand,
+        bodies: &[&BraceGroupCommand],
         declarations: &[Declaration<'program>],
-    ) -> Option<Self> {
-        let CompoundCommand::BraceGroup(group) = &definition.body.0 else {
-            return None;
-        };
-        let (first_line, last_line) = (group.loc.start.line, group.loc.end.line);
-        let inside: Vec<(&Declaration<'program>, usize)> = declarations
+    ) -> Self {
+        let body = bytes_of(group);
+        let nested: Vec<RangeInclusive<usize>> = bodies
             .iter()
-            .filter_map(|declaration| {
-                let line = declaration.line?;
-                (first_line..=last_line)
-                    .contains(&line)
-                    .then_some((declaration, line))
+            .map(|other| bytes_of(other))
+            .filter(|other| other != &body && body.contains(other.start()))
+            .collect();
+        let inside: Vec<&Declaration<'program>> = declarations
+            .iter()
+            .filter(|declaration| {
+                declaration.bytes.is_some_and(|(start, _end)| {
+                    body.contains(&start) && !nested.iter().any(|other| other.contains(&start))
+                })
             })
             .collect();
         let mut names: BTreeMap<&str, Local> = BTreeMap::new();
-        for (declaration, _line) in inside.iter().filter(|(found, _line)| found.gives_type) {
+        for declaration in inside.iter().filter(|found| found.gives_type) {
             let local = names.entry(declaration.name).or_insert(Local {
-                always_from: None,
+                always_after: None,
                 is_number: true,
             });
             local.is_number = local.is_number && declaration.is_number;
         }
-        for ((name, line), runs) in lines_that_run(&inside, &always_run(group)) {
-            if let Some(local) = names.get_mut(name).filter(|_local| runs) {
-                local.always_from = Some(local.always_from.map_or(line, |first| first.min(line)));
+        for (name, end) in always_after(&inside, &always_run(group)) {
+            if let Some(local) = names.get_mut(name) {
+                local.always_after = Some(end);
             }
         }
-        Some(Self {
-            first_line,
-            last_line,
-            names,
-        })
+        Self { body, names }
     }
 }
 
-/// Returns, for each name and line, `true` if each command on the line
+fn bytes_of(group: &BraceGroupCommand) -> RangeInclusive<usize> {
+    group.loc.start.byte_offset..=group.loc.end.byte_offset
+}
+
+/// Returns, for each name, the end of the first line where each command
 /// that declares the name always runs. A typed declaration can be two
 /// commands, such as `local count=5 | cat; __lucash_type local count …`,
 /// and only the first one makes the variable.
-fn lines_that_run<'program>(
-    inside: &[(&Declaration<'program>, usize)],
+fn always_after<'program>(
+    inside: &[&Declaration<'program>],
     always: &[&SimpleCommand],
-) -> BTreeMap<(&'program str, usize), bool> {
-    let mut lines: BTreeMap<(&str, usize), bool> = BTreeMap::new();
-    for (declaration, line) in inside {
+) -> BTreeMap<&'program str, usize> {
+    let mut lines: BTreeMap<(&str, usize), Option<usize>> = BTreeMap::new();
+    for declaration in inside {
+        let Some(line) = declaration.line else {
+            continue;
+        };
         let runs = declaration
             .command
             .is_some_and(|command| always.iter().any(|item| std::ptr::eq(*item, command)));
-        let entry = lines.entry((declaration.name, *line)).or_insert(true);
-        *entry = *entry && runs;
+        let end = declaration
+            .bytes
+            .filter(|_bytes| runs)
+            .map(|(_start, end)| end);
+        let entry = lines.entry((declaration.name, line)).or_insert(Some(0));
+        *entry = entry.zip(end).map(|(first, second)| first.max(second));
     }
-    lines
+    let mut after: BTreeMap<&str, usize> = BTreeMap::new();
+    for ((name, _line), end) in lines {
+        if let Some(end) = end {
+            after
+                .entry(name)
+                .and_modify(|first| *first = (*first).min(end))
+                .or_insert(end);
+        }
+    }
+    after
 }
 
 /// Returns each command of a function body that always runs in the shell

@@ -15,13 +15,19 @@ pub fn check(file: &str, found: &calls::Found<'_>, names: &strong::Names<'_>) ->
         .collect()
 }
 
+/// The names of a text keep the scope at the start of the outer word,
+/// because lsc parses the text by itself.
 fn word_errors(file: &str, word: &Word, names: &strong::Names<'_>) -> Vec<Diagnostic> {
     let Some(start) = word.loc.as_ref().map(|span| &span.start) else {
         return Vec::new();
     };
+    let inner = strong::Names {
+        numbers: names.numbers.at(Some(start.byte_offset)),
+        blocks: names.blocks.clone(),
+    };
     expansions::substitutions(&word.value)
         .iter()
-        .flat_map(|text| text_errors(file, text, names))
+        .flat_map(|text| text_errors(file, text, &inner))
         .map(|diagnostic| diagnostic.moved_to(start.line, start.column))
         .collect()
 }

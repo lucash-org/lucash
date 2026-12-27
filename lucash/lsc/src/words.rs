@@ -1,8 +1,12 @@
 //! Each word of a program that bash expands.
 
-use brush_parser::ast::{
-    CommandPrefixOrSuffixItem, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect, SimpleCommand,
-    Word,
+use brush_parser::{
+    ParserOptions,
+    ast::{
+        CommandPrefixOrSuffixItem, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect,
+        SimpleCommand, Word,
+    },
+    word::WordPiece,
 };
 
 use crate::calls::Found;
@@ -30,6 +34,43 @@ pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item 
         }
         name = wrapped_command(&wrapper, &mut words)?;
     }
+}
+
+/// Returns the command name that `invocation` finds, and each item of the
+/// suffix after it, with the assignment words as the parser gives them.
+pub fn invocation_items(
+    command: &SimpleCommand,
+) -> Option<(&Word, Vec<&CommandPrefixOrSuffixItem>)> {
+    let (name, _arguments) = invocation(command)?;
+    let items = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
+    if command
+        .word_or_name
+        .as_ref()
+        .is_some_and(|word| std::ptr::eq(word, name))
+    {
+        return Some((name, items.collect()));
+    }
+    let is_name = |item: &&CommandPrefixOrSuffixItem| {
+        item_word(item).is_some_and(|word| std::ptr::eq(word, name))
+    };
+    Some((
+        name,
+        items.skip_while(|item| !is_name(item)).skip(1).collect(),
+    ))
+}
+
+/// Returns `true` if a word has `$'…'` or `$"…"` quotes. Bash decodes them
+/// when it runs the word, so `ev$'\x61'l` is `eval`.
+pub fn has_dollar_quotes(word: &Word) -> bool {
+    let Ok(pieces) = brush_parser::word::parse(&word.value, &ParserOptions::default()) else {
+        return word.value.contains("$'") || word.value.contains("$\"");
+    };
+    pieces.iter().any(|piece| {
+        matches!(
+            piece.piece,
+            WordPiece::AnsiCQuotedText(_) | WordPiece::GettextDoubleQuotedSequence(_)
+        )
+    })
 }
 
 fn wrapped_command<'program>(

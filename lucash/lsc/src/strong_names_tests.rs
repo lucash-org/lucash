@@ -125,3 +125,60 @@ fn a_strict_file_allows_an_alias() {
         Vec::<String>::new()
     );
 }
+
+fn dollar_quote_error(column: usize, name: &str) -> String {
+    format!(
+        "deploy.lsh:2:{column}: error: the command name `{name}` is in `$'…'` or `$\"…\"` quotes; write the name without them"
+    )
+}
+
+#[test]
+fn a_strong_command_name_in_ansi_c_quotes_is_an_error() {
+    assert_eq!(
+        strong("$'eval' \"echo hello\"\n"),
+        [dollar_quote_error(1, "$'eval'")]
+    );
+}
+
+#[test]
+fn a_strong_command_name_with_an_escape_in_ansi_c_quotes_is_an_error() {
+    assert_eq!(
+        strong("ev$'\\x61'l \"echo hello\"\n"),
+        [dollar_quote_error(1, "ev$'\\x61'l")]
+    );
+}
+
+#[test]
+fn a_strong_command_name_in_locale_quotes_is_an_error() {
+    assert_eq!(
+        strong("$\"source\" ./lib.lsh\n"),
+        [dollar_quote_error(1, "$\"source\"")]
+    );
+}
+
+#[test]
+fn a_strong_command_option_in_ansi_c_quotes_is_an_error() {
+    assert_eq!(
+        strong("command $'-p' eval \"echo hello\"\n"),
+        [dollar_quote_error(9, "$'-p'")]
+    );
+}
+
+#[test]
+fn a_strong_declaration_option_in_ansi_c_quotes_is_an_error() {
+    let errors = strong("declare -$'\\x6e' ref=target\n");
+    assert!(
+        errors.contains(&String::from(
+            "deploy.lsh:2:9: error: `-$'\\x6e'` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `declare` without them"
+        )),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_strong_value_in_ansi_c_quotes_is_allowed() {
+    assert_eq!(
+        strong("local tab: string = $'a\\tb'\nprintf $'%s\\n' \"$tab\"\n"),
+        Vec::<String>::new()
+    );
+}

@@ -271,3 +271,45 @@ cases:
           first 3
           second "a b"
     expected_stdout: "3\na b\n"
+
+  - name: "A strong file runs no line when $'…' or $\"…\" quotes hide a command name or a declaration option"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          $'eval' "echo eval ran"
+          $"source" ./lib.lsh
+          command $'-p' eval "echo eval ran"
+          declare -$'\x6e' ref=PATH
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:4:1: error: the command name `$\"source\"` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:5:9: error: the command name `$'-p'` is in `$'…'` or `$\"…\"` quotes; write the name without them\ndeploy.lsh:6:9: error: `-$'\\x6e'` is in `$'…'` or `$\"…\"` quotes; write the options and the names of `declare` without them\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file runs no line when a function reads a string before its number local, in a command substitution, or after a quoted local"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          function first(count: number): boolean {
+            echo $count
+          }
+          function second(count: string): boolean {
+            echo "$(
+              echo $count
+            )"
+          }
+          const total: number = 5
+          function third(): boolean {
+            'local' -r total="a b"
+            echo $total
+          }
+          function fourth(): boolean {
+            echo $total; local total: number = 5
+          }
+          echo "first line ran"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:6:8: error: `$count` can split into words; put it in double quotes\ndeploy.lsh:13:8: error: `$total` can split into words; put it in double quotes\ndeploy.lsh:16:8: error: `$total` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 3 type errors. No line ran.\n"
+    expected_exit_code: 2

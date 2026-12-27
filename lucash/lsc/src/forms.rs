@@ -95,7 +95,7 @@ fn redirect_errors(file: &str, redirect: &IoRedirect, numbers: &Scopes<'_>) -> V
 }
 
 fn pattern_errors(file: &str, word: &Word, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
-    expansions::splitting(&word.value, &numbers.numbers_at(strong::line_of(word)))
+    expansions::splitting(&word.value, &numbers.numbers_at(strong::offset_of(word)))
         .into_iter()
         .filter_map(|text| {
             let message = format!("`{text}` is a pattern here; put it in double quotes");
