@@ -1,6 +1,6 @@
 //! The environment text of an exported lucash array or record.
 
-use super::json::json_text;
+use super::json::lucash_json;
 use crate::{
     Shell,
     extensions::ShellExtensions,
@@ -9,7 +9,9 @@ use crate::{
 
 /// Returns the JSON text that a child process gets for an exported array,
 /// record, or `null` with a lucash type tag. Bash exports no array, so an
-/// array without a tag keeps that rule.
+/// array without a tag keeps that rule. A variable without a value whose
+/// type does not take `null` has no lucash value, so it gets no value, as
+/// in bash.
 pub(crate) fn exported_json(
     shell: &Shell<impl ShellExtensions>,
     variable: &ShellVariable,
@@ -19,5 +21,5 @@ pub(crate) fn exported_json(
         variable.value(),
         ShellValue::IndexedArray(_) | ShellValue::AssociativeArray(_) | ShellValue::Unset(_)
     );
-    array.then(|| json_text(shell, Some(variable), None))
+    array.then(|| lucash_json(shell, Some(variable), None))?
 }

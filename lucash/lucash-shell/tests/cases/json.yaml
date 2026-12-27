@@ -232,3 +232,25 @@ cases:
       export none
       printenv none
     expected_stdout: "null\n"
+
+  - name: "export gives no value to a child process for a typed name without a value whose type does not take null"
+    incompatible_platforms: ["windows"]
+    stdin: |
+      declare name: string
+      echo "json=${name@J}"
+      export name
+      printenv name || echo "no value"
+    expected_stdout: "json=null\nno value\n"
+
+  - name: "an empty array stays an array when null comes first in the union, and an empty array is not null"
+    stdin: |
+      const empty: null | number[] = []
+      echo "empty=${empty@J}"
+      const fallback = empty ?? [7]
+      echo "fallback=${fallback@J}"
+      var nothing: null = null
+      nothing=()
+      echo "this line does not run"
+    expected_stdout: "empty=[]\nfallback=[]\n"
+    expected_stderr: "main:6: error: `nothing` must be null, but the value is an array\n"
+    expected_exit_code: 2

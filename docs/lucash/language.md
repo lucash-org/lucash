@@ -650,6 +650,7 @@ Expressions occur:
 
 - An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - A `const` or `var` with the value `null` is a bash variable without a value. An empty array is an empty bash array, so `null` and `[]` stay apart. A bash assignment, such as `port=80` after `var port: number | null = null`, gives the variable a value.
+- A typed variable without a value is `null` only if its type takes `null`. After `declare name: string`, `name` has no value, `${name@J}` gives `null`, and `export name` gives a child process no value, as in bash. An empty array is never `null`, also when `null` comes first in a union such as `null | number[]`.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
   - It gives the JSON text of the whole variable, as compact JSON on one line. The keys of a record come in sorted order.
   - A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.

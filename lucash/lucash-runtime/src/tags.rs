@@ -75,10 +75,6 @@ pub fn read(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
     let Some(type_text) = tag.and_then(Tag::parse).map(Tag::type_text) else {
         return Some(value);
     };
-    if type_text == "null" {
-        let empty = value == Value::Array(Vec::new());
-        return Some(if empty { Value::Null } else { value });
-    }
     let value = match types::parse(type_text) {
         Ok(declared) => decode(&declared, value),
         Err(_error) => value,
@@ -86,11 +82,25 @@ pub fn read(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
     Some(convert(type_text, value))
 }
 
-/// Returns `null` for a variable with a type tag and without a value, the
-/// form of `null` in bash. A bash variable without a tag and without a
-/// value has no lucash value.
+/// Returns `null` for a variable without a value whose type takes `null`:
+/// a variable without a value is the form of `null` in bash. A variable
+/// without a tag, or with a type such as `string`, has no lucash value, as
+/// after `declare name: string`. The type of an alias is not known here,
+/// so an alias takes `null`.
 fn null_of(tag: Option<&str>, shell_value: &ShellValue) -> Option<Value> {
-    (tag.is_some() && matches!(shell_value, ShellValue::Unset(_))).then_some(Value::Null)
+    if !matches!(shell_value, ShellValue::Unset(_)) {
+        return None;
+    }
+    let type_text = tag.and_then(Tag::parse).map(Tag::type_text)?;
+    let Ok(declared) = types::parse(type_text) else {
+        return Some(Value::Null);
+    };
+    let takes_null = crate::type_check::accepts(&declared, &Value::Null)
+        || declared
+            .members()
+            .iter()
+            .any(|member| matches!(member, Type::Alias(_)));
+    takes_null.then_some(Value::Null)
 }
 
 /// Parses each element of an array or a record whose type is an array or
