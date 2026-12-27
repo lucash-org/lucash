@@ -34,7 +34,7 @@ fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing_or_
 
     assert_eq!(
         translate(source),
-        "__lucash_signature_define greet name 'string' required '' place 'string' default 'home'; function greet { local name=\"$1\" place=\"${2:-home}\";\n"
+        "__lucash_signature_define greet name 'string' required '' place 'string' default 'home'; function greet { local name=\"$1\" place=${2:-home};\n"
     );
 }
 
