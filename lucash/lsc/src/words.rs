@@ -17,8 +17,12 @@ pub fn literal(word: &Word) -> String {
     brush_parser::unquote_str(&word.value)
 }
 
-/// Returns the command name and its arguments. After `builtin` or
-/// `command`, it is the first word that is not an option. `command -v` and
+/// The commands that run the command after their options: `builtin`,
+/// `command`, and `exec`. In a subshell, `exec` can run a builtin.
+pub const WRAPPERS: [&str; 3] = ["builtin", "command", "exec"];
+
+/// Returns the command name and its arguments. After `builtin`, `command`,
+/// or `exec`, it is the first word that is not an option. `command -v` and
 /// `command -V` only print what a name is, so they run no command. An
 /// option that lsc cannot read counts as the command name.
 pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
@@ -30,7 +34,7 @@ pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item 
     let mut name = command.word_or_name.as_ref()?;
     loop {
         let wrapper = brush_parser::unquote_str(&name.value);
-        if !matches!(wrapper.as_str(), "builtin" | "command") {
+        if !WRAPPERS.contains(&wrapper.as_str()) {
             return Some((name, words));
         }
         name = wrapped_command(&wrapper, &mut words)?;
@@ -123,6 +127,11 @@ fn wrapped_command<'program>(
             Some("-") => return words.next(),
             None | Some("") => return Some(word),
             Some(flags) if wrapper == "command" && flags.chars().all(|flag| flag == 'p') => {}
+            Some(flags) if wrapper == "exec" && flags.chars().all(|flag| "acl".contains(flag)) => {
+                if flags.contains('a') {
+                    words.next()?;
+                }
+            }
             Some(_) => return None,
         }
     }
@@ -187,6 +196,16 @@ const fn redirect_word(redirect: &IoRedirect) -> Option<&Word> {
         )
         | IoRedirect::HereDocument(..) => None,
     }
+}
+
+/// Returns the words of the suffix of a command, with the word of each
+/// assignment word, in order.
+pub fn suffix_words(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
+    command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(item_word)
 }
 
 const fn item_word(item: &CommandPrefixOrSuffixItem) -> Option<&Word> {

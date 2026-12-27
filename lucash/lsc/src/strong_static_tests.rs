@@ -140,7 +140,7 @@ fn a_strong_declaration_with_brackets_in_a_word_is_an_error() {
 fn a_generated_name_in_split_quotes_or_after_a_line_continuation_is_an_error() {
     assert!(
         messages("# typed: strict\n'__lucash_'declare var x '' 'y' deploy.lsh 2\n")
-            .contains(&generated_error(2, 1, "__lucash_declare")),
+            .contains(&generated_error(2, 2, "__lucash_declare")),
     );
     assert!(
         strong("if false; then __lucash_\\\ntype local count 'number' deploy.lsh 4; fi\n")
@@ -167,5 +167,90 @@ fn a_strict_function_without_parameters_defined_again_checks_its_first_line() {
         [
             "deploy.lsh:6:9: error: `count` has no declared type; add one, as in `local count: string`"
         ]
+    );
+}
+
+#[test]
+fn a_strong_eval_after_exec_is_an_error() {
+    assert_eq!(
+        strong("(exec eval \"echo hello\")\n"),
+        ["deploy.lsh:2:7: error: `eval` is not allowed in a strong file"]
+    );
+    assert_eq!(
+        strong("const cmd: string = \"sh\"\nexec -a worker \"$cmd\" -c \"echo hello\"\n"),
+        [
+            "deploy.lsh:3:16: error: the command name `\"$cmd\"` comes from an expansion; use a fixed name"
+        ]
+    );
+}
+
+#[test]
+fn a_strong_exec_with_only_redirects_is_allowed() {
+    assert_eq!(strong("exec 3>&1\n"), Vec::<String>::new());
+}
+
+#[test]
+fn a_strong_function_with_a_contract_defined_again_uses_its_own_signature() {
+    assert_eq!(
+        strong(
+            "function f(count: number): boolean {\n  echo $count\n}\nfunction f(count: string): boolean\n  ensures status == 0\n{\n  echo $count\n}\n"
+        ),
+        ["deploy.lsh:8:8: error: `$count` can split into words; put it in double quotes"]
+    );
+}
+
+#[test]
+fn a_strict_function_with_a_contract_and_no_parameters_defined_again_checks_its_first_line() {
+    assert_eq!(
+        messages(
+            "# typed: strict\nfunction show(x: number): boolean {\n  echo \"$x\"\n}\nfunction show(): boolean\n  ensures status == 0\n{\n  local count=5\n  echo \"$count\"\n}\n"
+        ),
+        [
+            "deploy.lsh:8:9: error: `count` has no declared type; add one, as in `local count: string`"
+        ]
+    );
+}
+
+#[test]
+fn a_generated_name_counts_when_the_source_does_not_split_into_bash_words() {
+    assert!(
+        messages(
+            "# typed: strict\ntype T = 'a\\'b'\nif false; then __lucash_\\\ntype local count 'number' deploy.lsh 4; fi\n"
+        )
+        .contains(&generated_error(3, 16, "__lucash_type")),
+    );
+}
+
+#[test]
+fn a_generated_name_in_quotes_inside_a_command_substitution_is_an_error() {
+    assert!(
+        messages("# typed: strict\necho \"$( '__lucash_'declare var x '' 'y' deploy.lsh 2 )\"\n")
+            .contains(&generated_error(2, 11, "__lucash_declare")),
+    );
+}
+
+#[test]
+fn a_strong_process_substitution_as_the_command_name_is_an_error() {
+    assert_eq!(
+        strong("command <(echo hi) echo ok\n"),
+        [
+            "deploy.lsh:2:1: error: `command` gets a process substitution as its command name; use a fixed name"
+        ]
+    );
+}
+
+#[test]
+fn a_strong_assignment_word_as_the_command_name_is_an_error_at_its_place() {
+    assert_eq!(
+        strong("const arg: string = \"hi\"\ncommand a=1 \"$arg\"\n"),
+        [plain_name_error(3, 9, "a=1")]
+    );
+}
+
+#[test]
+fn a_strong_quoted_option_of_command_v_is_an_error() {
+    assert_eq!(
+        strong("command '-v' eval\n"),
+        [plain_name_error(2, 9, "'-v'")]
     );
 }

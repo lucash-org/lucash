@@ -383,5 +383,33 @@ cases:
             echo $size
           }
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:4:1: error: the command name `~` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:1: error: `__lucash_declare` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:5:1: error: the command name `'__lucash_'declare` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:8:12: error: `count[=]` is not a plain option or name of `local`; write it without quotes, expansions, or patterns\ndeploy.lsh:16:8: error: `$size` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 5 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:4:1: error: the command name `~` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:1: error: the command name `'__lucash_'declare` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:2: error: `__lucash_declare` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:8:12: error: `count[=]` is not a plain option or name of `local`; write it without quotes, expansions, or patterns\ndeploy.lsh:16:8: error: `$size` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 5 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file runs no line when exec runs eval, a process substitution names a command, a generated name follows a type bash cannot split, or a function with a contract is defined again"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          type Quote = 'a\'b'
+          echo "first line ran"
+          (exec eval "echo eval ran")
+          command <(echo hi) echo ok
+          const count: number = 5
+          function bad(): boolean {
+            local -r count="$(echo a b)"; if false; then __lucash_\
+          type local count 'number' deploy.lsh 8; fi
+            echo $count
+          }
+          function f(size: number): boolean {
+            echo $size
+          }
+          function f(size: string): boolean
+            ensures status == 0
+          {
+            echo $size
+          }
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:4:7: error: `eval` is not allowed in a strong file\ndeploy.lsh:5:1: error: `command` gets a process substitution as its command name; use a fixed name\ndeploy.lsh:8:48: error: `__lucash_type` belongs to the code that lucash makes; a strict or strong file cannot use it\ndeploy.lsh:18:8: error: `$size` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
     expected_exit_code: 2

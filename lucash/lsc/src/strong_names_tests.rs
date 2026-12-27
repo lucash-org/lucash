@@ -54,12 +54,12 @@ fn a_strong_eval_in_quotes_after_a_quoted_command_is_an_error() {
 }
 
 #[test]
-fn a_strong_source_in_quotes_is_an_error_that_names_import() {
+fn a_strong_source_in_quotes_is_a_plain_name_error() {
     assert_eq!(strong("'source' ./lib.lsh\n"), [plain(1, "'source'")]);
 }
 
 #[test]
-fn a_strong_dot_in_quotes_is_an_error_that_names_import() {
+fn a_strong_dot_in_quotes_is_a_plain_name_error() {
     assert_eq!(strong("\".\" ./lib.lsh\n"), [plain(1, "\".\"")]);
 }
 

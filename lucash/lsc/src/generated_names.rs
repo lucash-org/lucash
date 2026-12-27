@@ -2,12 +2,14 @@
 //!
 //! lsc trusts the code that the translation writes, such as a call of
 //! `__lucash_type` after a bash declaration. A strict or strong file cannot
-//! write these names itself, so that it cannot look like that code. The
-//! check reads each word as bash does, after it joins a line that ends in
-//! `\` with the next line and removes the quotes, so `'__lucash_'type`
-//! and `__lucash_\` with `type` on the next line count.
-
-use brush_parser::{Token, TokenizerOptions};
+//! write these names itself, so that it cannot look like that code.
+//!
+//! The check reads the source as bash can join it: it joins a line that
+//! ends in `\\` with the next line, and it removes each quote and each
+//! backslash. Thus `'__lucash_'type`, `__lucash_\\` with `type` on the next
+//! line, and a name in quotes inside `"$( … )"` count. The check needs no
+//! bash tokens, so lucash forms that bash cannot split into words do not
+//! stop it. A comment line does not count.
 
 use crate::Diagnostic;
 
@@ -32,43 +34,52 @@ const NAMES: [&str; 13] = [
 /// one function body, or one block.
 const PREFIXES: [&str; 3] = ["__lucash_value_", "__lucash_body_", "__lucash_block_"];
 
-/// Returns an error for each generated name in the words of the source of
-/// a file. A comment does not count. If the source does not split into
-/// words, each line counts as it is, except a comment line.
+/// Returns an error for each generated name in the source of a file, at
+/// the first letter of the name.
 pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
-    let options = TokenizerOptions {
-        enable_extended_globbing: true,
-        ..TokenizerOptions::default()
-    };
-    let Ok(tokens) = brush_parser::tokenize_str_with_options(source, &options) else {
-        return line_check(file, source);
-    };
-    tokens
-        .iter()
-        .filter_map(|token| match token {
-            Token::Word(text, span) => Some((brush_parser::unquote_str(text), span)),
-            Token::Operator(..) => None,
-        })
-        .flat_map(|(text, span)| {
-            names_in(&text)
-                .into_iter()
-                .map(|(_column, name)| error(file, span.start.line, span.start.column, name))
-                .collect::<Vec<_>>()
+    let (text, places) = joined_text(source);
+    text.match_indices("__lucash_")
+        .filter_map(|(start, _prefix)| {
+            let before = text.get(..start)?;
+            if before.chars().last().is_some_and(is_name_character) {
+                return None;
+            }
+            let rest = text.get(start..)?;
+            let end = rest
+                .find(|letter: char| !is_name_character(letter))
+                .unwrap_or(rest.len());
+            let name = rest.get(..end)?;
+            let (line, column) = *places.get(before.chars().count())?;
+            is_generated(name).then(|| error(file, line, column, name))
         })
         .collect()
 }
 
-fn line_check(file: &str, source: &str) -> Vec<Diagnostic> {
-    source
-        .lines()
-        .zip(1..)
-        .filter(|(line, _number)| !line.trim_start().starts_with('#'))
-        .flat_map(|(line, number)| {
-            names_in(line)
-                .into_iter()
-                .map(move |(column, name)| error(file, number, column, name))
-        })
-        .collect()
+/// Returns the text of the source without comment lines, quotes, and
+/// backslashes, with each line that ends in `\\` joined to the next line,
+/// and the line and the column of each character of that text.
+fn joined_text(source: &str) -> (String, Vec<(usize, usize)>) {
+    let mut text = String::new();
+    let mut places = Vec::new();
+    let mut joins = false;
+    for (line, number) in source.lines().zip(1..) {
+        if !joins && line.trim_start().starts_with('#') {
+            continue;
+        }
+        let body = line.strip_suffix('\\');
+        joins = body.is_some();
+        for (letter, column) in body.unwrap_or(line).chars().zip(1..) {
+            if !matches!(letter, '\'' | '"' | '\\') {
+                text.push(letter);
+                places.push((number, column));
+            }
+        }
+        if !joins {
+            text.push('\n');
+            places.push((number, 0));
+        }
+    }
+    (text, places)
 }
 
 fn error(file: &str, line: usize, column: usize, name: &str) -> Diagnostic {
@@ -76,24 +87,6 @@ fn error(file: &str, line: usize, column: usize, name: &str) -> Diagnostic {
         "`{name}` belongs to the code that lucash makes; a strict or strong file cannot use it"
     );
     Diagnostic::at(file, line, column, message)
-}
-
-/// Returns the column and the text of each generated name on a line.
-fn names_in(line: &str) -> Vec<(usize, &str)> {
-    line.match_indices("__lucash_")
-        .filter_map(|(start, _prefix)| {
-            let before = line.get(..start)?;
-            if before.chars().last().is_some_and(is_name_character) {
-                return None;
-            }
-            let rest = line.get(start..)?;
-            let end = rest
-                .find(|letter: char| !is_name_character(letter))
-                .unwrap_or(rest.len());
-            let name = rest.get(..end)?;
-            is_generated(name).then(|| (before.chars().count() + 1, name))
-        })
-        .collect()
 }
 
 fn is_generated(name: &str) -> bool {

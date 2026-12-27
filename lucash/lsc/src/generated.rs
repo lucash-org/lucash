@@ -20,28 +20,33 @@ pub fn typed_function<'functions>(
 /// of `__lucash_signature_define` on the line of each typed definition, so
 /// the definition with the k-th such call of a name has the k-th signature
 /// of that name, also when the file defines the name again. The body
-/// function of an `ensures` clause has the signature of its function.
+/// function of an `ensures` clause comes after the line of its function, so
+/// it has the signature of the last such call before it.
 pub fn signature_of<'functions>(
     found: &Found<'_>,
     functions: &'functions [TypedFunction],
     definition: &FunctionDefinition,
 ) -> Option<&'functions TypedFunction> {
-    let name = definition.fname.value.as_str();
-    if name.starts_with(BODY_PREFIX) {
-        return typed_function(functions, name);
-    }
+    let definition_name = definition.fname.value.as_str();
+    let name = definition_name
+        .strip_prefix(BODY_PREFIX)
+        .unwrap_or(definition_name);
     let line = definition.fname.loc.as_ref()?.start.line;
-    let index = found
+    let calls: Vec<usize> = found
         .commands
         .iter()
         .filter(|command| defines_signature(command, name))
-        .position(|command| {
-            command
-                .word_or_name
-                .as_ref()
-                .and_then(|word| word.loc.as_ref())
-                .is_some_and(|span| span.start.line == line)
-        })?;
+        .filter_map(|command| Some(command.word_or_name.as_ref()?.loc.as_ref()?.start.line))
+        .collect();
+    let is_body = definition_name != name;
+    if !is_body && !calls.contains(&line) {
+        return None;
+    }
+    let index = calls
+        .iter()
+        .filter(|call| **call <= line)
+        .count()
+        .checked_sub(1)?;
     functions
         .iter()
         .filter(|function| function.name == name)
