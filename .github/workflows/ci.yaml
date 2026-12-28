@@ -3,6 +3,19 @@ on:
   pull_request:
     paths-ignore:
       - "release-plz.toml"
+      # Lucash-only and docs-only pull requests are covered by lucash.yml,
+      # hooks.yaml, and the other always-on workflows. Keep the full brush
+      # matrix on main, and on pull requests that touch brush crates or CI.
+      - "**.md"
+      - "docs/**"
+      - "lucash/**"
+      - "scripts/lucash/**"
+      - "justfile"
+      - "CLAUDE.md"
+      - "Cargo.lock"
+      - ".github/workflows/lucash.yml"
+      - ".github/workflows/upstream-sync.yml"
+      - ".github/workflows/lucash-release.yml"
   push:
     paths-ignore:
       - "docs/**"
@@ -76,13 +89,14 @@ jobs:
             arch: "x86_64"
             binary_name: "brush"
             extra_build_args: ""
-          # Build for aarch64/macos target on native host.
-          - host: "macos-latest"
+          # Build for x86_64/macos on an Intel host. macos-latest is Apple
+          # Silicon, and GitHub often has no free ARM Mac runner.
+          - host: "macos-26-intel"
             target: ""
             cross_command: ""
             cross_tool_to_install: ""
             os: "macos"
-            arch: "aarch64"
+            arch: "x86_64"
             required_tools: ""
             binary_name: "brush"
             extra_build_args: ""
@@ -230,7 +244,12 @@ jobs:
         if: ${{ matrix.required_tools != '' }}
         env:
           REQUIRED_TOOLS: ${{ matrix.required_tools }}
-        run: sudo apt-get update -y && sudo apt-get install -y ${REQUIRED_TOOLS}
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update -y && sudo apt-get install -y ${REQUIRED_TOOLS} && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
 
       - name: Install cross-compilation toolchain
         if: ${{ matrix.cross_tool_to_install != '' }}
@@ -303,7 +322,7 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
-          - host: "macos-latest"
+          - host: "macos-26-intel"
             variant: "macos"
             artifact_suffix: "-macos"
             name_suffix: "(macOS)"
@@ -469,7 +488,7 @@ jobs:
         # latest stable release; the label is kept so check names don't change.
         rust-version: ["stable", "1.88.0"]
         # Run checks on Linux, Windows, and macOS.
-        os: ["ubuntu-26.04", "windows-2025", "macos-latest"]
+        os: ["ubuntu-26.04", "windows-2025", "macos-26-intel"]
         # Extra args for the build check, per toolchain. Spelled out for both
         # legs so it's clear that stable compiles every crate in the workspace.
         include:
