@@ -9,7 +9,7 @@ use super::split::replace_keys;
 use crate::{Shell, extensions::ShellExtensions};
 
 /// Encodes each key in arithmetic text that gets no more expansion. A key with
-/// a quote or an expansion stays, so the parser refuses it.
+/// a quote, a backslash, or an expansion stays, so the parser refuses it.
 pub fn encode_keys<'a>(shell: &Shell<impl ShellExtensions>, text: &'a str) -> Cow<'a, str> {
     if !can_hold_key(shell, text) {
         return Cow::Borrowed(text);
