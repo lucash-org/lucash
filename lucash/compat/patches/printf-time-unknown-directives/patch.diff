@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index 52f7b6045315a55169f8c89b9129a9211cc7128b..816650bf603eae33ae388048eaaad332da7cec55 100644
+index 52f7b6045315a55169f8c89b9129a9211cc7128b..c27cd1168e6885f101d88f8341beca2c82ba770f 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -112,7 +112,8 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
@@ -19,7 +19,7 @@ index 52f7b6045315a55169f8c89b9129a9211cc7128b..816650bf603eae33ae388048eaaad332
 +/// Returns `format` with the directives jiff extends strftime with written as the C library
 +/// writes an unknown directive.
 +fn with_posix_directives(format: &str) -> std::borrow::Cow<'_, str> {
-+    rewrite_posix_directives(format, cfg!(target_os = "macos"))
++    rewrite_posix_directives(format, std::env::consts::OS == "macos")
 +}
 +
 +/// Rewrites `format` as `with_posix_directives` does for macOS or for the other C libraries.
@@ -196,7 +196,7 @@ index 52f7b6045315a55169f8c89b9129a9211cc7128b..816650bf603eae33ae388048eaaad332
 +
 +        assert_eq!(
 +            format_epoch(0, Some("UTC"), "[%N|%P]").unwrap_or_default(),
-+            if cfg!(target_os = "macos") {
++            if std::env::consts::OS == "macos" {
 +                "[N|P]"
 +            } else {
 +                "[%N|am]"

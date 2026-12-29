@@ -185,7 +185,7 @@ fn with_zone_abbreviation<'a>(
 /// Returns `format` with the directives jiff extends strftime with written as the C library
 /// writes an unknown directive.
 fn with_posix_directives(format: &str) -> std::borrow::Cow<'_, str> {
-    rewrite_posix_directives(format, cfg!(target_os = "macos"))
+    rewrite_posix_directives(format, std::env::consts::OS == "macos")
 }
 
 /// Rewrites `format` as `with_posix_directives` does for macOS or for the other C libraries.
@@ -373,7 +373,7 @@ mod tests {
 
         assert_eq!(
             format_epoch(0, Some("UTC"), "[%N|%P]").unwrap_or_default(),
-            if cfg!(target_os = "macos") {
+            if std::env::consts::OS == "macos" {
                 "[N|P]"
             } else {
                 "[%N|am]"
