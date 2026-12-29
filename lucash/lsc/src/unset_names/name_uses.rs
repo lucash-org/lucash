@@ -10,7 +10,10 @@ use brush_parser::{
     ast::{IoHereDocument, IoRedirect, Program},
 };
 
-use super::word_uses::{TextKind, text_uses};
+use super::{
+    lastpipe::Modes,
+    word_uses::{TextKind, text_uses},
+};
 use crate::{
     calls::{self, Found, LastPipe},
     words::all_words,
@@ -100,17 +103,18 @@ pub struct Uses {
     /// `true` if the code runs `source`, `.`, or `eval`, also in a command
     /// substitution. That code can set names that lsc cannot see.
     pub unseen: bool,
-    /// Where the last command of a pipeline runs. It is a setting, not a
-    /// result: the uses of a command substitution start from it, and the
-    /// `shopt` and `set` commands of the substitution can change it.
-    pub pipeline: LastPipe,
+    /// The pipeline settings of the shell: whether the last command of a
+    /// pipeline runs in it, and the `shopt` and `set` commands that can
+    /// change that. The uses of a command substitution start from the
+    /// settings of the shell around them.
+    pub modes: Modes,
 }
 
 impl Uses {
-    /// Returns empty uses with a setting for the last command of a pipeline.
-    pub fn with(pipeline: LastPipe) -> Self {
+    /// Returns empty uses with the pipeline settings of a shell.
+    pub fn with(modes: Modes) -> Self {
         Self {
-            pipeline,
+            modes,
             ..Self::default()
         }
     }
@@ -156,20 +160,29 @@ impl Uses {
     }
 }
 
-/// Returns the uses of a program whose text starts at `origin`. A set in a
-/// subshell counts only for the reads in that subshell.
-pub fn program_uses(program: &Program, origin: Place, pipeline: LastPipe) -> Uses {
-    scoped_uses(&calls::walk_scoped(program, pipeline), (origin, pipeline))
+/// Returns the uses of a program whose text starts at `origin`, with the
+/// shell settings starting from `modes`. A set in a subshell counts only
+/// for the reads in that subshell.
+pub fn program_uses(program: &Program, origin: Place, modes: Modes) -> Uses {
+    scoped_uses(
+        &calls::walk_scoped(program, modes.placement()),
+        (origin, modes),
+    )
 }
 
 /// Returns the uses of the parts of a program without its subshells, and
-/// the closed uses of each subshell.
-fn scoped_uses(found: &Found<'_>, (origin, pipeline): (Place, LastPipe)) -> Uses {
-    let mut uses = found_uses(found, origin, pipeline);
+/// the closed uses of each subshell. A subshell starts from the settings
+/// of the shell around it, and the `shopt` and `set` commands of the
+/// subshell can change them.
+fn scoped_uses(found: &Found<'_>, (origin, modes): (Place, Modes)) -> Uses {
+    let mut uses = found_uses(found, origin, modes);
+    let inherited = modes.subshell();
     for subshell in &found.subshells {
+        let probe = calls::walk_subshell(subshell, LastPipe::Subshell);
+        let inner_modes = Modes::of_commands(&probe.commands, inherited);
         let inner = scoped_uses(
-            &calls::walk_subshell(subshell, pipeline),
-            (origin, pipeline),
+            &calls::walk_subshell(subshell, inner_modes.placement()),
+            (origin, inner_modes),
         );
         uses.extend(inner.closed());
     }
@@ -178,10 +191,10 @@ fn scoped_uses(found: &Found<'_>, (origin, pipeline): (Place, LastPipe)) -> Uses
 
 /// Returns the uses in the parts of a program whose text starts at
 /// `origin`.
-pub fn found_uses(found: &Found<'_>, origin: Place, pipeline: LastPipe) -> Uses {
+pub fn found_uses(found: &Found<'_>, origin: Place, modes: Modes) -> Uses {
     let mut uses = Uses {
         unseen: super::runs_unseen_code(found),
-        ..Uses::with(pipeline)
+        ..Uses::with(modes)
     };
     for word in all_words(found) {
         if let Some(span) = &word.loc {

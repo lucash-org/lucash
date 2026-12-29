@@ -1,54 +1,93 @@
 //! Where the last command of a pipeline runs. Bash runs it in a subshell
 //! by default, and in the shell after `shopt -s lastpipe`, when job
 //! control is inactive and the pipeline is not in the background. lsc
-//! does not follow the order of the lines, so a file that can set
-//! `lastpipe` gets `Shell` for its pipelines, and a file that can turn
-//! monitor mode on gets `Subshell`.
+//! does not follow the order of the lines: a shell that can set
+//! `lastpipe` counts it as on, and a shell that can turn monitor mode on
+//! without also turning it off counts it as on, which gives `Subshell`.
 
 use brush_parser::ast::{Program, SimpleCommand, Word};
 
 use crate::calls::{self, LastPipe};
 
-/// Returns where the last command of a pipeline of a program runs.
-/// `inherited` is the setting of the shell around the program, such as
-/// the mode that a module or a command substitution gives it.
-pub fn pipeline_mode(program: &Program, inherited: LastPipe) -> LastPipe {
-    let lastpipe = inherited == LastPipe::Shell || sets_lastpipe(program);
-    if lastpipe && !sets_monitor(program) {
-        LastPipe::Shell
-    } else {
-        LastPipe::Subshell
-    }
+/// The pipeline settings of a shell: whether `lastpipe` is on, whether a
+/// command turns monitor mode on, and whether a command turns it off.
+#[derive(Clone, Copy, Default)]
+pub struct Modes {
+    /// `true` if the `lastpipe` option is on.
+    lastpipe: bool,
+    /// `true` if a shell-scoped `set` command turns monitor mode on.
+    monitor: bool,
+    /// `true` if a shell-scoped `set` command turns monitor mode off.
+    monitor_off: bool,
 }
 
-/// Returns `true` if a command of the shell of a program can set
-/// `lastpipe`: it runs `shopt` with `lastpipe`, or with an argument that
-/// an expansion builds. A query, such as `shopt -q lastpipe` or `shopt
-/// lastpipe`, sets nothing; a `shopt` of a subshell sets only the
-/// subshell. Because lsc does not follow the order of the lines, the last
-/// command of each pipeline of such a program runs in the shell. This can
-/// hide an error, but it gives no false error.
-pub fn sets_lastpipe(program: &Program) -> bool {
-    shell_commands(program)
-        .into_iter()
-        .any(shopt_changes_lastpipe)
-}
-
-/// Returns `true` if a command of the shell of a program turns monitor
-/// mode on and no command turns it off: some command runs `set -m` or
-/// `set -o monitor`, and none runs `set +m` or `set +o monitor`. Bash
-/// ignores `lastpipe` while job control is active, so the last command of
-/// a pipeline then runs in a subshell.
-pub fn sets_monitor(program: &Program) -> bool {
-    let mut enabled = false;
-    let mut disabled = false;
-    for command in shell_commands(program) {
-        if let Some(monitor) = set_monitor(command) {
-            enabled |= monitor;
-            disabled |= !monitor;
+impl Modes {
+    /// Returns the settings where the last command of a pipeline runs in
+    /// the shell: `lastpipe` on and monitor mode off.
+    pub const fn shell() -> Self {
+        Self {
+            lastpipe: true,
+            monitor: false,
+            monitor_off: false,
         }
     }
-    enabled && !disabled
+
+    /// Returns where the last command of a pipeline runs in this shell.
+    /// Monitor mode is off when no command turns it on, or when a command
+    /// turns it off.
+    pub const fn placement(self) -> LastPipe {
+        if self.lastpipe && (!self.monitor || self.monitor_off) {
+            LastPipe::Shell
+        } else {
+            LastPipe::Subshell
+        }
+    }
+
+    /// Returns the settings that a subshell starts from: it copies
+    /// `lastpipe`, and monitor mode starts off, because bash turns job
+    /// control off in a subshell.
+    pub const fn subshell(self) -> Self {
+        Self {
+            lastpipe: self.lastpipe,
+            monitor: false,
+            monitor_off: false,
+        }
+    }
+
+    /// Adds the settings of another shell that runs in the same shell,
+    /// such as a module that a file imports.
+    pub const fn include(&mut self, other: Self) {
+        self.lastpipe |= other.lastpipe;
+        self.monitor |= other.monitor;
+        self.monitor_off |= other.monitor_off;
+    }
+
+    /// Returns the settings of the shell of a program, starting from
+    /// `inherited` and adding the effects of its shell-scoped commands.
+    pub fn of(program: &Program, inherited: Self) -> Self {
+        let mut modes = inherited;
+        modes.apply(&shell_commands(program));
+        modes
+    }
+
+    /// Returns the settings that shell-scoped `commands` give to a shell
+    /// that starts from `inherited`.
+    pub fn of_commands(commands: &[&SimpleCommand], inherited: Self) -> Self {
+        let mut modes = inherited;
+        modes.apply(commands);
+        modes
+    }
+
+    /// Adds the effects of shell-scoped commands.
+    fn apply(&mut self, commands: &[&SimpleCommand]) {
+        self.lastpipe |= commands.iter().copied().any(shopt_changes_lastpipe);
+        for &command in commands {
+            if let Some(monitor) = set_monitor(command) {
+                self.monitor |= monitor;
+                self.monitor_off |= !monitor;
+            }
+        }
+    }
 }
 
 /// Returns the commands of a program that run in its shell, without the
@@ -65,6 +104,8 @@ fn argument_texts<'word>(arguments: impl Iterator<Item = &'word Word>) -> Vec<St
 }
 
 /// Returns `true` if a command is a `shopt` that can change `lastpipe`.
+/// A query, such as `shopt -q lastpipe` or `shopt lastpipe`, sets
+/// nothing; a `shopt` of a subshell sets only the subshell.
 fn shopt_changes_lastpipe(command: &SimpleCommand) -> bool {
     let Some((name, arguments)) = crate::words::invocation(command) else {
         return false;
@@ -155,7 +196,9 @@ fn set_option_name<'word>(
 
 /// Returns the monitor mode that the flags of a `set` option set, if they
 /// name it, and whether the flags end with `-o` or `+o`, which takes the
-/// next word as the name of an option.
+/// next word as the name of an option. Bash reads every character of a
+/// bundle as a flag, so `-om` sets monitor mode and `-oo monitor` names
+/// the option after the second `o`.
 fn flags_monitor(sign: char, flags: &str) -> (Option<bool>, bool) {
     let mut monitor = None;
     let mut rest = flags;
@@ -164,12 +207,6 @@ fn flags_monitor(sign: char, flags: &str) -> (Option<bool>, bool) {
         match flag {
             'm' => monitor = Some(sign == '-'),
             'o' if rest.is_empty() => return (monitor, true),
-            'o' => {
-                if rest == "monitor" {
-                    monitor = Some(sign == '-');
-                }
-                return (monitor, false);
-            }
             _ => {}
         }
     }

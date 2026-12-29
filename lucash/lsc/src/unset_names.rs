@@ -7,16 +7,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::{
-    Diagnostic, Level, Script,
-    calls::{Found, LastPipe},
-    shell_variables::is_preset,
-};
+use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
 
 use brush_parser::ast::Program;
 use expression_uses::expression_uses;
 pub use input_commands::sets_mapfile;
-use lastpipe::pipeline_mode;
+pub use lastpipe::Modes;
 pub use module_names::{Imported, import_names};
 use name_uses::{Place, Read, program_uses};
 use near_names::near_name;
@@ -66,13 +62,9 @@ pub fn check(
     let Some(imported) = imported else {
         return Vec::new();
     };
-    let pipeline = if imported.monitor {
-        LastPipe::Subshell
-    } else {
-        pipeline_mode(program, imported.pipeline)
-    };
-    let mut uses = program_uses(program, Place::START, pipeline);
-    uses.extend(expression_uses(found, script.source, pipeline));
+    let modes = Modes::of(program, imported.modes);
+    let mut uses = program_uses(program, Place::START, modes);
+    uses.extend(expression_uses(found, script.source, modes));
     if uses.unreadable || (level == Level::Strict && uses.unseen) {
         return Vec::new();
     }

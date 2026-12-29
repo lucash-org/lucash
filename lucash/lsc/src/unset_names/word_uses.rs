@@ -9,7 +9,7 @@ use brush_parser::{
 use super::{
     arithmetic_uses::arithmetic_uses,
     expansion_parts::{Effect, named, parts},
-    lastpipe::pipeline_mode,
+    lastpipe::Modes,
     name_uses::{Form, Place, Uses, program_uses},
 };
 use crate::expansions::all_pieces;
@@ -116,13 +116,13 @@ fn piece_uses(piece: &WordPiece, located: Located<'_>, uses: &mut Uses) {
 /// Adds the uses in the text of a command substitution. The parser keeps
 /// the text as a string, so lsc parses it by itself. The substitution runs
 /// in a subshell, so its sets count only for its own reads. It starts from
-/// the pipeline mode around it, and its own `shopt` and `set` commands can
-/// change that mode.
+/// the pipeline settings around it, and its own `shopt` and `set` commands
+/// can change them.
 pub fn substitution_uses(text: &str, place: Place, uses: &mut Uses) {
     match crate::parse(text) {
         Ok(program) => {
-            let pipeline = pipeline_mode(&program, uses.pipeline);
-            let inner = program_uses(&program, place, pipeline);
+            let modes = Modes::of(&program, uses.modes.subshell());
+            let inner = program_uses(&program, place, modes);
             uses.extend(inner.closed());
         }
         Err(_error) => uses.unreadable = true,

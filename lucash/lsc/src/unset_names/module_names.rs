@@ -12,17 +12,16 @@ use std::{
 use brush_parser::ast::Program;
 use lucash_lv::{resolve::ResolvedModule, std_library};
 
+use super::{
+    Modes,
+    expression_uses::expression_uses,
+    name_uses::{Place, program_uses},
+};
 use crate::{
     Script,
-    calls::{self, Found, LastPipe},
+    calls::{self, Found},
     commands::is_declaration_file,
     modules::{Import, imports, resolved_module},
-};
-
-use super::{
-    expression_uses::expression_uses,
-    lastpipe::{sets_lastpipe, sets_monitor},
-    name_uses::{Place, program_uses},
 };
 
 /// Returns each name that the imports of a program bind or that their
@@ -35,25 +34,22 @@ pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<Imported> 
     walk.imports(script, found)?;
     Some(Imported {
         names: walk.names,
-        pipeline: walk.pipeline,
-        monitor: walk.monitor,
+        modes: walk.modes,
     })
 }
 
-/// The names that the imports of a script give it, and where the last
-/// command of a pipeline runs because of its modules.
+/// The names that the imports of a script give it, and the pipeline
+/// settings that its modules give it.
 pub struct Imported {
     /// Each name that an import binds or that a module sets.
     pub names: BTreeSet<String>,
-    /// `Shell` if a module runs `shopt` with `lastpipe`, or with an
-    /// argument that an expansion builds. The option is global, so it can
-    /// change the pipelines of the file that imports the module.
-    pub pipeline: LastPipe,
-    /// `true` if a module turns monitor mode on, such as with `set -m`.
-    /// Bash ignores `lastpipe` while job control is active, so the
-    /// pipelines of the file that imports the module then run in a
-    /// subshell.
-    pub monitor: bool,
+    /// The pipeline settings that the modules give the file: `lastpipe`
+    /// if a module runs `shopt` with `lastpipe`, or with an argument that
+    /// an expansion builds, and monitor mode on or off if a module runs
+    /// `set` with `-m`, `+m`, `-o monitor`, or `+o monitor`. The options
+    /// are global, so they can change the pipelines of the file that
+    /// imports the modules.
+    pub modes: Modes,
 }
 
 /// The names that the walk found, and the modules that it read.
@@ -61,8 +57,7 @@ pub struct Imported {
 struct ModuleWalk {
     names: BTreeSet<String>,
     visited: BTreeSet<PathBuf>,
-    pipeline: LastPipe,
-    monitor: bool,
+    modes: Modes,
 }
 
 impl ModuleWalk {
@@ -131,14 +126,9 @@ impl ModuleWalk {
     /// because the module can set `lastpipe`, and an extra name gives no
     /// false error.
     fn add(&mut self, (program, found): (&Program, &Found<'_>), source: &str) -> Option<()> {
-        if sets_lastpipe(program) {
-            self.pipeline = LastPipe::Shell;
-        }
-        if sets_monitor(program) {
-            self.monitor = true;
-        }
-        let mut uses = program_uses(program, Place::START, LastPipe::Shell);
-        uses.extend(expression_uses(found, source, LastPipe::Shell));
+        self.modes.include(Modes::of(program, Modes::default()));
+        let mut uses = program_uses(program, Place::START, Modes::shell());
+        uses.extend(expression_uses(found, source, Modes::shell()));
         if uses.unreadable || uses.unseen {
             return None;
         }

@@ -107,3 +107,92 @@ fn monitor_mode_in_a_module_turns_lastpipe_off_for_the_file_that_imports_it() {
         ]
     );
 }
+
+#[test]
+fn bundled_set_flags_turn_monitor_mode_on() {
+    for monitor in [
+        "set -om",
+        "set -mo monitor",
+        "set -oem monitor",
+        "set -eom monitor",
+        "set -oem",
+        "set -oo monitor",
+        "set -euo monitor",
+    ] {
+        let source = format!(
+            "shopt -s lastpipe\n{monitor}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        );
+
+        assert_eq!(names("strong", &source), ["$first"], "{monitor}");
+    }
+}
+
+#[test]
+fn other_set_options_leave_lastpipe_on() {
+    for option in ["set -o pipefail", "set -eu", "set -o errexit"] {
+        let source = format!(
+            "shopt -s lastpipe\n{option}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        );
+
+        assert_eq!(names("strong", &source), Vec::<String>::new(), "{option}");
+    }
+}
+
+#[test]
+fn bundled_set_flags_turn_monitor_mode_off() {
+    for monitor in ["set +om", "set +oem", "set +oo monitor"] {
+        let source = format!(
+            "shopt -s lastpipe\nset -m\n{monitor}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        );
+
+        assert_eq!(names("strong", &source), Vec::<String>::new(), "{monitor}");
+    }
+}
+
+#[test]
+fn lastpipe_in_a_subshell_counts_within_it() {
+    let source = "( shopt -s lastpipe\nprintf 'a\\n' | read -r first\necho \"$first\" )\n";
+
+    assert_eq!(names("strong", source), Vec::<String>::new());
+}
+
+#[test]
+fn monitor_mode_in_a_subshell_turns_lastpipe_off_within_it() {
+    let source = "( shopt -s lastpipe\nset -m\nprintf 'a\\n' | read -r first\necho \"$first\" )\n";
+
+    assert_eq!(names("strong", source), ["$first"]);
+}
+
+#[test]
+fn a_subshell_keeps_lastpipe_when_the_shell_turns_monitor_mode_on() {
+    let source = "shopt -s lastpipe\nset -m\n( printf 'a\\n' | read -r first\necho \"$first\" )\n";
+
+    assert_eq!(names("strong", source), Vec::<String>::new());
+}
+
+#[test]
+fn a_command_substitution_inherits_lastpipe() {
+    let source = "shopt -s lastpipe\nresult=\"$(printf 'a\\n' | read -r first\necho \"$first\")\"\necho \"$result\"\n";
+
+    assert_eq!(names("strong", source), Vec::<String>::new());
+}
+
+#[test]
+fn turning_monitor_mode_off_in_the_file_overrides_a_module() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strong\nset -m\n",
+    )
+    .unwrap();
+
+    let unset: Vec<String> = errors_in(
+        directory.path(),
+        "shopt -s lastpipe\nset +m\nimport \"./lib.lsh\"\nprintf 'a\\n' | read -r first\necho \"$first\"\n",
+    )
+    .into_iter()
+    .filter(|message| message.contains("is not set"))
+    .collect();
+
+    assert_eq!(unset, Vec::<String>::new());
+}
