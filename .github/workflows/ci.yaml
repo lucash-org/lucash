@@ -305,7 +305,9 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
-          - host: "macos-latest"
+          # Pin the current native ARM64 image explicitly. Keep the complete
+          # macOS integration and coverage gate on a standard hosted runner.
+          - host: "macos-26"
             variant: "macos"
             artifact_suffix: "-macos"
             name_suffix: "(macOS)"
