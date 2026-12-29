@@ -314,6 +314,7 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
+          # Intel Mac host: GitHub often has no free Apple Silicon runner.
           - host: "macos-26-intel"
             variant: "macos"
             artifact_suffix: "-macos"
