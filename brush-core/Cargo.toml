@@ -1,16 +1,26 @@
 [package]
-name = "brush-core"
-description = "Reusable core of a POSIX/bash shell (used by brush-shell)"
+name = "lucash-brush-core"
+description = "Reusable core of the bash-compatible engine used by lucash"
 version = "0.6.0"
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
-repository.workspace = true
+readme = "README.md"
+repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "MIGRATIONS.md",
+    "migrations/**",
+    "src/**/*.rs",
+]
 rust-version.workspace = true
 
 [lib]
+name = "brush_core"
 bench = false
 
 [lints]
@@ -24,7 +34,7 @@ experimental-parser = ["brush-parser/winnow-parser"]
 [dependencies]
 async-recursion = "1.1.1"
 async-trait = "0.1.89"
-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
+brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
 bon = "3.9.1"
 cached = "2.0.2"
 cfg-if = "1.0.4"

@@ -23,7 +23,7 @@ bench = false
 workspace = true
 
 [dependencies]
-brush-shell = { path = "../brush-shell" }
+brush-shell = { version = "0.5.0", package = "lucash-brush-shell", path = "../brush-shell" }
 
 [dev-dependencies]
 assert_cmd = "2.2.0"

@@ -1,21 +1,29 @@
 [package]
-name = "brush-winnow-args-adapter"
-description = "winnow-args adapter for brush builtins"
+name = "lucash-brush-winnow-args-adapter"
+description = "winnow-args adapter for lucash shell builtins"
 version = "0.1.0"
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
-repository.workspace = true
+readme = "README.md"
+repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+]
 rust-version.workspace = true
 
 [lib]
+name = "brush_winnow_args_adapter"
 bench = false
 
 [lints]
 workspace = true
 
 [dependencies]
-brush-core = { version = "^0.6.0", path = "../brush-core" }
+brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
 winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text", "terminal-size"] }

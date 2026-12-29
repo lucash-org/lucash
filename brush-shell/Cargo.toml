@@ -1,21 +1,30 @@
 [package]
-name = "brush-shell"
-description = "Rust-implemented shell focused on POSIX and bash compatibility"
+name = "lucash-brush-shell"
+description = "Bash-compatible shell library used by the lucash binary"
 version = "0.5.0"
 authors.workspace = true
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
-repository.workspace = true
+readme = "README.md"
+repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
 # Application tier; see docs/reference/msrv-policy.md.
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+    "build.rs",
+]
 rust-version = "1.95.0"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/{ name }-v{ version }/brush-{ target }{ archive-suffix }"
 
 [lib]
+name = "brush_shell"
 bench = false
 
 [[bin]]
@@ -94,10 +103,10 @@ schema = ["dep:schemars"]
 workspace = true
 
 [dependencies]
-brush-core = { version = "^0.6.0", path = "../brush-core" }
-brush-winnow-args-adapter = { version = "^0.1.0", path = "../brush-winnow-args-adapter" }
-brush-builtins = { version = "^0.3.0", path = "../brush-builtins" }
-brush-interactive = { version = "^0.5.0", path = "../brush-interactive" }
+brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
+brush-winnow-args-adapter = { package = "lucash-brush-winnow-args-adapter", version = "^0.1.0", path = "../brush-winnow-args-adapter" }
+brush-builtins = { package = "lucash-brush-builtins", version = "^0.3.0", path = "../brush-builtins" }
+brush-interactive = { package = "lucash-brush-interactive", version = "^0.5.0", path = "../brush-interactive" }
 brush-coreutils-builtins = { version = "^0.2.0", path = "../brush-coreutils-builtins", optional = true }
 brush-experimental-builtins = { version = "^0.2.0", path = "../brush-experimental-builtins", optional = true }
 color-print = "0.3.7"
@@ -109,7 +118,7 @@ const_format = "0.2.36"
 git-version = "0.3.9"
 serde_json = { version = "1.0.149", optional = true }
 thiserror = "2.0.18"
-lucash-runtime = { path = "../lucash/lucash-runtime" }
+lucash-runtime = { version = "0.10.0", path = "../lucash/lucash-runtime" }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 human-panic = "2.0.6"
@@ -134,7 +143,7 @@ tempfile = "3.27.0"
 # Also a regular optional dependency, enabled by `experimental-load`. The `gen`
 # example needs it without that feature, so it's listed here too.
 serde_json = "1.0.149"
-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
+brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
 brush-test-harness = { path = "../brush-test-harness", features = ["insta"] }
 assert_cmd = "2.2.0"
 assert_fs = "1.1.3"
