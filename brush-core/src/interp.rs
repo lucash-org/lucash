@@ -1582,8 +1582,12 @@ async fn apply_assignment(
             name
         }
         ast::AssignmentName::ArrayElementName(name, index) => {
-            let expanded = expansion::basic_expand_word(shell, params, index).await?;
-            array_index = Some(expanded);
+            let variable = shell.env().get(name);
+            array_index = if variable.is_some_and(|(_, v)| v.value().is_associative_array()) {
+                Some(expansion::basic_expand_word(shell, params, index).await?)
+            } else {
+                Some(index.clone())
+            };
             name
         }
     };

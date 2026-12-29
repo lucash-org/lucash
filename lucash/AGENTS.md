@@ -48,7 +48,7 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 | `set_value_check`: the check of each assignment to a variable with a type tag | `brush-core/src/lucash/types.rs` | `lucash-runtime` (`set_hooks`) |
 | `set_json_text`: the text of `${name@J}` | `brush-core/src/lucash/json.rs` | `lucash-runtime` (`set_hooks`) |
 | `exported_json`: an exported variable with a lucash array or record gives its JSON text to a child process | `brush-core/src/lucash/export.rs` | built in, only for a variable with a type tag |
-| `encode_keys`: a key of an associative array in arithmetic, such as `red` in `(( t[red] ))`, reaches the parser as a name | `brush-core/src/lucash/subscripts.rs` | built in, a correction of bash behavior |
+| `encode_keys`: a key of an associative array in arithmetic, such as `red` in `(( t[red] ))`, reaches the parser as a name | `brush-core/src/lucash/subscripts.rs` | built in, a correction of bash behavior. A key with a quote or an expansion in stored text is an error |
 | `report_in_frame`: a type error in a function prints with the line of the function | `brush-core/src/lucash/frames.rs` | built in, only for a lucash type error |
 | `enable_json_transform`: the parser reads `${name@J}` | `brush-parser/src/lucash.rs` | `set_json_text`, and `lsc` |
 | `lucash::enable`: the builtins, and `lucash_runtime::set_hooks` | `brush-shell/src/lucash.rs` | `lucash-shell` |

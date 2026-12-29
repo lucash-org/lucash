@@ -12,3 +12,11 @@ cases:
       let 't["red"] = 1'
       echo "red ${t[red]} keys ${#t[@]}"
     expected_stdout: "red 5 keys 1\n"
+
+  - name: "A parse error shows a key as the script has it"
+    stdin: |
+      declare -A t=([red]=5)
+      (( t[red] + ))
+    expected_stdout: ""
+    expected_stderr: "error: arithmetic evaluation error: failed to parse expression: t[red] +\n"
+    expected_exit_code: 1

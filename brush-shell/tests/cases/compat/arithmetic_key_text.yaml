@@ -20,7 +20,7 @@ cases:
   - name: "Names like encoded keys in arithmetic"
     ignore_whitespace: true
     stdin: |
-      list=(10 20 30); declare -A t=([red]=5)
+      list=(10 20 30); declare -A t=([red]=5 [2]=7 [1]=8 [__lucash_key_32]=9)
       __lucash_key_32=1; __lucash_key_=2; __lucash_key_foo=1
       echo "$(( list[__lucash_key_32] )) $(( list[__lucash_key_] )) $(( t[__lucash_key_32] ))"
       (( list[__lucash_key_32] = 99 )); echo "${list[@]}"

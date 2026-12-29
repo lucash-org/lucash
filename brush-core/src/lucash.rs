@@ -24,7 +24,7 @@ pub use json::{JsonText, set_json_text};
 pub(crate) use source::source_transform;
 pub use source::{SourceText, SourceTransform, set_source_transform};
 pub use subscripts::encode_keys;
-pub(crate) use subscripts::{can_hold_key, decode, encode_expanded, expand, plain_text};
+pub(crate) use subscripts::{can_hold_key, decode, expand, plain_text};
 pub use substitution::command_output;
 pub(crate) use transform::{transform_reader, transform_string};
 pub(crate) use type_errors::{builtin_error, located_message};

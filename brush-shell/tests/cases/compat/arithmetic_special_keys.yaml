@@ -1,0 +1,19 @@
+name: "Special keys and arrays in arithmetic"
+cases:
+  - name: "Brackets in associative array keys in arithmetic"
+    stdin: |
+      declare -A t; t['a[b]']=5; t['t[red]']=9
+      echo "$(( t[a[b]] )) $(( t[t[red]] ))"
+      (( t[a[b]] += 1 )); echo "${t['a[b]']} ${#t[@]}"
+
+  - name: "Associative array keys that are also names of all elements"
+    ignore_stderr: true
+    stdin: |
+      declare -A t; all="@"; star="*"; empty=""
+      (( t[$all] = 1 )); (( t[$star] = 2 )); echo "$(( t[$all] + t[$star] )) ${#t[@]}"
+      (( t[$empty] = 1 ))
+      echo "${#t[@]} $(( t[@] )) $(( t["*"] ))"
+
+  - name: "Associative arrays that the shell provides in arithmetic"
+    stdin: |
+      alias red=5; echo "$(( BASH_ALIASES[red] ))"

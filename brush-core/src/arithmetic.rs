@@ -99,7 +99,7 @@ pub(crate) async fn expand_and_eval(
     } else {
         let expanded = expansion::basic_expand_word_with_options(shell, params, expr, &options);
         let expanded = expanded.await;
-        expanded.map(|text| lucash::encode_expanded(shell, text))
+        expanded.map(|text| lucash::encode_keys(shell, &text).into_owned())
     }
     .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
 
