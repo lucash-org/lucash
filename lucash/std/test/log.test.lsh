@@ -84,6 +84,13 @@ describe "fields" do
     expect "$stderr" to-be 'log.test.lsh: copied note="two words" said="say \"hi\"" pair="a=b" tab="a\tb"'
   done
 
+  it "puts JSON quotes on a field value with a newline and escapes it in JSON" do
+    run -0 { log.info "copied" note=$'one\ntwo' }
+    expect "$stderr" to-be 'log.test.lsh: copied note="one\ntwo"'
+    run -0 { LOG_FORMAT=json; log.info "copied" note=$'one\ntwo' }
+    expect "$(without-time "$stderr")" to-be '{"level":"info","program":"log.test.lsh","message":"copied","note":"one\ntwo"}'
+  done
+
   it "puts JSON quotes on an empty value" do
     run -0 { log.info "copied" note= }
     expect "$stderr" to-be 'log.test.lsh: copied note=""'
