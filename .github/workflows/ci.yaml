@@ -233,7 +233,7 @@ jobs:
 
       - name: Prefer rustup rustc
         if: matrix.os == 'macos'
-        run: scripts/lucash/prefer-rustup-rustc.sh
+        run: scripts/ci/prefer-rustup-rustc.sh
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -436,7 +436,7 @@ jobs:
 
       - name: Prefer rustup rustc
         if: ${{ matrix.homebrew_supported }}
-        run: scripts/lucash/prefer-rustup-rustc.sh
+        run: scripts/ci/prefer-rustup-rustc.sh
 
       - name: Ensure llvm-cov tools
         if: ${{ matrix.coverage }}
@@ -530,7 +530,7 @@ jobs:
 
       - name: Prefer rustup rustc
         if: matrix.os == 'macos-26-intel'
-        run: scripts/lucash/prefer-rustup-rustc.sh
+        run: scripts/ci/prefer-rustup-rustc.sh
 
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
