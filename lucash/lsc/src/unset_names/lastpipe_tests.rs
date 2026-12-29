@@ -118,6 +118,7 @@ fn bundled_set_flags_turn_monitor_mode_on() {
         "set -oem",
         "set -oo monitor",
         "set -euo monitor",
+        "set -omonitor",
     ] {
         let source = format!(
             "shopt -s lastpipe\n{monitor}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
@@ -139,14 +140,49 @@ fn other_set_options_leave_lastpipe_on() {
 }
 
 #[test]
+fn a_sign_prefixed_word_after_set_o_is_parsed_as_flags() {
+    for option in [
+        "set -o +m",
+        "set -o +monitor",
+        "set -o +om",
+        "set -o +o monitor",
+    ] {
+        let source = format!(
+            "shopt -s lastpipe\nset -m\n{option}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        );
+
+        assert_eq!(names("strong", &source), Vec::<String>::new(), "{option}");
+    }
+    for option in [
+        "set -o -m",
+        "set -o -monitor",
+        "set -o -om",
+        "set -o -o monitor",
+    ] {
+        let source = format!(
+            "shopt -s lastpipe\n{option}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        );
+
+        assert_eq!(names("strong", &source), ["$first"], "{option}");
+    }
+}
+
+#[test]
 fn bundled_set_flags_turn_monitor_mode_off() {
-    for monitor in ["set +om", "set +oem", "set +oo monitor"] {
+    for monitor in ["set +om", "set +oem", "set +oo monitor", "set +omonitor"] {
         let source = format!(
             "shopt -s lastpipe\nset -m\n{monitor}\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
         );
 
         assert_eq!(names("strong", &source), Vec::<String>::new(), "{monitor}");
     }
+}
+
+#[test]
+fn monitor_mode_in_a_subshell_does_not_count_for_the_file() {
+    let source = "shopt -s lastpipe\n( set -m )\nprintf 'a\\n' | read -r first\necho \"$first\"\n";
+
+    assert_eq!(names("strong", source), Vec::<String>::new());
 }
 
 #[test]

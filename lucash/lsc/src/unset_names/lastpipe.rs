@@ -179,7 +179,8 @@ fn set_arguments_monitor(arguments: &[String]) -> Option<bool> {
 
 /// Returns the words that follow the name of an option of `set`, such as
 /// the word `monitor` after `-o`, and sets the monitor mode if that name
-/// is `monitor`.
+/// is `monitor`. A word that starts with `-` or `+` is a flag word, not
+/// an option name, so it stays for the caller to read as flags.
 fn set_option_name<'word>(
     sign: char,
     tail: &'word [String],
@@ -188,6 +189,9 @@ fn set_option_name<'word>(
     let Some((name, rest)) = tail.split_first() else {
         return tail;
     };
+    if matches!(name.chars().next(), Some('-' | '+')) {
+        return tail;
+    }
     if name == "monitor" {
         *monitor = Some(sign == '-');
     }
