@@ -219,9 +219,12 @@ impl TestCase {
         let start_time = std::time::Instant::now();
         let mut p = expectrl::session::log(expectrl::Session::spawn(cmd)?, writer)?;
         p.set_echo(true)?;
-        if let Some(timeout) = self.timeout_in_seconds {
-            p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
-        }
+        // OS target jobs run this harness directly, without nextest's per-test
+        // timeout. Apply the default when a case does not set its own.
+        let timeout = self
+            .timeout_in_seconds
+            .unwrap_or(DEFAULT_TIMEOUT_IN_SECONDS);
+        p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
 
         if let Some(stdin) = &self.stdin {
             for line in stdin.lines() {
