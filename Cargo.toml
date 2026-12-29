@@ -108,6 +108,8 @@ files.extend-exclude = [
     "/lucash/compat/*/*/patch.diff",
     # A vendor patch diff repeats lines of the copied crate, which typos checks where they are.
     "/lucash/vendor/*/patch.diff",
+    # The copy of crossterm keeps its crates.io source, typos and all.
+    "/vendor/crossterm",
 ]
 
 [workspace.metadata.typos.default]
