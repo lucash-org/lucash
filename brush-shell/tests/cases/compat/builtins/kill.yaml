@@ -154,7 +154,7 @@ cases:
     stdin: |
       kill -0 -- $$; echo "a=$?"
       kill -s 0 $$; echo "b=$?"
-      kill -0 -- -$(ps -o pgid= -p $$ | tr -d ' '); echo "c=$?"
+      kill -0 -- -$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi); echo "c=$?"
       # No process or group has this ID: it is above the highest process ID of each
       # system, so nothing else is signaled.
       dead=2147483646
@@ -165,7 +165,7 @@ cases:
     ignore_stderr: true
     stdin: |
       # Signal 0 checks this shell's own group without signaling it.
-      kill -0 -$(ps -o pgid= -p $$ | tr -d ' '); echo "a=$?"
+      kill -0 -$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi); echo "a=$?"
       # No process or group has this ID: it is above the highest process ID of each
       # system, so nothing else is signaled; only the reason kill gives for failing is compared.
       dead=2147483646

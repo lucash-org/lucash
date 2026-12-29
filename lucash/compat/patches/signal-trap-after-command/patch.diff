@@ -388,7 +388,7 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..021e931d5087187bfd7dfcac6ed5e540
        trap 'echo T' USR2
 -      ( sleep 0.2; /bin/kill -USR2 $$ ) &
 -      echo in | { /bin/sleep 0.6; echo stage-done; }
-+      ( sleep 0.2; sh -c '[ "$(ps -o pgid= -p $$ | tr -d " ")" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
++      ( sleep 0.2; sh -c '[ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
 +      echo in | { env sleep 0.6; echo stage-done; }
        echo "status=$?"
        wait

@@ -101,7 +101,13 @@ with_limit() {
 readonly limit_grace_seconds=10
 
 group_of() {
-  ps -o pgid= -p "$1" | tr -d ' '
+  local pgrp
+  if [[ -r /proc/$1/stat ]]; then
+    read -r _ _ _ _ pgrp _ < "/proc/$1/stat"
+    echo "${pgrp}"
+  else
+    ps -o pgid= -p "$1" | tr -d "[:blank:]"
+  fi
 }
 
 limit_leader() {

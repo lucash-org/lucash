@@ -58,6 +58,6 @@ cases:
     stdin: |
       trap 'echo exit-trap' EXIT
       sleep 2 &
-      sh -c 'sleep 0.2; [ "$(ps -o pgid= -p $$ | tr -d " ")" = "$PPID" ] && kill -TERM $PPID' &
+      sh -c 'sleep 0.2; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -TERM $PPID' &
       wait %1
       echo after

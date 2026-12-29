@@ -31,7 +31,8 @@ cases:
 
   - name: "a job's program gets a signal sent to its $! once, and the job goes on"
     stdin: |
-      sh -c 'trap "echo got >> got.txt" USR1; echo ready > ready; until [ -e go ]; do sleep 0.05; done' &
+      # The pause lets the shell register the job before the test signals it.
+      sh -c 'trap "echo got >> got.txt" USR1; sleep 0.2; echo ready > ready; until [ -e go ]; do sleep 0.05; done' &
       while [ ! -s ready ]; do sleep 0.05; done
       kill -USR1 $!
       n=0; until [ -s got.txt ] || [ $n -ge 60 ]; do sleep 0.05; n=$((n + 1)); done

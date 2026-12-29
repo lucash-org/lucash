@@ -40,7 +40,7 @@ cases:
     stdin: |
       trap 'echo got' USR1
       sleep 30 &
-      sh -c 'sleep 0.3; [ "$(ps -o pgid= -p $$ | tr -d " ")" = "$PPID" ] && kill -USR1 $PPID' &
+      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -USR1 $PPID' &
       wait %1
       echo "wait=$?"
       kill %1
@@ -50,7 +50,7 @@ cases:
   - name: "trapped signal doesn't interrupt read"
     stdin: |
       trap 'echo got' USR1
-      exec 3< <(sleep 0.5; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
       read -r -u 3 x
       echo "read=$? x=$x"
 
@@ -58,7 +58,7 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got' USR1
-      exec 3< <(sleep 0.5; [ "$(sh -c 'ps -o pgid= -p $$' | tr -d ' ')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
       read -r -u 3 x
       echo "read=$? x=$x"
 
@@ -100,7 +100,7 @@ cases:
     stdin: |
       trap 'echo "x=[$x]"' EXIT
       exec 3< <(sleep 1; echo line)
-      sh -c 'sleep 0.3; [ "$(ps -o pgid= -p $$ | tr -d " ")" = "$PPID" ] && kill -TERM $PPID' &
+      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -TERM $PPID' &
       read -r -u 3 x
       echo after
 
@@ -341,7 +341,7 @@ cases:
   - name: "a signal sent to the shell alone leaves its pipeline stages running"
     stdin: |
       trap 'echo T' USR2
-      ( sleep 0.2; sh -c '[ "$(ps -o pgid= -p $$ | tr -d " ")" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
+      ( sleep 0.2; sh -c '[ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
       echo in | { env sleep 0.6; echo stage-done; }
       echo "status=$?"
       wait
