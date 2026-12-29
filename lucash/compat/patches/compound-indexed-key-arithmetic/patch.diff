@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17d42ccf8c 100644
+index 02f2a1ca40a77829570bde88d3d33c2ba85f3a2d..cce8966c9792cc3f529f13582b3d09c87bffcb12 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -365,6 +365,16 @@ impl DeclareCommand {
+@@ -361,6 +361,16 @@ impl DeclareCommand {
              initial_value = Some(ShellValueLiteral::Array(literal));
          }
  
@@ -19,7 +19,7 @@ index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -607,25 +617,29 @@ impl DeclareCommand {
+@@ -600,25 +610,29 @@ impl DeclareCommand {
              .shell
              .basic_expand_string(&context.params, index)
              .await?;
@@ -63,10 +63,10 @@ index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17
      /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
      fn takes_compound_value(
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958575c94d0 100644
+index 076602d928c7a1333f52670ff92c92304e9b076c..f9929df890b02cd605e50124eede5ef1871e6d0e 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -204,7 +204,7 @@ impl ExportCommand {
+@@ -243,7 +243,7 @@ impl ExportCommand {
          }
  
          // With `-a`, a value in parentheses is a compound value.
@@ -75,7 +75,7 @@ index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958
              variables::ShellValueLiteral::Scalar(text)
                  if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
              {
-@@ -224,6 +224,18 @@ impl ExportCommand {
+@@ -263,6 +263,18 @@ impl ExportCommand {
              }
              value => value,
          };
@@ -95,7 +95,7 @@ index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958
              variables::ShellValueUnsetType::Untyped,
          ));
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..26cc1a895c88eb98be859ad44e97089fa398ce8f 100644
+index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..b528292ccb03d8e725c0b6f475ca6a7c3d90982c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1596,7 +1596,7 @@ async fn apply_assignment(
@@ -107,16 +107,15 @@ index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..26cc1a895c88eb98be859ad44e97089f
          ast::AssignmentValue::Scalar(unexpanded_value) => {
              let value =
                  expansion::basic_expand_assignment_word(shell, params, unexpanded_value).await?;
-@@ -1683,6 +1683,16 @@ async fn apply_assignment(
+@@ -1683,6 +1683,15 @@ async fn apply_assignment(
          }
      }
  
-+    // The keys of a compound value for an indexed array are arithmetic.
 +    if let ShellValueLiteral::Array(literal) = &mut new_value
 +        && !shell
 +            .env()
 +            .get(variable_name)
-+            .is_some_and(|(_, var)| var.value().is_associative_array())
++            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
 +    {
 +        shell.evaluate_indexed_keys(params, literal).await?;
 +    }

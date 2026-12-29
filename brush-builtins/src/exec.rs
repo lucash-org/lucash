@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use brush_core::{
     ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
-    extensions::ProcessLauncher as _, processes::ProcessWaitResult,
+    extensions::ProcessLauncher as _, processes::ProcessWaitResult, traps::TrapSignal,
 };
 
 /// Exec the provided command.
@@ -73,12 +73,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
         );
 
         if context.shell.is_subshell() {
-            // Like bash, exec in a subshell ends the subshell, also when the program can't start.
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
             let mut child = match context.shell.process_launcher().spawn(request) {
                 Ok(child) => child,
                 Err(error) => {
-                    let error = launch_error(program, &self.args[0], error);
-                    return Err(brush_core::Error::from(error).into_fatal());
+                    let error =
+                        brush_core::Error::from(launch_error(program, &self.args[0], error));
+                    let _ = context.shell.display_error(&mut context.stderr(), &error);
+                    return Err(error.into_fatal().into_reported());
                 }
             };
             let ProcessWaitResult::Completed(mut result) = child.wait().await? else {
@@ -90,7 +92,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
 
         let exec_error = context.shell.process_launcher().exec(request);
         let error = launch_error(program, &self.args[0], exec_error);
-        Err(fatal_unless_kept(context.shell.options(), error.into()))
+        let error = fatal_unless_kept(context.shell.options(), error.into());
+        if error.is_fatal() {
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
+        }
+        Err(error)
     }
 }
 

@@ -77,9 +77,20 @@ pub trait CommandFgControlExt {
     fn restore_sigttou(&mut self);
     /// Arranges for the command to start with the given signals ignored.
     fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
+    /// Arranges for the command to start with the soft limit of open files that the user set,
+    /// when the shell raised its own.
+    fn keep_user_open_files(&mut self);
 }
 
 impl CommandFgControlExt for std::process::Command {
+    fn keep_user_open_files(&mut self) {
+        // SAFETY: the function reads an atomic and makes two system calls; it takes no lock
+        // and allocates nothing.
+        unsafe {
+            self.pre_exec(crate::sys::resource::restore_user_open_files);
+        }
+    }
+
     fn take_foreground(&mut self) {
         // SAFETY:
         // This arranges for a provided function to run in the context of

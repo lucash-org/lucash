@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/let_.rs b/brush-builtins/src/let_.rs
-index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f28096550b 100644
+index af3b6ca1983c554d9509163a279ad7417ef20be5..7511b959f54e5bc59ab44b90c3ed7e42bca32ce5 100644
 --- a/brush-builtins/src/let_.rs
 +++ b/brush-builtins/src/let_.rs
 @@ -1,6 +1,10 @@
@@ -14,12 +14,11 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f2
  
  /// Evaluate arithmetic expressions.
  #[derive(winnow_args::Args)]
-@@ -38,7 +42,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for LetCommand {
+@@ -38,7 +42,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for LetCommand {
  
          for expr in &self.exprs {
              let parsed = brush_parser::arithmetic::parse(expr.as_str())?;
 -            let evaluated = parsed.eval(context.shell)?;
-+            // Like bash, an unset variable under `set -u` is a fatal error.
 +            let evaluated = parsed.eval(context.shell).map_err(|e| match e {
 +                EvalError::ExpandingUnsetVariable(_) => brush_core::Error::from(e).into_fatal(),
 +                e => e.into(),
@@ -28,10 +27,10 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f2
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 0acc1e07e134c3d6bbf21bcd2584797eddfc1344..c2832aa311cb9c5ce66f53436fa73c4e917bb196 100644
+index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2a4b2b3d9 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2755,7 +2755,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2754,7 +2754,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          &mut self,
          expr: brush_parser::ast::UnexpandedArithmeticExpr,
      ) -> Result<String, error::Error> {
@@ -49,10 +48,10 @@ index 0acc1e07e134c3d6bbf21bcd2584797eddfc1344..c2832aa311cb9c5ce66f53436fa73c4e
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 221153fbcf2bff6e5242d26b334ac312a8c74100..f60a3faba7bfd021d1544fcc4ad1cd202e5e1092 100644
+index 96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921..e68e13805e125a5e43a26f83b03de363982c114e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1379,14 +1379,19 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1378,14 +1378,19 @@ impl Execute for ast::ArithmeticCommand {
  }
  
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the

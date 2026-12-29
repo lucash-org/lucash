@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index e26c8c0101867089517458fa7d4c89f3f6086d49..2d186c3b18c5a8e1447c384216974972d356c6f3 100644
+index 1c0062dab5a8b0359dd43160aafdcd57378c80c8..94614d6b2929ff993a504130283fff8bda431327 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -771,13 +771,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
@@ -71,10 +71,10 @@ index bca4c33c72617f10183b7af905d91ba6ac38e10a..320eb52c282f02d46927388b864a0557
      pub fn kind(&self) -> &ErrorKind {
          &self.kind
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dc544cf802dfd1c247a5645e25aba810888e8bb2..bd38594f244e1eed03e1168ebd9931041acc708a 100644
+index b78ebd76440c7c75b8bbe549e753d80905580e0e..46e8e48931efd947e737a88bf00667ce64b69cb0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1477,7 +1477,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1476,7 +1476,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  }
                  // Like bash, a fatal error (but not the fatal mark of a special builtin's
                  // error) drops the rest of the line, as one in the command's words does.
@@ -88,7 +88,7 @@ index dc544cf802dfd1c247a5645e25aba810888e8bb2..bd38594f244e1eed03e1168ebd993104
                  Err(err) => {
                      let _ = parent_shell.display_error(&mut stderr, &err);
  
-@@ -1498,7 +1503,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1497,7 +1502,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      None,
                      EnvironmentScope::Global,
                  )
@@ -98,6 +98,19 @@ index dc544cf802dfd1c247a5645e25aba810888e8bb2..bd38594f244e1eed03e1168ebd993104
              }
  
              // Assignment-only statements clear $_ (set to empty string).
+@@ -1553,7 +1559,11 @@ async fn execute_command(
+             Some(EnvironmentScope::Command),
+             EnvironmentScope::Command,
+         )
+-        .await?;
++        .await
++        .map_err(|err| match err.kind() {
++            error::ErrorKind::ReadonlyVariable => err,
++            _ => err.into_line_abandoning(),
++        })?;
+     }
+ 
+     if shell.options().print_commands_and_arguments {
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
 index 8b18421290e66472f5f7aaeb85380f43aa4afa85..a7c5eb19f9412dd2390cdba091358a43cba8fa00 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204d99fb380 100644
+index 363d3c217541e17d47f44d95d828fc0d759e8989..7805d1d3e7ed6ff04941a85364db5985660af9df 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
-@@ -49,12 +49,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+@@ -49,22 +49,44 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
          }
  
          if self.job_specs.is_empty() {
@@ -16,17 +16,67 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204
              for job in &context.shell.jobs().jobs {
                  self.display_job(&context, job)?;
              }
+-            let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+-            context.shell.jobs_mut().jobs.retain(|job| !done(job));
 +            for (id, exit_code) in ended {
 +                context.shell.jobs_mut().remove_ended(id, exit_code);
 +            }
-             let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
-             context.shell.jobs_mut().jobs.retain(|job| !done(job));
++            let done = |job: &&jobs::Job| matches!(job.state, jobs::JobState::Done);
++            let done: Vec<usize> = context
++                .shell
++                .jobs()
++                .jobs
++                .iter()
++                .filter(done)
++                .map(|job| job.id)
++                .collect();
++            for id in done {
++                context.shell.jobs_mut().remove_job(id);
++            }
              return Ok(ExecutionResult::success());
+         }
+ 
+         let mut result = ExecutionResult::success();
+         for spec in &self.job_specs {
+-            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
+-                Some(job) => job.poll_done().map(|_| Some(job.id))?,
+-                None => None,
++            let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
++                Some(job) => {
++                    let ended = match job.poll_done()? {
++                        Some(result) => result.ok().map(|result| result.exit_code),
++                        None => job.final_status(),
++                    };
++                    (Some(job.id), ended)
++                }
++                None => (None, None),
+             };
+             let Some(job) = context
+                 .shell
+@@ -82,6 +104,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+                 continue;
+             };
+             self.display_job(&context, job)?;
++            if let (Some(id), Some(exit_code)) = (id, ended) {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
+         }
+         Ok(result)
+     }
+@@ -101,7 +126,7 @@ impl JobsCommand {
+         }
+ 
+         if self.show_pids_only {
+-            if let Some(pid) = job.representative_pid() {
++            if let Some(pid) = job.pid() {
+                 writeln!(context.stdout(), "{pid}")?;
+             }
+         } else {
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
+index e6e014ee43bafe9465740531953ee38fe34fca1d..418f9c280b354c6d73a8f7eb210076394eeed29d 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
-@@ -144,6 +144,15 @@ fn send_signal(
+@@ -164,6 +164,15 @@ fn send_signal(
      let Ok(pid) = operand.parse() else {
          return Err(format!("`{operand}': not a pid or valid job spec"));
      };
@@ -43,7 +93,7 @@ index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e3
          || sys::signal::check_signalable(pid),
          |signal| sys::signal::kill_process(pid, signal),
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8cddc730a4 100644
+index 064ee67818fca6636bbfa35ebf2237a64fb6af87..ea3d202f100fc11c038386a05f69869aff18ec12 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -1,8 +1,6 @@
@@ -81,7 +131,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
      }
  }
  
-@@ -133,8 +132,13 @@ impl WaitCommand {
+@@ -131,8 +130,13 @@ impl WaitCommand {
                      };
                      // Take the job's status, but not its control flow: an `exit` in a
                      // background job ends only that job.
@@ -97,7 +147,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                      continue;
                  }
                  Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
-@@ -195,7 +199,7 @@ impl WaitCommand {
+@@ -193,7 +197,7 @@ impl WaitCommand {
                      continue;
                  }
                  Operand::NoSuchJob => format!("{id}: no such job"),
@@ -107,10 +157,10 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec..ca9f0a0004d0a285aba6896bcde89cd98aa59871 100644
+index 21f6a435add828671a0cb412b9a46c949d48b921..2f447017af4e1cff7ba4a45bb9408b64bf05258a 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2703,12 +2703,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2702,12 +2702,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  Expansion::from(sys::process::id().to_string())
              }
              brush_parser::word::SpecialParameter::LastBackgroundProcessId => {
@@ -121,15 +171,15 @@ index f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec..ca9f0a0004d0a285aba6896bcde89cd9
 -                }
 -                Expansion::from(String::new())
 +                let pid = self.shell.jobs().last_background_pid();
-+                Expansion::from(pid.map_or_else(String::new, |pid| pid.to_string()))
++                pid.map_or_else(Expansion::undefined, |pid| Expansion::from(pid.to_string()))
              }
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37e8aa6812 100644
+index 7b039d55e3079093af1235ac33a37bb88ffc28ab..69b277f82e212b9b94c0bb0c12e90c4bcabac4a6 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -372,7 +372,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -370,7 +370,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      });
  
@@ -138,7 +188,7 @@ index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37
          [jobs::JobTask::Internal(join_handle)],
          ao_list.to_string(),
          jobs::JobState::Running,
-@@ -1045,12 +1045,12 @@ impl Execute for ast::CoprocessCommand {
+@@ -1044,12 +1044,12 @@ impl Execute for ast::CoprocessCommand {
              }
          });
  
@@ -154,7 +204,7 @@ index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37
          // Fill out the fd variable.
          let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab7718f26b245 100644
+index 9fc64e968cc18357c6a841ac455a123185f571ea..84502dbff830738b7ffb89ed0117b2627c37daf2 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -6,6 +6,7 @@ use std::fmt::Display;
@@ -190,7 +240,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
  }
  
  /// Represents a task that is part of a job.
-@@ -108,6 +122,48 @@ impl JobManager {
+@@ -108,6 +122,53 @@ impl JobManager {
          self.jobs.last().unwrap()
      }
  
@@ -222,6 +272,11 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
 +            return false;
 +        };
 +        let job = self.jobs.remove(index);
++        if job.is_current()
++            && let Some(previous) = self.prev_job_mut()
++        {
++            previous.annotation = JobAnnotation::Current;
++        }
 +        self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
 +        true
 +    }
@@ -239,7 +294,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
      /// Returns the current job, if there is one.
      pub fn current_job(&self) -> Option<&Job> {
          self.jobs
-@@ -181,6 +237,7 @@ impl JobManager {
+@@ -181,6 +242,7 @@ impl JobManager {
          for job in &mut self.jobs {
              let _ = job.wait().await?;
          }
@@ -247,7 +302,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          Ok(())
      }
  
-@@ -208,9 +265,7 @@ impl JobManager {
+@@ -208,9 +270,7 @@ impl JobManager {
  
              let ((job_id, result), _, _) = futures::future::select_all(waits).await;
              let result = result?;
@@ -258,8 +313,8 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
                  return Ok(Some(result));
              }
          }
-@@ -330,6 +385,9 @@ pub struct Job {
-     // The builtin can observe completion just as a signal interrupts its wait.
+@@ -327,6 +387,9 @@ pub struct Job {
+     pub state: JobState,
      final_status: Option<crate::ExecutionExitCode>,
      wait_interrupted: bool,
 +
@@ -268,7 +323,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
  }
  
  impl Display for Job {
-@@ -362,6 +420,7 @@ impl Job {
+@@ -359,6 +422,7 @@ impl Job {
              state,
              final_status: None,
              wait_interrupted: false,
@@ -276,7 +331,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          }
      }
  
-@@ -508,6 +567,8 @@ impl Job {
+@@ -505,6 +569,8 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -285,7 +340,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -537,6 +598,12 @@ impl Job {
+@@ -534,6 +600,12 @@ impl Job {
          Ok(())
      }
  

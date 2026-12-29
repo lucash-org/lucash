@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index cd51d3d32b4e9c13b73f42aa7fbbf7de6cd4d13b..d22bdf2b639128085f5db5375ae9014514f7cd59 100644
+index c5908fe93e63ec0de371e9dfc6937d8e1c709c7d..30b88d6823571782c361ab03072de6a651ecafc1 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1144,8 +1144,11 @@ impl Execute for ast::CoprocessCommand {
+@@ -1145,8 +1145,11 @@ impl Execute for ast::CoprocessCommand {
              .open_files
              .set_fd(OpenFiles::STDOUT_FD, stdout_writer.into());
  
@@ -15,7 +15,7 @@ index cd51d3d32b4e9c13b73f42aa7fbbf7de6cd4d13b..d22bdf2b639128085f5db5375ae90145
              let pipeline_context = PipelineExecutionContext {
                  shell: commands::ShellForCommand::ParentShell(&mut child_shell),
                  process_group_id: None,
-@@ -1157,13 +1160,21 @@ impl Execute for ast::CoprocessCommand {
+@@ -1158,13 +1161,21 @@ impl Execute for ast::CoprocessCommand {
                  ExecutionWaitResult::Completed(result) => Ok(result),
                  ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
              }
@@ -39,7 +39,7 @@ index cd51d3d32b4e9c13b73f42aa7fbbf7de6cd4d13b..d22bdf2b639128085f5db5375ae90145
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index fa3af0eb92a1da44b4e871ee9e262eca20ee0840..a01604ac45a5d3958ca438a5008d978462d0ca9b 100644
+index 796ca40646dc3f219f9ac00c28eb0dcae9e34e75..1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -26,6 +26,9 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
@@ -52,7 +52,7 @@ index fa3af0eb92a1da44b4e871ee9e262eca20ee0840..a01604ac45a5d3958ca438a5008d9784
      stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
  }
  
-@@ -762,11 +765,11 @@ impl Job {
+@@ -773,11 +776,11 @@ impl Job {
              return Ok(());
          }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {

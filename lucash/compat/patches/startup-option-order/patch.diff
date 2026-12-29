@@ -1,22 +1,20 @@
 diff --git a/brush-core/src/options.rs b/brush-core/src/options.rs
-index d0a244abdf0b700d498223ef129f7e57c1eed55d..185485c9c07e02e97782d6caaa0adafcaa686d99 100644
+index d0a244abdf0b700d498223ef129f7e57c1eed55d..953010bf21cc7f42b464efb63c163ee18b4ec813 100644
 --- a/brush-core/src/options.rs
 +++ b/brush-core/src/options.rs
-@@ -245,6 +245,9 @@ impl RuntimeOptions {
+@@ -245,6 +245,7 @@ impl RuntimeOptions {
              interactive_comments: true,
              expand_prompt_strings: true,
              source_builtin_searches_path: true,
-+            // The parser can read a whole script before it executes `shopt -s extglob`.
-+            // Keep the existing default, but let startup options override it.
 +            extended_globbing: true,
              perform_brace_expansion: true,
              quote_all_metachars_in_completion: true,
              programmable_completion: true,
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 4bd85c150959e303e63c451345a657357337e75f..7d9f889c6b3ff1ef7b714597607aaebd37eb3e96 100644
+index ad3c8ef34ac222de310f91ec06ffc3b8d7c5732c..b0c14477d50521117a793b6afe990c6d5124b93b 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -237,10 +237,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -236,10 +236,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
      /// # Arguments
      ///
      /// * `options` - The options to use when creating the shell.
@@ -32,7 +30,7 @@ index 4bd85c150959e303e63c451345a657357337e75f..7d9f889c6b3ff1ef7b714597607aaebd
          // Instantiate the shell with some defaults.
          let mut shell = Self {
              error_formatter: options.error_formatter,
-@@ -263,10 +264,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -262,10 +263,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
          // Add in any open files provided.
          shell.open_files.update_from(options.fds.into_iter());
  
@@ -90,7 +88,7 @@ index 887e136d15891fc4681dc168eff99f21c6423174..1b0bb677ca692e8f1f4e672132c95f69
  pub fn move_to_foreground(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::unistd::tcsetpgrp(std::io::stdin(), nix::unistd::Pid::from_raw(pid))?;
 diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
-index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69160ca444 100644
+index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..923312fae1abe732a5d516cbaa4784ef1fd070d1 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
 @@ -3,6 +3,8 @@
@@ -218,12 +216,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
      pub print_commands_and_arguments: bool,
  
      /// Enable xtrace and configure for the given output file.
-@@ -282,10 +229,117 @@ pub struct CommandLineArgs {
-     pub disabled_events: Vec<events::TraceEvent>,
- 
-     /// Path and arguments for script to execute (optional).
-+    // Once the first operand is read, even "--" is a literal argument.
-     #[arg(positional, stop_flags, value_name = "SCRIPT_PATH [SCRIPT_ARGS]...")]
+@@ -286,6 +233,112 @@ pub struct CommandLineArgs {
      pub script_args: Vec<String>,
  }
  
@@ -336,7 +329,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
  impl CommandLineArgs {
      /// Returns a `CommandLineArgs` with all of its declared default values.
      ///
-@@ -453,6 +507,7 @@ mod tests {
+@@ -453,6 +506,7 @@ mod tests {
          for flag in flags {
              let names: Vec<_> = [
                  flag.short.map(|short| format!("-{short}")),
@@ -345,7 +338,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
              ]
              .into_iter()
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f9294c757a7 100644
+index 7ff43eee13e534529afb69e50fc3399980c6c235..9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -2,6 +2,7 @@
@@ -434,7 +427,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
  
      // Make adjustments.
      if let Some(xtrace_file_path) = &args.xtrace_file_path {
-@@ -747,14 +758,25 @@ mod tests {
+@@ -746,14 +757,25 @@ mod tests {
          strs.iter().map(|s| s.to_string()).collect()
      }
  
@@ -463,7 +456,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed.script_args, ["script", "+o", "+Oz"]);
  
          let parsed = CommandLineArgs::parse_shell_args(args(&[
-@@ -829,7 +851,7 @@ mod tests {
+@@ -828,7 +850,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "--", "echo hello", "arg0"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -472,7 +465,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, ["arg0"]);
          Ok(())
      }
-@@ -866,7 +888,7 @@ mod tests {
+@@ -865,7 +887,7 @@ mod tests {
              "echo hello",
          ]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -481,7 +474,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, Vec::<String>::new());
          Ok(())
      }
-@@ -877,7 +899,7 @@ mod tests {
+@@ -876,7 +898,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "-l", "echo hello"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -490,7 +483,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert!(parsed_args.login);
          Ok(())
      }
-@@ -888,7 +910,7 @@ mod tests {
+@@ -887,7 +909,7 @@ mod tests {
              CommandLineArgs::parse_shell_args(args(&["brush", "-c", "-l", "-x", "echo hello"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
          assert!(parsed_args.login);
@@ -499,7 +492,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, Vec::<String>::new());
          Ok(())
      }
-@@ -906,7 +928,7 @@ mod tests {
+@@ -905,7 +927,7 @@ mod tests {
              "echo hello",
          ]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -508,7 +501,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert!(parsed_args.login);
          Ok(())
      }
-@@ -1027,7 +1049,7 @@ mod tests {
+@@ -1026,7 +1048,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-e", "--", "-c", "echo"]))?;
          assert!(parsed_args.command.is_none());
@@ -517,7 +510,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, ["-c", "echo"]);
          Ok(())
      }
-@@ -1070,7 +1092,7 @@ mod tests {
+@@ -1069,7 +1091,7 @@ mod tests {
  
          let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
          assert!(!parsed_args.command_string_mode);

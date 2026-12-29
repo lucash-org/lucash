@@ -24,7 +24,6 @@ insta = ["dep:insta"]
 
 [dependencies]
 anyhow = "1.0.102"
-assert_cmd = "2.2.0"
 assert_fs = "1.1.3"
 clap = { version = "4.6.0", features = ["derive", "env"] }
 colored = "3.1.1"
@@ -44,7 +43,10 @@ version-compare = "0.2.1"
 walkdir = "2.5.0"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.32.0", features = ["fs", "process", "resource"] }
+nix = { version = "0.32.0", features = ["fs", "process", "resource", "signal"] }
+
+[target.'cfg(not(unix))'.dependencies]
+assert_cmd = "2.2.0"
 
 [build-dependencies]
 # Defines the `pty` cfg (see build.rs) used to gate pty-based test code.

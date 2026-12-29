@@ -459,7 +459,6 @@ impl CompleteCommand {
                 write!(s, " {flag} {arg}")?;
             }
         }
-        // Like bash, an empty function name is shown as it is, unquoted.
         if let Some(function_name) = &spec.function_name {
             let function_name = if function_name.is_empty() {
                 Cow::Borrowed("")
@@ -517,8 +516,6 @@ pub(crate) struct CompGenCommand {
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    // N.B. The word can only start with a hyphen if it's after a --. Like bash, the
-    // options end at the word, and the words after it are ignored.
     #[arg(positional, double_dash = "automatic", value_name = "WORD")]
     words: Vec<String>,
 }
@@ -548,7 +545,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
             return Ok(ExecutionResult::success());
         }
 
-        // Like bash, warn that a completion function or command runs outside of completion.
         for (flag, given) in [
             ("-F", self.common_args.function_name.is_some()),
             ("-C", self.common_args.command.is_some()),
@@ -635,7 +631,6 @@ impl CompGenCommand {
 )]
 pub(crate) struct CompOptCommand {
     /// Update the default completion settings.
-    // Like bash, `+D`, `+E`, and `+I` are the same as `-D`, `-E`, and `-I`.
     #[arg(short = 'D', plus = 'D')]
     update_default: Option<bool>,
 

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96ba4d8e0b5 100644
+index f9f860d8ca522e27b65fe5de92039db5342c8c82..675c89135761cdf1c199ec4b91cd818aeadad010 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -524,6 +524,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -523,6 +523,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
              let cmd_context = ExecutionContext::new(&mut shell, command_name, params);
  
              let result = execute_builtin_command(&builtin, cmd_context, args).await;
@@ -13,7 +13,7 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
              let result = shell.end_subshell(result, || stderr);
  
              // Update $_ after command execution.
-@@ -546,6 +550,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -545,6 +549,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
  
          let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
@@ -24,7 +24,7 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
  
          // Update $_ after command execution.
          shell.update_last_arg_variable(last_arg);
-@@ -793,21 +801,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -792,21 +800,12 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  ) -> Result<ExecutionResult, error::Error> {
      // In POSIX mode, special builtins that return errors are to be treated as fatal.
      let mark_errors_fatal = builtin.is_special() && context.shell.options().posix_mode;
@@ -43,13 +43,12 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
 -                    }
 -                    return Ok(result);
 -                }
-+            // The caller acts on a broken pipe as on SIGPIPE.
 +            if is_broken_pipe(&e) {
 +                return Err(e);
              }
  
-             // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-@@ -823,6 +823,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+             let fatal = mark_errors_fatal || holds_fatal_error(&e);
+@@ -820,6 +819,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
      }
  }
  
@@ -64,10 +63,10 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
  /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
  /// count, as `command` drops it.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index dd1e7c7beb5d617c3507f73564a7ac8a7dbd4ecc..09e0e9b0916e156e735c7b38f23a007ad73dd703 100644
+index 6ddcd9b35b9e9f63109e3c9627eda1cdca1faf6d..f0ec45f17999b86c7908afb022f86c2bef37b574 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -145,6 +145,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -147,6 +147,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          signals
      }
  
@@ -125,7 +124,7 @@ index 98e2b34f8c7c8a81545d4818624014a1092f32df..5a2a9625fd5dba67ccc1e20072b623e1
      pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
          let interrupt = TrapSignal::try_from("SIGINT").ok()?;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 8267f66bc58ac59bd2dbf72ffd191f171a103453..ecf7d09c1ecb6d0024e54fb550570085cab9aa5f 100644
+index fa4f6519edabefb0b22aaec2bed9598e436f3c5b..e8b18a7a96934fa39be8669a311c3db20a6d048f 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -112,7 +112,6 @@ cases:

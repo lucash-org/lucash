@@ -70,8 +70,58 @@ index 18f07858d46cc3c578cf2041614d29285d974083..5d30a0a9692a77cfc5eb002e3fc3b0ab
  }
  
  fn pre_exec_take_foreground() -> Result<(), std::io::Error> {
+diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
+index 79c927a0e3b07dfd46a50ad539155095bce2e162..320bec0a9c3dc14ea9edf000498c206fa332efc3 100644
+--- a/brush-core/src/sys/unix/terminal.rs
++++ b/brush-core/src/sys/unix/terminal.rs
+@@ -41,7 +41,9 @@ impl Config {
+     /// * `settings` - The high-level terminal settings to apply to this configuration.
+     pub fn update(&mut self, settings: &terminal::Settings) {
+         if settings.raw_input {
++            let tostop = self.termios.local_flags & nix::sys::termios::LocalFlags::TOSTOP;
+             nix::sys::termios::cfmakeraw(&mut self.termios);
++            self.termios.local_flags |= tostop;
+         }
+ 
+         if let Some(echo_input) = &settings.echo_input {
+@@ -168,3 +170,35 @@ pub fn get_columns(file: &openfiles::OpenFile) -> Option<usize> {
+     let (terminal_size::Width(columns), _) = terminal_size::terminal_size_of(fd)?;
+     Some(usize::from(columns))
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::Config;
++    use nix::sys::termios::LocalFlags;
++
++    fn local_flags_after_raw_input(initial: LocalFlags) -> LocalFlags {
++        // SAFETY: termios is plain data, and all zero bits are a valid value of it.
++        let mut termios: nix::libc::termios = unsafe { std::mem::zeroed() };
++        termios.c_lflag = initial.bits();
++        let mut config = Config {
++            termios: termios.into(),
++        };
++        config.update(&crate::terminal::Settings::builder().raw_input(true).build());
++        config.termios.local_flags
++    }
++
++    #[test]
++    fn raw_input_keeps_tostop_when_it_is_set() {
++        let flags =
++            local_flags_after_raw_input(LocalFlags::TOSTOP | LocalFlags::ICANON | LocalFlags::ECHO);
++        assert!(flags.contains(LocalFlags::TOSTOP));
++        assert!(!flags.contains(LocalFlags::ICANON));
++    }
++
++    #[test]
++    fn raw_input_leaves_tostop_unset_when_it_is_unset() {
++        let flags = local_flags_after_raw_input(LocalFlags::ICANON | LocalFlags::ECHO);
++        assert!(!flags.contains(LocalFlags::TOSTOP));
++        assert!(!flags.contains(LocalFlags::ICANON));
++    }
++}
 diff --git a/brush-shell/tests/cases/compat/background_jobs.yaml b/brush-shell/tests/cases/compat/background_jobs.yaml
-index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..0e63457af731433ae1b5f61a8404afeafcc47c7a 100644
+index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..3664c51b5294e6000c81affca7e4d31547d29986 100644
 --- a/brush-shell/tests/cases/compat/background_jobs.yaml
 +++ b/brush-shell/tests/cases/compat/background_jobs.yaml
 @@ -110,7 +110,6 @@ cases:
@@ -82,3 +132,13 @@ index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..0e63457af731433ae1b5f61a8404afea
      pty: true
      ignore_stdout: true # Prompts and job notices don't line up
      stdin: |
+@@ -127,6 +126,9 @@ cases:
+       kill -9 %1; stty -tostop
+       #send:Enter
+       #expect-prompt
++      sleep 1
++      #send:Enter
++      #expect-prompt
+       #send:Ctrl+D
+ 
+   - name: "A background job started in a command substitution runs during it"

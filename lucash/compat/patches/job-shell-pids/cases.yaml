@@ -130,3 +130,34 @@ cases:
       sleep 0.3
       jobs >/dev/null
       wait $!; echo "status: $?"
+
+  - name: "jobs with a job spec keeps the status of a job that it reports done"
+    ignore_stderr: true
+    stdin: |
+      sh -c 'exit 3' &
+      sleep 0.3
+      jobs %1 >/dev/null
+      wait %1; echo "wait %1: $?"
+      wait $!; echo "wait pid: $?"
+
+  - name: "The previous job becomes current when jobs removes the current one"
+    stdin: |
+      set -m
+      sleep 30 &
+      sleep 0.1 &
+      sleep 0.4
+      jobs >/dev/null
+      jobs %+ >/dev/null; echo "current: $?"
+      kill %+; wait
+
+  - name: "$! is unset before a background job, and jobs -p %1 gives it"
+    stdin: |
+      echo "${!-none}:${!+set}"
+      sleep .2 & [ "$(jobs -p %1)" = "$!" ]; echo $?; wait
+
+  - name: "jobs %N drops an ended job that jobs -r saw end"
+    stdin: |
+      (exit 4) & sleep 0.2
+      jobs -r
+      jobs %1 >/dev/null; echo "first: $?"
+      jobs %1 2>/dev/null; echo "again: $?"

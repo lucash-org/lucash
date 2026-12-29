@@ -13,12 +13,12 @@ index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e8
  
      if count < 1 {
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 4a60434e0bad21cc5d5e0150d99da96825002e06..821660b1d6f91a1bb91eaa23e485e38f064b65bd 100644
+index a1455a184c62ad929b970857b43a166b7e6e7449..02e5abbc957b08b74b9833afd513b70ab51caa63 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -766,6 +766,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
-             // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-             // variable under `set -u`, in a word it expanded) is fatal for the command too.
+             }
+ 
              let fatal = mark_errors_fatal || holds_fatal_error(&e);
 +            let e = if holds_error(&e, error::Error::is_reported) {
 +                e.into_reported()
@@ -28,24 +28,25 @@ index 4a60434e0bad21cc5d5e0150d99da96825002e06..821660b1d6f91a1bb91eaa23e485e38f
              Err(if fatal { e.into_fatal() } else { e })
          }
      }
-@@ -845,8 +850,13 @@ pub(crate) async fn invoke_shell_function(
+@@ -848,8 +853,14 @@ pub(crate) async fn invoke_shell_function(
      // Leave the function: pop its frame and its local variables.
      drop(shell);
  
 -    // Get the actual execution result from the body of the function.
 -    let mut result = result?;
-+    // Get the actual execution result from the body of the function. An error is shown on
-+    // the standard error of the function's redirections.
 +    let shell = &context.shell;
-+    let mut result = result.map_err(|e| match redirects {
-+        Some(_) => e.report_on(shell, context.params.stderr(shell)),
-+        None => e,
++    let mut result = result.map_err(|e| {
++        if redirects.is_some() || holds_fatal_error(&e) || holds_line_abandoning_error(&e) {
++            e.report_on(shell, context.params.stderr(shell))
++        } else {
++            e
++        }
 +    })?;
  
      // Handle control-flow.
      match result.next_control_flow {
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 1ea67d2900e4600e8c6d1fec5d96409ab2568546..0257ddeaf2caa6f0c202644729dc31a3ea767515 100644
+index bd79fa3427ed2165f820834a3f3ce9203daadaf2..e3f15585a6040a5b6444048110712235b5eea41c 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -19,6 +19,9 @@ pub struct Error {
@@ -112,10 +113,10 @@ index db008ddd969c23c52bbbc2394c4de1078fa0a48c..eeb2c56ed8ad20850ecc9c62e846a743
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 506f641e5b110013bd0469abe538803fd10100a9..221153fbcf2bff6e5242d26b334ac312a8c74100 100644
+index 41ea5cce9d0d2ccc7601ef2b9eb324ae4ca94833..96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -940,7 +940,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -939,7 +939,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {

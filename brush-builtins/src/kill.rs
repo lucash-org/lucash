@@ -7,6 +7,22 @@ use brush_core::{ExecutionExitCode, ExecutionResult, builtins, sys};
 #[derive(winnow_args::Args)]
 #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct KillCommand {
+    /// Name of the signal to send.
+    #[arg(short = 's', value_name = "SIG_NAME")]
+    signal_name: Option<String>,
+
+    /// Number of the signal to send.
+    #[arg(short = 'n', value_name = "SIG_NUM")]
+    signal_number: Option<usize>,
+
+    /// List known signal names.
+    #[allow(
+        clippy::duplicated_attributes,
+        reason = "winnow-args treats a second `short` as another letter for the same flag"
+    )]
+    #[arg(short = 'l', short = 'L')]
+    list_signals: bool,
+
     /// The options, then the processes or job specs to signal. `-s SIGSPEC`, `-n SIGNUM`, or
     /// `-SIGSPEC` names the signal; `-l` or `-L` looks up signals, or lists them all.
     #[arg(positional)]
@@ -15,8 +31,12 @@ pub(crate) struct KillCommand {
 
 brush_winnow_args_adapter::impl_parse_args!(
     KillCommand,
-    parse =
-        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|args| Self { args })
+    parse = |invocation| crate::loop_count::take_words::<Self>(invocation).map(|args| Self {
+        signal_name: None,
+        signal_number: None,
+        list_signals: false,
+        args
+    })
 );
 
 /// The options of a `kill`, and the words after them.
@@ -136,7 +156,9 @@ fn send_signal(
         };
         let sent = match signal {
             Some(signal) => job.kill(signal),
-            None => job.check_signalable(),
+            None => job
+                .note_final_status()
+                .and_then(|()| job.check_signalable()),
         };
         return sent.map_err(|error| error.to_string());
     }
@@ -144,8 +166,6 @@ fn send_signal(
     let Ok(pid) = operand.parse() else {
         return Err(format!("`{operand}': not a pid or valid job spec"));
     };
-    // A subshell runs in the shell's process, with a process ID of its own. A signal to the
-    // process group reaches each subshell, and the processes of the group.
     if brush_core::subshells::send(pid, signal) && pid != 0 {
         return Ok(());
     }
@@ -221,4 +241,32 @@ fn print_signals(
     }
 
     Ok(exit_code)
+}
+
+#[cfg(test)]
+mod tests {
+    use brush_core::builtins::{ContentOptions, ContentType, ParseArgs};
+
+    #[test]
+    fn help_lists_each_option() {
+        let help = <super::KillCommand as ParseArgs>::content(
+            "kill",
+            ContentType::DetailedHelp,
+            &ContentOptions::default(),
+        )
+        .unwrap();
+        let option_lines: Vec<&str> = help
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| line.starts_with('-'))
+            .collect();
+        for option in ["-s", "-n", "-l", "-L"] {
+            assert!(
+                option_lines
+                    .iter()
+                    .any(|line| line.split([' ', ',']).any(|word| word == option)),
+                "help kill does not list {option}:\n{help}"
+            );
+        }
+    }
 }

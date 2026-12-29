@@ -154,9 +154,10 @@ cases:
     stdin: |
       kill -0 -- $$; echo "a=$?"
       kill -s 0 $$; echo "b=$?"
-      kill -0 -- -$(ps -o pgid= -p $$ | tr -d ' '); echo "c=$?"
-      # An exited process's ID names no process or group, so nothing else is signaled.
-      dead=$(sh -c 'echo $$')
+      kill -0 -- -$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi); echo "c=$?"
+      # No process or group has this ID: it is above the highest process ID of each
+      # system, so nothing else is signaled.
+      dead=2147483646
       kill -- -$dead; echo "d=$?"
       kill -s TERM -- -$dead; echo "e=$?"
 
@@ -164,10 +165,10 @@ cases:
     ignore_stderr: true
     stdin: |
       # Signal 0 checks this shell's own group without signaling it.
-      kill -0 -$(ps -o pgid= -p $$ | tr -d ' '); echo "a=$?"
-      # An exited process's ID names no process or group, so nothing else is
-      # signaled; only the reason kill gives for failing is compared.
-      dead=$(sh -c 'echo $$')
+      kill -0 -$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi); echo "a=$?"
+      # No process or group has this ID: it is above the highest process ID of each
+      # system, so nothing else is signaled; only the reason kill gives for failing is compared.
+      dead=2147483646
       kill -TERM -$dead 2>&1 | grep -c 'invalid signal'; echo "b=${PIPESTATUS[0]}"
 
   - name: "kill takes -N alone as a signal number"
@@ -187,9 +188,9 @@ cases:
     stdin: |
       kill -l -- 9
       kill -l HUP
-      # An exited process's ID names no process or group, so nothing else is
-      # signaled; only the reason kill gives for failing is compared.
-      dead=$(sh -c 'echo $$')
+      # No process or group has this ID: it is above the highest process ID of each
+      # system, so nothing else is signaled; only the reason kill gives for failing is compared.
+      dead=2147483646
       kill -sUSR1 $dead 2>&1 | grep -c 'invalid signal'; echo "a=${PIPESTATUS[0]}"
       kill -n9 $dead 2>&1 | grep -c 'invalid signal'; echo "b=${PIPESTATUS[0]}"
       kill -HUP $dead 2>&1 | grep -c 'invalid signal'; echo "c=${PIPESTATUS[0]}"
@@ -204,9 +205,9 @@ cases:
   - name: "kill takes -- after a signal"
     ignore_stderr: true
     stdin: |
-      # An exited process's ID names no process or group, so nothing else is
-      # signaled; only the reason kill gives for failing is compared.
-      dead=$(sh -c 'echo $$')
+      # No process or group has this ID: it is above the highest process ID of each
+      # system, so nothing else is signaled; only the reason kill gives for failing is compared.
+      dead=2147483646
       kill -9 -- $dead 2>&1 | grep -c 'invalid signal'; echo "a=${PIPESTATUS[0]}"
       kill -s HUP -- -$dead 2>&1 | grep -c 'invalid signal'; echo "b=${PIPESTATUS[0]}"
 

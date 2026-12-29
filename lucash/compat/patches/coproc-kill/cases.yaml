@@ -2,20 +2,21 @@ name: "Compat patch coproc-kill"
 cases:
   - name: "kill ends a coprocess of a program by its PID"
     stdin: |
-      coproc sleep 2
+      coproc sh -c 'n=0; until [ -e go ] || [ "$n" -ge 600 ]; do sleep 0.05; n=$((n + 1)); done'
       pid=$COPROC_PID
-      kill $pid
+      kill $pid; touch go
       wait $pid
       echo "status: $?"
 
   - name: "kill ends a coprocess of shell code, by its PID or its job spec"
     stdin: |
-      coproc { sleep 2; }
+      hold='n=0; until [ -e "$1" ] || [ "$n" -ge 600 ]; do sleep 0.05; n=$((n + 1)); done'
+      coproc { sh -c "$hold" sh go1; }
       pid=$COPROC_PID
-      kill $pid
+      kill $pid; touch go1
       wait $pid
       echo "status: $?"
-      coproc NAMED { sleep 2; }
-      kill %1
+      coproc NAMED { sh -c "$hold" sh go2; }
+      kill %1; touch go2
       wait %1
       echo "status: $?"

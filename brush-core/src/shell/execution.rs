@@ -206,8 +206,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut result = ExecutionResult::success();
         let mut line_offset = 0;
 
-        // One parse of all the rest keeps the work linear. The rest is parsed again only after
-        // a command that changes how the shell parses, or around a syntax error.
         while let Some(rest) = line_starts
             .get(line_offset)
             .and_then(|start| text.get(*start..))
@@ -253,6 +251,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut commands = program.complete_commands.into_iter().peekable();
         while let Some(command) = commands.next() {
             let state = self.parse_state();
+            let end_line = command.location().map(|location| location.end.line);
+            let here_doc = command.to_string().contains("<<");
             let program = Program {
                 complete_commands: vec![command],
             };
@@ -262,10 +262,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             if !result.is_normal_flow() {
                 break;
             }
+            let next = commands.peek().and_then(SourceLocation::location);
             if self.parse_state() != state
-                && let Some(next) = commands.peek().and_then(SourceLocation::location)
+                && let Some(end) = end_line
+                && next.as_ref().is_none_or(|next| next.start.line > end)
+                && let Some(line) = (!here_doc)
+                    .then_some(end)
+                    .or_else(|| next.map(|n| n.start.line - 1))
             {
-                return Ok((result, Some(next.start.line.saturating_sub(1))));
+                return Ok((result, Some(line)));
             }
         }
         Ok((result, None))
@@ -350,7 +355,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 .as_ref()
                 .is_ok_and(|program| program.complete_commands.is_empty())
             {
-                // A syntax error ends the input, also when it doesn't end the shell.
                 let failed = parsed.is_err();
                 result = self.run_parsed_result(parsed, source_info, params).await?;
                 if failed || !result.is_normal_flow() {
@@ -477,7 +481,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                     parse_err,
                     source_info.clone(),
                 ));
-                // Outside POSIX mode, a syntax error in a sourced file fails only the source.
                 if (self.in_sourced_script() || self.call_stack.in_eval())
                     && !self.options.posix_mode
                 {
@@ -511,10 +514,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         source_info: &crate::SourceInfo,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        self.call_stack.change_eval_depth(1);
-        let result = self.run_string(command, source_info, params).await;
-        self.call_stack.change_eval_depth(-1);
-        result
+        let mut shell = self.enter_eval();
+        shell.run_string(command, source_info, params).await
     }
 
     /// Executes the given parsed shell program, returning the resulting exit status.

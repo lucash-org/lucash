@@ -60,6 +60,12 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 - A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
 - A fix of bash behavior in a brush crate is not glue. Make it a compat patch in `lucash/compat/patches/`, with its own regression cases. `lucash/compat/README.md` tells how.
 - `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
+- A copy of a third-party crate goes in `vendor/<crate>`, only when a fix in that crate cannot wait for upstream. The root `Cargo.toml` replaces the crate with the copy in `[patch.crates-io]`.
+  - The folder `lucash/vendor/<crate>` holds `vendor.ini` (the crate, the version, the crates.io checksum, the git tree of the source, and the reason) and `patch.diff`, the lucash change.
+  - List the path in `vendored_paths` of `scripts/lucash/compat-lib.sh`, and give it the attribute `-text` in `.gitattributes`. No file of the copy can have an `eol`, `filter`, `ident`, or `working-tree-encoding` attribute. The glue and the compat patches do not count the copy.
+  - `scripts/lucash/check-vendor.sh` checks that crates.io gives the checksum of `vendor.ini`, that the archive has it and holds the tree of `vendor.ini`, and that the copy is that tree with `patch.diff` and nothing else. It also checks that `Cargo.lock` takes the crate from the copy, and that `patch.diff` adds and removes 50 lines or fewer together. A binary change, a rename, or a change of mode in `patch.diff` fails.
+  - The check needs the crates.io index entry and the archive. Cargo does not get the archive of a replaced crate, so run `scripts/lucash/fetch-vendor-sources.sh` first. It writes them to `target/vendor-sources`. CI runs it before the guardrails. Without them, the check reads only the crates.io folders (`index.crates.io-*`) of the cargo cache, and never the folder of another registry.
+  - To move a copy to a new version: extract the archive into `vendor/<crate>`, write its tree and checksum in `vendor.ini`, apply `patch.diff` again, write the new `patch.diff`, and run `scripts/lucash/check-vendor.sh`.
 - To add a lucash crate:
   1. Put it in `lucash/<name>/`.
   2. Add it to the workspace members in the root `Cargo.toml`.
@@ -145,7 +151,7 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 1. Never change a threshold, a lint level, `lucash/lints.toml`, `lucash/clippy.toml`, or a script in `scripts/lucash/` to make a check pass. Fix the code.
 2. Never add a `known_failure` or `skip` marker to a compat case, and never remove a compat case. `scripts/lucash/compat.sh check` rejects both.
 3. Write the failing test first. Add a YAML case for each change to shell behavior:
-   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it.
+   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it. A case for a bug that the patch itself had may pass on pristine brush, when the patch has other cases that pristine brush fails.
    - For lucash behavior, add a case in `lucash/lucash-shell/tests/cases/`.
 4. Never read bash source code. Bash is a black-box test oracle only. Before the brush merge, the `reference/` folder of this repo held bash source. Do not open it in old commits.
 5. Never use `--no-verify`.
@@ -160,5 +166,5 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 ## Known local issues
 
 - "Regex with stacked quantifiers" fails only off macOS: the regex library of macOS rejects `?*`, as brush does, but glibc accepts it. Its marker names the other platforms.
-- Some cases fail only on macOS for reasons outside the shell, and their markers are for macOS only (`known_failure_platforms: ["macos"]`): the two CHLD cases that run `/bin/true`, which macOS 27 does not have, and "compgen -f with quoted tilde", because Homebrew bash on macOS expands `~` with the HOME that it started with.
+- "compgen -f with quoted tilde" fails only on macOS, because Homebrew bash on macOS expands `~` with the HOME that it started with. Its marker is for macOS only (`known_failure_platforms: ["macos"]`).
 - The `lucash.yml` workflow runs the compat suite on Linux.

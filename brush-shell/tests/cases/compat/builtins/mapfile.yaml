@@ -221,7 +221,7 @@ cases:
     stdin: |
       mkfifo p; exec 3<>p
       trap 'echo exit-trap' EXIT
-      ( sleep 0.2; /bin/kill -TERM $$ ) &
+      ( sleep 0.2; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && /bin/kill -TERM $$ ) &
       mapfile -t -n 1 a <&3
       echo "not reached"
 

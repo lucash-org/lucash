@@ -158,6 +158,12 @@ test_check_passes_for_a_queue_that_matches_the_tree() {
   assert_contains "${output}" "1 patch"
 }
 
+test_check_passes_with_empty_patch_and_retired_folders() {
+  mkdir -p lucash/compat/patches lucash/compat/retired
+  run queue check
+  assert_status 0
+}
+
 test_check_fails_when_the_tree_lacks_a_patch() {
   add_patch beta 10
   replace_line brush-core/src/lib.rs "line 10 fixed" "line 10"
@@ -272,6 +278,64 @@ test_record_writes_a_patch_from_the_working_tree() {
   assert_status 0
 }
 
+test_record_stops_when_pristine_brush_does_not_build() {
+  run queue new beta
+  replace_line brush-core/src/lib.rs "line 10" "line 10 fixed"
+  write_cases beta 10
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 10 is fixed"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  cat >"${work}/bin/build-not-pristine" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == */worktrees/* ]]; then exit 1; fi
+exec "$(dirname "$0")/build" "$@"
+EOF
+  chmod +x "${work}/bin/build-not-pristine"
+  local build=${COMPAT_BUILD}
+  export COMPAT_BUILD="${work}/bin/build-not-pristine"
+  run queue record beta
+  export COMPAT_BUILD=${build}
+  assert_status 1
+  assert_contains "${output}" "the build of pristine brush"
+  assert_not_contains "$(git worktree list)" "worktrees/"
+}
+
+test_record_stops_when_the_tree_does_not_build() {
+  run queue new beta
+  replace_line brush-core/src/lib.rs "line 10" "line 10 fixed"
+  write_cases beta 10
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 10 is fixed"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  cat >"${work}/bin/build-not-tree" <<'EOF'
+#!/usr/bin/env bash
+if [[ $2 == */tree ]]; then exit 1; fi
+exec "$(dirname "$0")/build" "$@"
+EOF
+  chmod +x "${work}/bin/build-not-tree"
+  local build=${COMPAT_BUILD}
+  export COMPAT_BUILD="${work}/bin/build-not-tree"
+  run queue record beta
+  export COMPAT_BUILD=${build}
+  assert_status 1
+  assert_contains "${output}" "the build of the shell of this tree failed"
+}
+
+test_check_fails_for_a_retired_patch_with_no_cases() {
+  add_patch alpha 20
+  mkdir -p lucash/compat/retired/gone
+  git config -f lucash/compat/retired/gone/patch.ini patch.retiredBy "$(git rev-parse HEAD)"
+  run queue check
+  assert_status 1
+  assert_contains "${output}" "the retired patch gone has no cases.yaml"
+}
+
+test_target_dir_is_cargo_target_dir_or_the_target_of_the_tree() {
+  local dir
+  dir=$(cd "${repo_root}" && unset CARGO_TARGET_DIR && source scripts/lucash/compat-lib.sh && compat_target_dir)
+  assert_eq "${repo_root}/target" "${dir}" "the target of the tree"
+  dir=$(cd "${repo_root}" && export CARGO_TARGET_DIR=/elsewhere && source scripts/lucash/compat-lib.sh && compat_target_dir)
+  assert_eq "/elsewhere" "${dir}" "CARGO_TARGET_DIR"
+}
+
 test_record_amends_the_last_patch_of_the_series() {
   add_patch alpha 20
   add_patch beta 10
@@ -296,6 +360,7 @@ test_record_amends_a_patch_that_is_not_committed_yet() {
   replace_line brush-core/src/lib.rs "line 11" "line 11 fixed"
   run queue record beta
   assert_status 0
+  assert_not_contains "${output}" "line count"
   assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 10 fixed"
   assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 11 fixed"
   assert_eq "beta" "$(cat lucash/compat/series)" "the series holds beta one time"
@@ -330,6 +395,22 @@ test_absorb_adds_a_change_to_a_patch_that_is_not_the_last() {
   assert_not_contains "$(cat lucash/compat/patches/beta/patch.diff)" "line 22"
   run queue check
   assert_status 0
+}
+
+test_absorb_puts_back_each_patch_after_a_conflict() {
+  add_patch alpha 20
+  add_patch beta 24
+  add_patch gamma 40
+  sed -i.bak -e 's/^-line 40$/-line 40 nowhere/' -e 's/^index .*/index 0000000..0000000 100644/' \
+    lucash/compat/patches/gamma/patch.diff
+  rm lucash/compat/patches/gamma/patch.diff.bak
+  git commit -qam "break gamma"
+  replace_line brush-core/src/lib.rs "line 22" "line 22 more"
+  run queue absorb alpha
+  assert_status 1
+  if ! git diff --quiet HEAD -- lucash/compat; then
+    fail "a failed absorb left changed patch files: $(git diff --stat HEAD -- lucash/compat)"
+  fi
 }
 
 test_absorb_refuses_a_change_of_a_lucash_path() {
@@ -467,6 +548,24 @@ test_sync_continue_refuses_an_adapted_patch_that_fails_its_cases() {
   assert_contains "${output}" "beta"
 }
 
+test_sync_checks_the_oracle_before_it_writes_its_state() {
+  (cd "${work}/upstream" && echo "line 31" >>brush-core/src/lib.rs)
+  commit_upstream "upstream adds a line" >/dev/null
+  git fetch -q upstream
+  cat >"${work}/bin/old-bash" <<'EOF'
+#!/bin/sh
+echo "GNU bash, version 1.0.0(1)-release"
+EOF
+  chmod +x "${work}/bin/old-bash"
+  local runner=${COMPAT_RUN_CASES}
+  unset COMPAT_RUN_CASES
+  BASH_PATH="${work}/bin/old-bash" run queue sync upstream/main
+  export COMPAT_RUN_CASES=${runner}
+  assert_status 1
+  assert_contains "${output}" "pins bash"
+  assert_eq "no" "$([[ -e target/compat/sync ]] && echo yes || echo no)" "no sync state is written"
+}
+
 test_sync_abort_returns_to_the_start() {
   conflict_on_beta
   local head
@@ -495,6 +594,39 @@ test_sync_stops_on_a_glue_conflict_and_continues_after_the_fix() {
   assert_eq "$(git rev-parse upstream/main)" "$(git rev-parse HEAD^2)" "the merge has upstream as its second parent"
   run queue check
   assert_status 0
+}
+
+test_fork_diff_and_absorb_leave_out_a_vendored_path() {
+  add_patch p1 12
+  mkdir -p vendor/crossterm
+  seq -f 'vendored line %g' 1 400 >vendor/crossterm/lib.rs
+  git add -A
+  git commit -qm "copy a crate"
+  run scripts/lucash/check-fork-diff.sh
+  assert_status 0
+  echo "changed" >>vendor/crossterm/lib.rs
+  replace_line brush-core/src/lib.rs "line 25" "line 25 fixed"
+  run queue absorb p1
+  assert_status 0
+  assert_not_contains "$(cat lucash/compat/patches/p1/patch.diff)" "vendor/crossterm"
+  assert_contains "$(cat lucash/compat/patches/p1/patch.diff)" "line 25 fixed"
+}
+
+test_check_fails_for_a_patch_that_changes_a_vendored_path() {
+  add_patch p1 12
+  cat >>lucash/compat/patches/p1/patch.diff <<'EOF'
+diff --git a/vendor/crossterm/lib.rs b/vendor/crossterm/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/vendor/crossterm/lib.rs
+@@ -0,0 +1 @@
++a vendored line
+EOF
+  git add -A
+  git commit -qm "a patch that changes a vendored path"
+  run queue check
+  assert_status 1
+  assert_contains "${output}" "vendored path"
 }
 
 run_tests

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index c25936a8b43fa5c4fe3367f356495d75bbe7cf23..a4e0a02396f2d342a6cd902d3becb8b9f3ecce11 100644
+index 7b8b86ca24af195d8d5a56dd77f6d3b50ac08e0d..a62b53d9ba9aad5d3e1e3537107a2e2569b67d34 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -379,6 +379,9 @@ impl DeclareCommand {
+@@ -371,6 +371,9 @@ impl DeclareCommand {
          let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
              return Ok(false);
          };
@@ -13,18 +13,18 @@ index c25936a8b43fa5c4fe3367f356495d75bbe7cf23..a4e0a02396f2d342a6cd902d3becb8b9
          // `-g` names the global, but an element operand still finds a local of the same name.
          let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index de9948a32764c83ab0918ad1e0c6a1136c8db277..67b2996399001729ff57fc8121efd3d00ea32084 100644
+index 31b13c17f21779e8bc54537e80d52fa3102aaf1b..d9c53affd639ee44afd93ce44c55f294328b592b 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -211,6 +211,7 @@ impl ExportCommand {
+@@ -249,6 +249,7 @@ impl ExportCommand {
          if !env::valid_variable_name(name) {
-             return Self::invalid_identifier(context, name);
+             return Self::element(context, (written, name), &value, append).await;
          }
 +        trace_assignment(context, name, &value, append).await;
  
          // With `-a`, a value in parentheses is a compound value.
          let mut value = match value {
-@@ -330,3 +331,19 @@ fn display_all_exported_vars(
+@@ -368,3 +369,19 @@ fn display_all_exported_vars(
  
      Ok(())
  }
@@ -45,7 +45,7 @@ index de9948a32764c83ab0918ad1e0c6a1136c8db277..67b2996399001729ff57fc8121efd3d0
 +    }
 +}
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 5949a6d655b276eb927b61c87ca0922ab4867528..e26c8c0101867089517458fa7d4c89f3f6086d49 100644
+index 6dd778a845f9cf7949ed3e7ff6daa9d58e479395..1c0062dab5a8b0359dd43160aafdcd57378c80c8 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -166,15 +166,13 @@ impl CommandArg {

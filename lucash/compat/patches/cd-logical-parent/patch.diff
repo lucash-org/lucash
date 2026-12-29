@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 91c8e75e8d7b07567e62ebac10380b8060270b77..a7572bd24b8d0c05ecc4d2a2245506dac4621680 100644
+index dba8b2496f8e618a33939d432844ce6a383be4ed..f3b99b13812f0fa2fd1e5f7b0963777a121d05ff 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
 @@ -1,6 +1,6 @@
@@ -19,7 +19,7 @@ index 91c8e75e8d7b07567e62ebac10380b8060270b77..a7572bd24b8d0c05ecc4d2a2245506da
  
          match std::fs::metadata(&abs_path) {
              Ok(m) => {
-@@ -59,6 +59,31 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -59,6 +59,39 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(())
      }
  
@@ -31,7 +31,15 @@ index 91c8e75e8d7b07567e62ebac10380b8060270b77..a7572bd24b8d0c05ecc4d2a2245506da
 +        if let Some(lexical) = lexical_dir(&abs_path) {
 +            return lexical;
 +        }
-+        let cwd = self.working_dir();
++        let mut cwd = self.working_dir().to_path_buf();
++        for _ in 0..40 {
++            let Ok(link) = std::fs::read_link(&cwd) else {
++                break;
++            };
++            cwd = cwd
++                .parent()
++                .map_or_else(|| link.clone(), |parent| parent.join(&link));
++        }
 +        let after_parent = target
 +            .strip_prefix(".")
 +            .unwrap_or(target)
@@ -51,7 +59,7 @@ index 91c8e75e8d7b07567e62ebac10380b8060270b77..a7572bd24b8d0c05ecc4d2a2245506da
      /// Tilde-shortens the given string, replacing the user's home directory with a tilde.
      ///
      /// # Arguments
-@@ -386,6 +411,22 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
+@@ -389,6 +422,22 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
      }
  }
  

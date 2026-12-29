@@ -11,10 +11,10 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 2d04f0b46dad11b78a97856fead3f45f1593f11b..ab10f21898bb29d1e8dd2d07b35e47e8698b790c 100644
+index 668fda3603c0ffd62fb78853a998d383fa34b20e..8d1bfe7795f8e1c728b11d85336614eb792a5b67 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {
+@@ -493,8 +493,7 @@ impl Execute for ast::Pipeline {
  
          // Wait for the processes. This also has a side effect of updating pipeline status.
          let (mut result, foreground_interrupted) =
@@ -22,8 +22,8 @@ index 2d04f0b46dad11b78a97856fead3f45f1593f11b..ab10f21898bb29d1e8dd2d07b35e47e8
 -                .await?;
 +            wait_or_end_for_signal(self, spawn_results, shell, &params).await?;
  
-         // Negation tests a completed pipeline's status. It cannot change the
-         // status of a control transfer such as exit or return.
+         if self.bang
+             && matches!(
 @@ -654,6 +653,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
@@ -57,7 +57,7 @@ index 2d04f0b46dad11b78a97856fead3f45f1593f11b..ab10f21898bb29d1e8dd2d07b35e47e8
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e9d4e4bfbe9425508900fc66936fe9cdb0071133..608efd8aaaa307ccc2b146a3e42f4ca449a130b8 100644
+index b624c2de688522b7c832563c9720405fd1060ea3..d58c44d3bdb07a28e500e7c7a7c4c483871fce60 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -78,7 +78,7 @@ index e9d4e4bfbe9425508900fc66936fe9cdb0071133..608efd8aaaa307ccc2b146a3e42f4ca4
          Ok(())
      }
  
-@@ -73,9 +79,44 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -72,9 +78,43 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                  }
              }
          }
@@ -108,7 +108,6 @@ index e9d4e4bfbe9425508900fc66936fe9cdb0071133..608efd8aaaa307ccc2b146a3e42f4ca4
 +        &mut self,
 +        signal: TrapSignal,
 +    ) -> Result<ExecutionResult, error::Error> {
-+        // The signal must not end the shell again during the trap.
 +        if let TrapSignal::Signal(native) = signal {
 +            crate::sys::signal::take_caught(native);
 +        }
@@ -123,7 +122,7 @@ index e9d4e4bfbe9425508900fc66936fe9cdb0071133..608efd8aaaa307ccc2b146a3e42f4ca4
      /// Returns how many traps of `signal` are running, one in another.
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
-@@ -99,6 +140,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -98,6 +138,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .ok()
              .and_then(|number| u8::try_from(128 + number).ok())
              .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
@@ -158,10 +157,10 @@ index 765f132593e532d19d3b535e4aac2a11dc60b6b4..75367bda2deb0a9240afa69c023d66b3
      false
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 3496a113488b941f7ad170e2a347218d234381c0..aff171f0561b3b6b126cfe188c0b391979aae480 100644
+index 56ab733e5e12e7243d8ba069741235526eb93cac..3a473c142a4aef0756bbc7f7b6f45eaddcbe7088 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -183,6 +183,54 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -180,6 +180,54 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  
@@ -217,10 +216,10 @@ index 3496a113488b941f7ad170e2a347218d234381c0..aff171f0561b3b6b126cfe188c0b3919
  /// Rust program ignores it.
  pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 95c99262c9b3d59270f3e7459c5da13628e5ffb3..135c474c3ab91eb84c2097e63ae805ac9b25e9a6 100644
+index c1b1e20d43e17c94d0b959c8deb742f5ebe5b1a6..8c2b8ea93fb6a262c4316588b537565e90755cd4 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -120,6 +120,12 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
+@@ -118,6 +118,12 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
      CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
  }
  
@@ -296,7 +295,7 @@ index f3c3ef5f03bc61ffd23a1fb690cde1160e702a16..f0b9bd253ea90c028a833218e66b711f
                          crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
                  {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index c1d6ab9bb409f77b60a418c067ebee84184fae8c..a72af3a15aac53eb0df4c5f17e4d2055482da1f0 100644
+index c8d14de83560d74501b82b085aa97a1c5a48b2f8..81b556efbb5c264bdcb58ce881a2abf340dc7a1e 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,6 +434,7 @@ async fn instantiate_shell(
@@ -308,7 +307,7 @@ index c1d6ab9bb409f77b60a418c067ebee84184fae8c..a72af3a15aac53eb0df4c5f17e4d2055
  
      // Register shims for any bundled commands in the installed registry.
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index f4d50b157543302ce96d6c34b20608641edf8d66..49979fa1c67ad47bbcb2c00cca11ff78ef955215 100644
+index 79263b65709e22241d47e05863e9fc203e302e63..50214f1c43d156ec958ede23350480abb9e13b92 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -67,7 +67,6 @@ cases:
@@ -334,14 +333,18 @@ index f4d50b157543302ce96d6c34b20608641edf8d66..49979fa1c67ad47bbcb2c00cca11ff78
      stdin: |
        trap 'echo exit-trap' EXIT
        kill -USR1 $$
-@@ -96,7 +93,6 @@ cases:
+@@ -96,10 +93,9 @@ cases:
  
    # Sent from outside, through the kernel; it doesn't wait for the program to end.
    - name: "SIGTERM ends a shell waiting for a program at once"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
      stdin: |
        trap '[ -e late ] && echo late || echo early' EXIT
-       sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
+-      sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
++      sh -c 'sleep 0.2; kill -TERM $PPID; sleep 0.5; : > late'
+       echo after
+ 
+   - name: "SIGTERM ends a shell blocked in read"
 @@ -156,7 +152,6 @@ cases:
        "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'
  

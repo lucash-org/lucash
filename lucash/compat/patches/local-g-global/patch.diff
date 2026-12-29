@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 3a6239abe50821b0e61dfc9c44dfcb7aaa98004c..a5c3799d741d3713f10ae0cc219f603d51473d9f 100644
+index f43464c4c9b4dd044f165ae546cbe61ac5bc5ee4..dc1eef75b9779a124daeafae845b084068c15156 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -320,10 +320,9 @@ impl DeclareCommand {
+@@ -314,10 +314,9 @@ impl DeclareCommand {
          declaration: &brush_core::CommandArg,
          verb: DeclareVerb,
      ) -> Result<bool, brush_core::Error> {
@@ -14,8 +14,8 @@ index 3a6239abe50821b0e61dfc9c44dfcb7aaa98004c..a5c3799d741d3713f10ae0cc219f603d
 +            && (matches!(verb, DeclareVerb::Local)
 +                || (matches!(verb, DeclareVerb::Declare) && context.shell.in_function()));
  
-         // `+f` or `+F` with `-f` or `-F` acts as an attribute option.
          if (self.function_names_or_defs_only() || self.function_names_only())
+             && (change(&self.make_traced).is_some()
 diff --git a/brush-shell/tests/cases/compat/variables.yaml b/brush-shell/tests/cases/compat/variables.yaml
 index 9d682b8176d36754a835a7462449c0515b60088d..59a486c7a515b583a1a20e2fb2a00772df4fdba0 100644
 --- a/brush-shell/tests/cases/compat/variables.yaml

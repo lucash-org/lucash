@@ -29,8 +29,41 @@ readonly lucash_paths=(
   Cargo.lock
 )
 
+# The copies of third-party crates, each at an exact path. Their files are neither
+# brush files nor lucash files: no compat patch and no glue changes them.
+# scripts/lucash/check-vendor.sh checks each copy against its crates.io source and
+# its patch in lucash/vendor.
+readonly vendored_paths=(
+  vendor/crossterm
+)
+
+# The downloads of fetch-vendor-sources.sh: the crates.io index entry and the archive of
+# each copied crate.
+readonly vendor_sources_dir=${LUCASH_VENDOR_SOURCES:-target/vendor-sources}
+
+# Returns whether NAME is a crates.io crate name, which holds no `/` and no `..`.
+valid_crate_name() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]]
+}
+
+# Returns whether VERSION is a semantic version, which holds no `/`.
+valid_crate_version() {
+  [[ $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
+}
+
+# Prints the path of CRATE in the crates.io index, as index.crates.io and cargo use it.
+crates_io_index_path() {
+  local crate=$1
+  case ${#crate} in
+    1) echo "1/${crate}" ;;
+    2) echo "2/${crate}" ;;
+    3) echo "3/${crate:0:1}/${crate}" ;;
+    *) echo "${crate:0:2}/${crate:2:2}/${crate}" ;;
+  esac
+}
+
 brush_pathspec=(.)
-for lucash_path in "${lucash_paths[@]}"; do
+for lucash_path in "${lucash_paths[@]}" "${vendored_paths[@]}"; do
   brush_pathspec+=(":(exclude)${lucash_path}")
 done
 readonly brush_pathspec
@@ -88,7 +121,7 @@ series_prefix() {
     series_ids
     return
   fi
-  series_ids | head -n "${count}"
+  series_ids | awk -v count="${count}" 'NR <= count'
 }
 
 queue_tree() {
@@ -144,8 +177,15 @@ compat_build() {
     "${COMPAT_BUILD}" "${source}" "${out}"
     return
   fi
-  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p brush-shell >&2)
+  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p brush-shell >&2) ||
+    return 1
   echo "${out}/debug/brush"
+}
+
+# Prints the target folder of cargo builds: CARGO_TARGET_DIR when it is set, or the target
+# folder of this tree.
+compat_target_dir() {
+  echo "${CARGO_TARGET_DIR:-${PWD}/target}"
 }
 
 compat_tree_shell() {
@@ -153,8 +193,11 @@ compat_tree_shell() {
     "${COMPAT_BUILD}" "${PWD}" "${PWD}/${compat_work}/tree"
     return
   fi
-  env -u RUSTUP_TOOLCHAIN cargo build -q -p brush-shell -p lucash-shell >&2
-  echo "${PWD}/target/debug/brush"
+  local target
+  target=$(compat_target_dir)
+  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${target}" cargo build -q -p brush-shell -p lucash-shell >&2 ||
+    return 1
+  echo "${target}/debug/brush"
 }
 
 compat_pristine() {
@@ -169,7 +212,10 @@ compat_pristine() {
   git worktree remove --force "${source}" >/dev/null 2>&1 || true
   git worktree add -q --detach "${source}" "${commit}" >&2
   local built
-  built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build")
+  if ! built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build"); then
+    git worktree remove --force "${source}" >/dev/null 2>&1 || true
+    die "the build of pristine brush at ${commit} failed"
+  fi
   mkdir -p "${cache}"
   cp "${built}" "${cache}/brush"
   git worktree remove --force "${source}"
@@ -211,6 +257,16 @@ absolute() {
     return
   fi
   echo "${PWD}/$1"
+}
+
+# Checks that the cases can run: the oracle is the pinned bash, and the harness builds. A fake
+# runner of the tests needs neither.
+compat_check_runner() {
+  if [[ -n "${COMPAT_RUN_CASES:-}" ]]; then
+    return
+  fi
+  compat_oracle >/dev/null || return 1
+  compat_harness >/dev/null || return 1
 }
 
 compat_run_cases() {

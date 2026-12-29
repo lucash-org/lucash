@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
-index a1addda1396140b1cb3a63967b85106d4d8ebbb6..bebe799aefae619f9906f747b8fc2a1b9bbd4f7e 100644
+index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b38e83dbd 100644
 --- a/brush-builtins/src/trap.rs
 +++ b/brush-builtins/src/trap.rs
 @@ -61,12 +61,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
@@ -24,10 +24,10 @@ index a1addda1396140b1cb3a63967b85106d4d8ebbb6..bebe799aefae619f9906f747b8fc2a1b
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 2d2c1db38a7749159b79b365aad65ed0ab857919..2d04f0b46dad11b78a97856fead3f45f1593f11b 100644
+index b3b43cf0aea29a1855e9824763a304de46441bdd..668fda3603c0ffd62fb78853a998d383fa34b20e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -560,6 +560,12 @@ impl Execute for ast::Pipeline {
+@@ -558,6 +558,12 @@ impl Execute for ast::Pipeline {
              }
          }
  
@@ -41,7 +41,7 @@ index 2d2c1db38a7749159b79b365aad65ed0ab857919..2d04f0b46dad11b78a97856fead3f45f
          // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
          // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 927cf95e0a4e9796b7cdc263fa496ec13af5e973..77f02cc1929a2655916c357606301e149e8ffbc8 100644
+index 902d11e77d1653dfddcb973319bcbb89e0885f7c..ef3729c6d7844498a6f193a471c90e7cb2261952 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -121,7 +121,7 @@ index 4a04ec0a4cd96e0bd96caed94ee24ea36c10d1f6..add7b0ba772de02a9d797c2822569a86
      Ok(())
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 4a491c9843402f25c51db61fb6a0cdbd2bcde88f..05dbc17d4251127233b1c2a6ab9e4f0dd3456a35 100644
+index 4aa60ab79c9ddadff1d3b233092aba290788635f..5fa08dcb212f2993244fdc879b594c668629241f 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,6 +6,7 @@ mod scoped;
@@ -132,15 +132,13 @@ index 4a491c9843402f25c51db61fb6a0cdbd2bcde88f..05dbc17d4251127233b1c2a6ab9e4f0d
  
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
-@@ -32,8 +33,14 @@ pub fn kill_process(
+@@ -32,8 +33,12 @@ pub fn kill_process(
      pid: sys::process::ProcessId,
      signal: traps::TrapSignal,
  ) -> Result<(), error::Error> {
 -    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)
 -        .map_err(signal_error)?;
 +    let signal = real_signal(signal)?;
-+    // A signal to the shell's own process goes to this thread, so that it has arrived when
-+    // the command that sent it ends.
 +    if pid == nix::unistd::getpid().as_raw() {
 +        nix::sys::signal::raise(signal).map_err(signal_error)?;
 +    } else {
@@ -149,7 +147,7 @@ index 4a491c9843402f25c51db61fb6a0cdbd2bcde88f..05dbc17d4251127233b1c2a6ab9e4f0d
  
      Ok(())
  }
-@@ -176,6 +183,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -175,6 +180,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  
@@ -173,11 +171,11 @@ index 4a491c9843402f25c51db61fb6a0cdbd2bcde88f..05dbc17d4251127233b1c2a6ab9e4f0d
      let ignore = nix::sys::signal::SigAction::new(
          nix::sys::signal::SigHandler::SigIgn,
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb12efbe9b1 100644
+index 6bbe9b7631d8cb89d8e8123c78a111e1f41d2a38..cae18acbeaee26722252edc88b4270d2e74367f7 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -18,6 +18,8 @@ use crate::traps::TrapSignal;
- // Only the ordinary signals represented by nix::Signal are supported.
+@@ -17,6 +17,8 @@ use crate::traps::TrapSignal;
+ 
  const SLOTS: usize = 128;
  static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
 +static CAUGHT: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
@@ -185,7 +183,7 @@ index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb1
  pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
      [const { Mutex::new(None) }; SLOTS];
  
-@@ -53,7 +55,9 @@ impl ScopedSignal {
+@@ -52,7 +54,9 @@ impl ScopedSignal {
              if disposition_is_ignored(signal)? {
                  return Ok(None);
              }
@@ -196,7 +194,7 @@ index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb1
              let action = SigAction::new(
                  if ignore {
                      SigHandler::SigIgn
-@@ -95,6 +99,57 @@ impl Drop for ScopedSignal {
+@@ -93,6 +97,57 @@ impl Drop for ScopedSignal {
      }
  }
  
@@ -331,7 +329,7 @@ index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301
        handler() {
          echo "handler called"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988a7b4800f 100644
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..021e931d5087187bfd7dfcac6ed5e5409a11c347 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -8,14 +8,12 @@ cases:
@@ -381,7 +379,7 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988
      stdin: |
        trap 'echo T' TERM
        ( kill -TERM $$; echo sub-after )
-@@ -369,10 +363,9 @@ cases:
+@@ -369,11 +363,10 @@ cases:
  
    # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
    - name: "a signal sent to the shell alone leaves its pipeline stages running"
@@ -389,7 +387,9 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988
      stdin: |
        trap 'echo T' USR2
 -      ( sleep 0.2; /bin/kill -USR2 $$ ) &
-+      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
-       echo in | { /bin/sleep 0.6; echo stage-done; }
+-      echo in | { /bin/sleep 0.6; echo stage-done; }
++      ( sleep 0.2; sh -c '[ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
++      echo in | { env sleep 0.6; echo stage-done; }
        echo "status=$?"
        wait
+ 

@@ -1,18 +1,20 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3795b314d3f95a3aebcc71e50c83b4808c92a9c2..c5cc9c7e7ec954074114466f43b713e6ae700083 100644
+index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f04d7a521 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -433,7 +433,8 @@ impl Execute for ast::Pipeline {
+@@ -432,7 +432,10 @@ impl Execute for ast::Pipeline {
          // `: | exit 3` comes back here as a plain failed status.
          if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
          {
 -            if err_trap_set && shell.traps().handles(crate::traps::TrapSignal::Err) {
 +            let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
++            let errexit = shell.options().exit_on_nonzero_command_exit;
++            let runs = if errexit { runs.min(1) } else { runs };
 +            for _ in 0..runs {
                  let trap_result = shell
                      .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                      .await?;
-@@ -447,6 +448,7 @@ impl Execute for ast::Pipeline {
+@@ -446,6 +449,7 @@ impl Execute for ast::Pipeline {
                  if trap_result.is_return_or_exit() {
                      result = trap_result;
                      shell.set_last_exit_status(result.exit_code.into());
@@ -20,13 +22,14 @@ index 3795b314d3f95a3aebcc71e50c83b4808c92a9c2..c5cc9c7e7ec954074114466f43b713e6
                  }
              }
          }
-@@ -484,6 +486,32 @@ impl Execute for ast::Pipeline {
+@@ -483,6 +487,33 @@ impl Execute for ast::Pipeline {
      }
  }
  
 +/// Returns how many times the ERR trap runs for a failed pipeline. A lone compound command
 +/// such as `{ ... }`, `if`, or a loop doesn't run it: the commands in it ran it. A subshell
-+/// that ends a pipeline of more than one command runs it once, and the pipeline once more.
++/// that ends a pipeline of more than one command runs it once, and the pipeline once more;
++/// under `set -e`, it runs once.
 +fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
 +    use ast::CompoundCommand as C;
 +    match (pipeline.seq.as_slice(), pipeline.seq.last()) {

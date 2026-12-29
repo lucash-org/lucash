@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index c1e1dd777b6fa622fa0a5acadc73f499ebd1ebfa..748078e8605e8987528bbbd63f118fa44bd086eb 100644
+index ed41861809e82901674409926994efb0b677dd62..c824bb5261c4420b4149b560273a1d77c67d3797 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
 @@ -287,7 +287,8 @@ pub(crate) struct CompleteCommand {
@@ -12,7 +12,7 @@ index c1e1dd777b6fa622fa0a5acadc73f499ebd1ebfa..748078e8605e8987528bbbd63f118fa4
      names: Vec<String>,
  }
  
-@@ -585,7 +586,8 @@ pub(crate) struct CompOptCommand {
+@@ -582,7 +583,8 @@ pub(crate) struct CompOptCommand {
      disabled_options: Vec<Choice<CompleteOption>>,
  
      /// If specified, scopes updates to completions of the named commands.

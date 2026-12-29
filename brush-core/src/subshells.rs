@@ -28,9 +28,10 @@ pub(crate) struct SubshellProcess {
 impl SubshellProcess {
     /// Gives a new subshell a process ID of its own.
     pub(crate) fn new() -> Self {
-        let pid = NEXT_PID.fetch_add(1, Ordering::Relaxed);
         let mailbox = Arc::new(Mailbox::default());
         let mut subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
+        let pid = NEXT_PID.load(Ordering::Relaxed);
+        NEXT_PID.store(next_subshell_pid(pid), Ordering::Relaxed);
         subshells.retain(|(_, mailbox)| mailbox.strong_count() > 0);
         subshells.push((pid, Arc::downgrade(&mailbox)));
         drop(subshells);
@@ -81,4 +82,29 @@ pub fn send(pid: ProcessId, signal: Option<TrapSignal>) -> bool {
     }
     drop(subshells);
     found
+}
+
+/// Returns the process ID that the subshell after the one with `pid` gets. After the highest
+/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a
+/// process group for those.
+const fn next_subshell_pid(pid: ProcessId) -> ProcessId {
+    if pid == ProcessId::MAX {
+        FIRST_SUBSHELL_PID
+    } else {
+        pid + 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FIRST_SUBSHELL_PID, ProcessId, next_subshell_pid};
+
+    #[test]
+    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
+        assert_eq!(
+            next_subshell_pid(FIRST_SUBSHELL_PID),
+            FIRST_SUBSHELL_PID + 1
+        );
+        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
+    }
 }

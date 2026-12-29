@@ -25,10 +25,15 @@ index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf
          if !options.all_locations {
              return;
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496941cd0fc 100644
+index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec34be10051 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -22,6 +22,18 @@ pub struct CachedPath {
+@@ -17,10 +17,63 @@ pub struct PathCache {
+ /// A path in a [`PathCache`].
+ #[derive(Clone, Debug)]
+ #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
++#[cfg_attr(feature = "serde", serde(from = "SavedPath"))]
+ pub struct CachedPath {
      path: PathBuf,
      order: u64,
      hits: usize,
@@ -44,10 +49,50 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
 +    Given,
 +    /// A search of PATH found the path.
 +    Searched,
++}
++
++/// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
++/// cache kept its order, hits, and origin.
++#[cfg(feature = "serde")]
++#[derive(serde::Deserialize)]
++#[serde(untagged)]
++enum SavedPath {
++    Entry {
++        path: PathBuf,
++        order: u64,
++        hits: usize,
++        origin: CachedOrigin,
++    },
++    Bare(PathBuf),
++}
++
++#[cfg(feature = "serde")]
++impl From<SavedPath> for CachedPath {
++    fn from(saved: SavedPath) -> Self {
++        match saved {
++            SavedPath::Entry {
++                path,
++                order,
++                hits,
++                origin,
++            } => Self {
++                path,
++                order,
++                hits,
++                origin,
++            },
++            SavedPath::Bare(path) => Self {
++                path,
++                order: 0,
++                hits: 0,
++                origin: CachedOrigin::Searched,
++            },
++        }
++    }
  }
  
- /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
-@@ -70,6 +82,11 @@ impl CachedPath {
+ impl CachedPath {
+@@ -29,6 +82,11 @@ impl CachedPath {
          &self.path
      }
  
@@ -59,7 +104,7 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
      /// Returns how many times the shell has run a command by this path.
      pub const fn hits(&self) -> usize {
          self.hits
-@@ -100,6 +117,22 @@ impl PathCache {
+@@ -59,6 +117,22 @@ impl PathCache {
      /// * `name` - The name to set.
      /// * `path` - The path to associate with the name.
      pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
@@ -82,7 +127,7 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
          self.added += 1;
          let order = self.added;
          self.cache.insert(
-@@ -108,10 +141,20 @@ impl PathCache {
+@@ -67,10 +141,20 @@ impl PathCache {
                  path,
                  order,
                  hits: 0,
@@ -103,6 +148,39 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
      /// Returns the path associated with the given name, and counts a hit on it.
      ///
      /// # Arguments
+@@ -89,7 +173,7 @@ impl PathCache {
+             .iter()
+             .map(|(name, entry)| (name.as_str(), entry))
+             .collect();
+-        entries.sort_by_key(|(_, entry)| entry.order);
++        entries.sort_by_key(|(name, entry)| (entry.order, *name));
+         entries
+     }
+ 
+@@ -114,3 +198,23 @@ impl PathCache {
+         self.cache.remove(name.as_ref()).is_some()
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
++mod tests {
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
++        use super::{CachedOrigin, PathBuf, PathCache};
++        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
++        let cache: PathCache = serde_json::from_value(saved)?;
++        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
++        let entries = cache.entries();
++        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
++        assert_eq!(names, ["cat", "ls"]);
++        let searched =
++            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
++        assert!(entries.iter().all(searched));
++        Ok(())
++    }
++}
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
 index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c814413aaa53b6 100644
 --- a/brush-core/src/shell/fs.rs
@@ -181,10 +259,10 @@ index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c81441
      /// the command would: a name with a path separator is a path, relative to the
      /// working directory; any other is looked up in `PATH`, as
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 51d6218149d87bda4433539b3dea70e1de7a579f..15424d270984d8c4a843a9963033c9cc4d885c72 100644
+index b8cca1b6001b213c8db31f316994cfc92a087306..ef36a620d61b7bc227fdb420fae96ed3bfa80742 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -247,7 +247,6 @@ cases:
+@@ -246,7 +246,6 @@ cases:
        prog
  
    - name: "relative PATH entry is hashed as bash hashes it"

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 1b454f4b1e57832bd6a1b2105896fb0181454981..667a1b0e11fcea369c7770674c0495284fd231b5 100644
+index 43b53679f16a65e4c51f7b17691a0decbaa4cb12..de0e50f58b220b6912b0083a96f328b510615836 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
-@@ -180,6 +180,7 @@ impl WaitCommand {
+@@ -178,6 +178,7 @@ impl WaitCommand {
          if self.ids.is_empty() {
              context.shell.jobs_mut().take_completed_jobs();
          }
@@ -11,10 +11,10 @@ index 1b454f4b1e57832bd6a1b2105896fb0181454981..667a1b0e11fcea369c7770674c049528
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5574db25755c96488c0b683459a2f780ef69dee6..f00eed5ff3233e8373bb243aa020048cfaf5b9b8 100644
+index 6346ab145fb5314fcdc8b1334c047edbab239abf..9e2fdf286dcd5b8da2ce6acc97a8a7511fb227af 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1150,11 +1150,13 @@ impl Execute for ast::CoprocessCommand {
+@@ -1151,11 +1151,13 @@ impl Execute for ast::CoprocessCommand {
              }
          });
  
@@ -31,7 +31,7 @@ index 5574db25755c96488c0b683459a2f780ef69dee6..f00eed5ff3233e8373bb243aa020048c
  
          // Fill out the fd variable.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f11074fe6be2 100644
+index 11132b4a2032f22d6468dc0b150c22419833e7f3..fae8083e5143ade7c5a95f0c44f7c9d8f0476fc1 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -85,6 +85,9 @@ pub struct JobManager {
@@ -44,15 +44,15 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
  }
  
  /// Represents a task that is part of a job.
-@@ -233,6 +236,7 @@ impl JobManager {
-         };
-         let job = self.jobs.remove(index);
+@@ -237,6 +240,7 @@ impl JobManager {
+             previous.annotation = JobAnnotation::Current;
+         }
          self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
 +        self.waited_coprocesses.extend(job.coprocess);
          true
      }
  
-@@ -393,7 +397,9 @@ impl JobManager {
+@@ -395,7 +399,9 @@ impl JobManager {
          let mut i = 0;
          while i != self.jobs.len() {
              if self.jobs[i].tasks.is_empty() {
@@ -63,7 +63,7 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
              } else {
                  i += 1;
              }
-@@ -480,6 +486,9 @@ pub struct Job {
+@@ -481,6 +487,9 @@ pub struct Job {
  
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
@@ -73,7 +73,7 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
  }
  
  impl Display for Job {
-@@ -516,6 +525,7 @@ impl Job {
+@@ -517,6 +526,7 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,

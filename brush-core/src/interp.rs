@@ -90,8 +90,6 @@ impl ExecutionParameters {
     }
 
     fn refresh_process_group_policy(&mut self, monitor: bool) {
-        // Default parameters follow `set -m` and `set +m` within a script or
-        // submission. An assignment to the public field can override them.
         if self.default_process_group_policy == Some(self.process_group_policy) {
             self.set_default_process_group_policy(monitor);
         }
@@ -412,14 +410,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
         result
     });
 
-    shell.jobs_mut().add_background(
-        jobs::Job::new(
-            [jobs::JobTask::Internal(join_handle)],
-            ao_list.to_string(),
-            jobs::JobState::Running,
-        )
-        .with_abort(abort, processes),
+    let job = jobs::Job::new(
+        [jobs::JobTask::Internal(join_handle)],
+        ao_list.to_string(),
+        jobs::JobState::Running,
     )
+    .with_abort(abort, processes, shell.options());
+    shell.jobs_mut().add_background(job)
 }
 
 #[async_trait::async_trait]
@@ -500,7 +497,6 @@ impl Execute for ast::Pipeline {
         };
         let mut params = params.clone();
 
-        // The ERR trap runs for the pipeline only if it was set when the pipeline started.
         let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
 
         // If this pipeline is negated, suppress errexit for commands within it
@@ -525,14 +521,17 @@ impl Execute for ast::Pipeline {
         let (mut result, foreground_interrupted) =
             Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
 
-        // Negation tests a completed pipeline's status. It cannot change the
-        // status of a control transfer such as exit or return.
-        if self.bang && result.is_normal_flow() {
+        if self.bang
+            && matches!(
+                result.next_control_flow,
+                crate::ExecutionControlFlow::Normal
+                    | crate::ExecutionControlFlow::BreakLoop { .. }
+                    | crate::ExecutionControlFlow::ContinueLoop { .. }
+            )
+        {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 
-        // Like bash, a compound command other than a subshell or a test fails only through a
-        // command whose own failure was checked or ignored, so it's not checked again.
         let checked = !self.bang
             && !matches!(
                 self.seq.as_slice(),
@@ -575,8 +574,6 @@ impl Execute for ast::Pipeline {
             && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
         {
             shell.set_last_exit_status(result.exit_code.into());
-            // The trap runs at the pipeline boundary. Its own commands must
-            // not replace the pipeline statuses visible to the caller.
             let stages = shell.last_pipeline_statuses().to_vec();
             let trap = shell.invoke_trap_handler(signal, &params).await;
             *shell.last_pipeline_statuses_mut() = stages;
@@ -601,6 +598,8 @@ impl Execute for ast::Pipeline {
         // `: | exit 3` comes back here as a plain failed status.
         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && checked {
             let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
+            let errexit = shell.options().exit_on_nonzero_command_exit;
+            let runs = if errexit { runs.min(1) } else { runs };
             for _ in 0..runs {
                 let trap_result = shell
                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
@@ -613,7 +612,6 @@ impl Execute for ast::Pipeline {
                     break;
                 }
 
-                // A `break` or `continue` takes effect too, and keeps the pipeline's status.
                 if trap_result.is_break() || trap_result.is_continue() {
                     result.next_control_flow = trap_result.next_control_flow;
                     break;
@@ -656,7 +654,8 @@ impl Execute for ast::Pipeline {
 
 /// Returns how many times the ERR trap runs for a failed pipeline. A lone compound command
 /// such as `{ ... }`, `if`, or a loop doesn't run it: the commands in it ran it. A subshell
-/// that ends a pipeline of more than one command runs it once, and the pipeline once more.
+/// that ends a pipeline of more than one command runs it once, and the pipeline once more;
+/// under `set -e`, it runs once.
 fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
     use ast::CompoundCommand as C;
     match (pipeline.seq.as_slice(), pipeline.seq.last()) {
@@ -771,10 +770,19 @@ async fn spawn_pipeline_processes(
                 && shell.options().run_last_pipeline_cmd_in_current_shell
                 && !shell.options().enable_job_control);
 
-        // A simple command in a shell of its own has its DEBUG trap run in this shell first.
-        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
-            let text = commands::simple_command_text(simple);
-            let _ = shell.before_command(text, params).await;
+        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command)
+            && let Some(debug_result) = shell
+                .result_before_command(commands::simple_command_text(simple), params)
+                .await
+        {
+            let exit = debug_result.is_exit();
+            spawn_results.push_back(debug_result.into());
+            if exit {
+                return Ok(spawn_results);
+            }
+            pipe_readers.pop();
+            pipe_writers.pop();
+            continue;
         }
 
         // Set up parameters appropriate for this command.
@@ -798,7 +806,6 @@ async fn spawn_pipeline_processes(
         };
 
         let pipeline_context = if !run_in_current_shell {
-            // The first external process leads the group, even after a builtin.
             if process_group_id.is_some() {
                 cmd_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
             }
@@ -843,6 +850,28 @@ async fn spawn_pipeline_processes(
     }
 
     Ok(spawn_results)
+}
+
+/// Turns the error with which a function substitution ends with `exit`, `break`, or `continue`
+/// back into its result, for the command that holds the substitution.
+fn with_substitution_flow<T: From<ExecutionResult>>(
+    result: Result<T, error::Error>,
+) -> Result<T, error::Error> {
+    let Err(error) = result else {
+        return result;
+    };
+    match *error.kind() {
+        error::ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code)
+        | error::ErrorKind::EvalError(arithmetic::EvalError::SubstitutionFlow(
+            next_control_flow,
+            exit_code,
+        )) => Ok(ExecutionResult {
+            next_control_flow,
+            exit_code,
+        }
+        .into()),
+        _ => Err(error),
+    }
 }
 
 /// Applies a SIGINT that reached the foreground job alone.
@@ -917,8 +946,10 @@ async fn wait_for_pipeline_processes_and_update_status(
         let separate_group = matches!(&child,
             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
         let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
-        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
-        let child_process = pipeline.seq.len() > 1 || program;
+        let lastpipe = shell.options().run_last_pipeline_cmd_in_current_shell
+            && !shell.options().enable_job_control;
+        let in_shell = process_spawn_results.is_empty() && lastpipe;
+        let child_process = program || (pipeline.seq.len() > 1 && !in_shell);
         let (wait_result, signal) = if let Some(programs) = &params.job_processes {
             wait_in_background_job(child, programs).await?
         } else if stopped_children.is_empty() {
@@ -1017,7 +1048,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
         pipeline_context.shell.set_current_cmd(self);
 
         match self {
-            Self::Simple(simple) => simple.execute_in_pipeline(pipeline_context, params).await,
+            Self::Simple(simple) => {
+                with_substitution_flow(simple.execute_in_pipeline(pipeline_context, params).await)
+            }
             Self::Compound(compound, redirects) => {
                 // Set up any additional redirects.
                 if let Some(redirects) = redirects {
@@ -1034,7 +1067,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                         Ok(ExecutionSpawnResult::StartedTask(task.await))
                     }
                     commands::ShellForCommand::ParentShell(shell) => {
-                        match compound.execute(shell, &params).await {
+                        match with_substitution_flow(compound.execute(shell, &params).await) {
                             Err(e) if redirects.is_some() => {
                                 Err(e.report_on(shell, params.stderr(shell)))
                             }
@@ -1089,9 +1122,10 @@ impl Execute for ast::CompoundCommand {
             Self::ArithmeticForClause(a) => a.execute(shell, params).await,
             Self::Coprocess(c) => c.execute(shell, params).await,
             Self::ExtendedTest(e) => {
-                let _ = shell
-                    .before_command(commands::extended_test_text(e), params)
-                    .await;
+                let text = commands::extended_test_text(e);
+                if let Some(result) = shell.result_before_command(text, params).await {
+                    return Ok(result);
+                }
                 let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                 Ok(ExecutionResult::new(result))
             }
@@ -1128,7 +1162,6 @@ impl Execute for ast::CoprocessCommand {
         let (stdin_reader, stdin_writer) = sys::pipes::pipe()?;
         let (stdout_reader, stdout_writer) = sys::pipes::pipe()?;
 
-        // Crete a subshell that the coprocess will own and run in.
         let mut child_shell = shell.clone();
         child_shell.options_mut().interactive = false;
 
@@ -1179,7 +1212,7 @@ impl Execute for ast::CoprocessCommand {
             format!("coproc {name}"),
             jobs::JobState::Running,
         )
-        .with_abort(abort, processes);
+        .with_abort(abort, processes, shell.options());
         job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
         let job = shell.jobs_mut().add_background(job);
         let job_id = job.pid().unwrap_or_default();
@@ -1221,7 +1254,9 @@ impl Execute for ast::ForClauseCommand {
         let mut shell = shell.enter_loop();
         let text = commands::for_text(self);
         for value in expanded_values {
-            let _ = shell.before_command(text.clone(), params).await;
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text.clone(), params).await {
+                return Ok(exit);
+            }
 
             if shell.options().print_commands_and_arguments {
                 if let Some(unexpanded_values) = &self.values {
@@ -1285,9 +1320,12 @@ impl Execute for ast::CaseClauseCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let _ = shell
-            .before_command(commands::case_text(self), params)
-            .await;
+        if let Some(result) = shell
+            .result_before_command(commands::case_text(self), params)
+            .await
+        {
+            return Ok(result);
+        }
 
         // N.B. One would think it makes sense to trace the expanded value being switched
         // on, but that's not it.
@@ -1470,9 +1508,12 @@ impl Execute for ast::ArithmeticCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let _ = shell
-            .before_command(commands::arithmetic_text(self), params)
-            .await;
+        if let Some(result) = shell
+            .result_before_command(commands::arithmetic_text(self), params)
+            .await
+        {
+            return Ok(result);
+        }
         let value = match self.expr.eval(shell, params, true).await {
             Ok(value) => value,
             Err(err) => return arithmetic_command_failure(shell, params, err),
@@ -1487,6 +1528,16 @@ impl Execute for ast::ArithmeticCommand {
 
         Ok(result)
     }
+}
+
+/// Runs the DEBUG trap before a part of a loop, and returns the result of an `exit` in it.
+async fn exit_in_debug_trap(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    text: String,
+    params: &ExecutionParameters,
+) -> Option<ExecutionResult> {
+    let result = shell.before_command(text, params).await.ok()?;
+    result.is_exit().then_some(result)
 }
 
 /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
@@ -1504,6 +1555,9 @@ fn arithmetic_command_failure(
     ) {
         return Err(error::Error::from(err).into_fatal());
     }
+    if matches!(err, arithmetic::EvalError::SubstitutionFlow(..)) {
+        return Err(err.into());
+    }
     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
     let result = ExecutionResult::general_error();
     shell.set_last_exit_status(result.exit_code.into());
@@ -1519,9 +1573,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
     ) -> Result<ExecutionResult, error::Error> {
         let mut result = ExecutionResult::success();
         let part_text = commands::arithmetic_for_part_text;
-        let _ = shell
-            .before_command(part_text(self.initializer.as_ref()), params)
-            .await;
+        if let Some(exit) =
+            exit_in_debug_trap(shell, part_text(self.initializer.as_ref()), params).await
+        {
+            return Ok(exit);
+        }
         if let Some(initializer) = &self.initializer
             && let Err(err) = initializer.eval(shell, params, true).await
         {
@@ -1530,9 +1586,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
 
         let mut shell = shell.enter_loop();
         loop {
-            let _ = shell
-                .before_command(part_text(self.condition.as_ref()), params)
-                .await;
+            let text = part_text(self.condition.as_ref());
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text, params).await {
+                return Ok(exit);
+            }
             if let Some(condition) = &self.condition {
                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                 if !condition.value.is_empty() {
@@ -1557,9 +1614,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
                 break;
             }
 
-            let _ = shell
-                .before_command(part_text(self.updater.as_ref()), params)
-                .await;
+            let text = part_text(self.updater.as_ref());
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text, params).await {
+                return Ok(exit);
+            }
             if let Some(updater) = &self.updater
                 && let Err(err) = updater.eval(&mut shell, params, true).await
             {
@@ -1622,8 +1680,6 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         mut context: PipelineExecutionContext<'_, SE>,
         mut params: ExecutionParameters,
     ) -> Result<ExecutionSpawnResult, error::Error> {
-        // The DEBUG trap runs before the words expand and before the redirections apply. A
-        // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
             let text = commands::simple_command_text(self);
             let debug_result = shell.before_command(text, &params).await;
@@ -1660,7 +1716,6 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                 CommandPrefixOrSuffixItem::IoRedirect(redirect) => {
                     if let Err(e) = setup_redirect(&mut context.shell, &mut params, redirect).await
                     {
-                        // In POSIX mode, a redirection error of a special builtin is fatal.
                         if context.shell.options().posix_mode
                             && let Some(CommandArg::String(name)) = args.first()
                             && context
@@ -1749,6 +1804,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                                     && r.declaration_role() == builtins::DeclarationRole::Utility
                             });
 
+                    let next_args = match context.shell.funcs().get("unset") {
+                        Some(_) => next_args,
+                        None => quote_unset_subscripts(&args, &arg.value, next_args),
+                    };
                     let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
                     args.append(&mut next_args);
                 }
@@ -1880,7 +1939,11 @@ async fn execute_command(
             Some(EnvironmentScope::Command),
             EnvironmentScope::Command,
         )
-        .await?;
+        .await
+        .map_err(|err| match err.kind() {
+            error::ErrorKind::ReadonlyVariable => err,
+            _ => err.into_line_abandoning(),
+        })?;
     }
 
     if shell.options().print_commands_and_arguments {
@@ -2104,23 +2167,25 @@ async fn apply_assignment(
         }
     }
 
-    // The keys of a compound value for an indexed array are arithmetic.
     if let ShellValueLiteral::Array(literal) = &mut new_value
         && !shell
             .env()
             .get(variable_name)
-            .is_some_and(|(_, var)| var.value().is_associative_array())
+            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
     {
         shell.evaluate_indexed_keys(params, literal).await?;
     }
 
     // A variable with the integer attribute takes the arithmetic value of each value. A
-    // readonly one refuses the value without an evaluation.
-    if shell
-        .env()
-        .get(variable_name)
-        .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
-    {
+    // readonly one refuses the value without an evaluation, and one for a single command keeps
+    // its text.
+    let integer = (shell.env().get(variable_name))
+        .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+        .map(|(_, var)| var.value().is_associative_array());
+    if let (None, Some(associative)) = (required_scope, integer) {
+        if associative {
+            new_value.pair_associative_words();
+        }
         shell.evaluate_integer_values(&mut new_value)?;
     }
 
@@ -2136,7 +2201,6 @@ async fn apply_assignment(
             .is_some_and(|(_, var)| var.is_readonly())
     {
         let err = error::Error::from(error::ErrorKind::ReadonlyVariable);
-        // In POSIX mode, the error drops the rest of the line, and the command doesn't run.
         if shell.options().posix_mode {
             return Err(err.into_line_abandoning());
         }
@@ -2612,6 +2676,37 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
 }
 
 // Sizes depend on the platform's types, so they're only checked where they were measured.
+/// Returns the expanded fields of a word of an `unset` command, with the subscript of each
+/// `name[...]` field in single quotes when the source wrote the word as `name[...]`. As in
+/// bash, the expansion of such a word is the only expansion of its subscript, and `unset`
+/// doesn't expand it again. `unset -f` names a function, and keeps the word as it is.
+fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) -> Vec<String> {
+    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset")
+        && !args.iter().any(|arg| {
+            matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
+        });
+    let names_an_element = word
+        .split_once('[')
+        .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
+    if !is_unset || !names_an_element {
+        return fields;
+    }
+    fields
+        .into_iter()
+        .map(|field| {
+            match field
+                .strip_suffix(']')
+                .and_then(|text| text.split_once('['))
+            {
+                Some((name, subscript)) => {
+                    std::format!("{name}['{}']", subscript.replace('\'', r"'\''"))
+                }
+                None => field,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[cfg(target_os = "linux")] // ast-grep-ignore: platform-cfg-outside-sys
 #[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]

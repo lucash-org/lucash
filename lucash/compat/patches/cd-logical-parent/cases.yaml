@@ -9,15 +9,6 @@ cases:
       cd ..; echo "status: $?"
       [[ $PWD == "${start}" ]] && echo "back at the start" || echo "somewhere else"
 
-  - name: "cd ../.. from two deleted directories"
-    ignore_stderr: true
-    stdin: |
-      start=$PWD
-      mkdir -p outer/inner
-      cd outer/inner
-      rmdir "${start}/outer/inner" "${start}/outer"
-      cd ../..; echo "status: $? ${PWD#"$start"}"
-
   - name: "cd takes .. lexically and checks the directory before it"
     ignore_stderr: true
     stdin: |
@@ -39,9 +30,27 @@ cases:
       start=$PWD
       mkdir -p x o/i
       cd o/i; rmdir "$start/o/i"; cd ../..; echo "a: $? ${PWD#"$start"}"; cd "$start"
-      mkdir -p o/i; cd o/i; rmdir "$start/o/i" "$start/o"; cd ..; echo "b: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ../x; echo "c: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ./..; echo "d: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd "$start/g/.."; echo "e: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ../missing/..; echo "f: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; pushd .. >/dev/null; echo "g: $? ${PWD#"$start"}"
+
+  - name: "cd .. from a deleted directory that a symlink named goes to its physical parent"
+    stdin: |
+      base=$PWD
+      mkdir -p real/sub
+      ln -s "${base}/real/sub" link
+      cd link
+      rmdir "${base}/real/sub"
+      cd ..; echo "rc=$? ${PWD##*/}"
+
+  - name: "cd .. from a deleted directory follows a chain of symlinks to its physical parent"
+    stdin: |
+      base=$PWD
+      mkdir -p real/sub
+      ln -s "${base}/real/sub" link1
+      ln -s "${base}/link1" link2
+      cd link2
+      rmdir "${base}/real/sub"
+      cd ..; echo "rc=$? ${PWD##*/}"

@@ -291,6 +291,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
             last_stopwatch_time: std::time::SystemTime::now(),
             started: std::time::SystemTime::now(),
             last_stopwatch_offset: 0,
+            globignore_seen: None,
             parser_impl: crate::parser::ParserImpl::default(),
             key_bindings: None,
             history: None,

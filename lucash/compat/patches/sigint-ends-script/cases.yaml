@@ -29,6 +29,6 @@ cases:
   - name: "SIGINT ends a shell blocked in read, after its EXIT trap"
     stdin: |
       trap 'echo exit-trap' EXIT
-      sh -c 'sleep 0.3; kill -INT $PPID' &
+      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -INT $PPID' &
       read -r x < <(sleep 1; echo line)
       echo "after x=$x"

@@ -33,3 +33,39 @@ cases:
       # bash does not set _ in the child's env for exec; the child inherits
       # the parent's _ value.
       (exec $(which env)) | grep '^_='
+
+  - name: "exec of a program in a subshell runs no EXIT trap of the subshell"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo trap' EXIT; exec sh -c 'echo child'); echo "s=$?"
+      (trap 'echo trap' EXIT; exec false); echo "s=$?"
+      (trap 'echo trap' EXIT; exec ./missing-program); echo "s=$?"
+      (shopt -s execfail; trap 'echo trap' EXIT; exec ./missing-program; echo "kept=$?"); echo "s=$?"
+
+  - name: "exec of a command name that is not found in a subshell runs its EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo trap' EXIT; exec no_such_command_xyz); echo "s=$?"
+
+  - name: "A failed exec of a program that ends the shell runs no EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo after
+
+  - name: "A failed exec that execfail keeps leaves the EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      shopt -s execfail
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo "kept=$?"
+
+  - name: "A failed exec in a subshell reports its error on the standard error of the subshell"
+    stdin: |
+      (exec ./missing-program 2>/dev/null); echo "s=$?"
+      (exec 2>/dev/null; exec ./missing-program); echo "s=$?"
+      (exec ./missing-program 2>err.txt); echo "s=$?"
+      [ -s err.txt ] && echo "reported to the file"
+      rm -f err.txt

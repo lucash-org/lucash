@@ -925,17 +925,15 @@ peg::parser! {
             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
             !brace_expr() !stop_condition() "{" {}
 
-        // Text with paired braces, in which quotes, backslashes, and command substitutions
-        // quote.
         rule brace_paired_text() =
             "{" brace_paired_text()* "}" /
             "$(" paren_paired_text()* ")" /
             quoted_paired_text() /
             [^'{' | '}' | '\\' | '\'' | '"' | '`']
 
-        // Text with paired parentheses, in which quotes and backslashes quote.
         rule paren_paired_text() =
             "(" paren_paired_text()* ")" /
+            "${" brace_paired_text()* "}" /
             quoted_paired_text() /
             [^'(' | ')' | '\\' | '\'' | '"' | '`']
 
@@ -1145,8 +1143,6 @@ peg::parser! {
         pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
             runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
 
-        // The word of `${param:-word}` in a here doc body or a prompt with its own quotes
-        // removed, so that what they held joins the text around them, as in `$"name"`.
         pub(crate) rule quotes_joined_text() -> String =
             runs:quotes_joined_run()* ![_] { runs.concat() }
 
@@ -1154,7 +1150,6 @@ peg::parser! {
             "\"" pieces:quotes_joined_piece(true)* "\""? { pieces.concat() } /
             quotes_joined_piece(false)
 
-        // Between the quotes, a backslash escapes any character.
         rule quotes_joined_piece(quoted: bool) -> String =
             s:$(dollar_sign_word_piece()) { s.to_owned() } /
             "\\" c:$([^ '$' | '`' | '\\' | '"' | '}' | '\n']) {? if quoted { Ok(c.to_owned()) } else { Err("kept") } } /
@@ -1267,10 +1262,11 @@ peg::parser! {
         // at every enclosing level, taking time exponential in the nesting depth.
         #[cache]
         rule parameter_expansion() -> WordPiece =
-            "${" reply:"|"? &(['|' | ' ' | '\t' | '\n']) command:function_substitution_body() "}" {
+            "${" reply:("|" { true } / &[' ' | '\t' | '\n'] { false })
+                command:function_substitution_body() "}" {
                 WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
                     command: command.to_owned(),
-                    reply: reply.is_some(),
+                    reply,
                 })
             } /
             "${" e:parameter_expression() "}" {
@@ -1286,7 +1282,6 @@ peg::parser! {
         // As in bash, these always start an expansion, whose end the tokenizer finds (so it
         // always does, in a word the tokenizer accepted). If none parses, the text is malformed
         // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
-        // A malformed `${...}` is a bad substitution in bash too (#540).
         rule expansion_opener() = "$" ['(' | '[' | '{']
 
         rule parameter_expression() -> ParameterExpr =
@@ -1382,7 +1377,6 @@ peg::parser! {
                 ParameterExpr::ToggleCaseFirstChar { parameter, indirect, pattern }
             }
 
-        // A `!` not followed by a parameter (or followed by `-`) is the `$!` parameter.
         rule parameter_indirection() -> bool =
             non_posix_extensions_enabled() "!" !"-" &parameter() { true } /
             { false }
@@ -1450,7 +1444,6 @@ peg::parser! {
             }
         }}
 
-        // The command of a function substitution, through the `}` that ends it.
         rule function_substitution_body() -> &'input str = #{|input, pos| {
             let rest = input.split_at(pos).1;
             match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {
@@ -1462,7 +1455,6 @@ peg::parser! {
         rule backquoted_command() -> String =
             chars:(backquoted_char()*) { backquoted_text(chars) }
 
-        // In backquotes right within double quotes, a backslash before `"` is removed too.
         rule double_quoted_backquoted_command() -> String =
             chars:(("\\" s:$("\"") { s } / backquoted_char())*) { backquoted_text(chars) }
 

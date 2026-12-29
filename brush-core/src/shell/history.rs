@@ -82,6 +82,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// - `ignoreboth`: both of those.
     /// - `erasedups`: first remove any earlier entries the same as it.
     pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
+        if !self.options.save_multiline_cmds_in_history && command.contains('\n') {
+            for line in command.lines().filter(|line| !line.trim().is_empty()) {
+                self.add_to_history(line)?;
+            }
+            return Ok(());
+        }
         let options = &self.options;
         let joined = (options.save_multiline_cmds_in_history
             && !options.embed_newlines_in_multiline_cmds_in_history)
@@ -104,6 +110,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(());
         };
         history.has_current_line = false;
+        history.replaced_line = false;
         if !self.options.enable_command_history {
             return Ok(());
         }
@@ -146,7 +153,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
 
 /// Joins the lines of a command as `cmdhist` does: a newline that ends a command becomes
 /// `; `, and one after a word or an operator that needs more of the command becomes a space.
-/// A command with a here doc keeps its newlines.
+/// A command keeps its newlines up to the end of its first here docs, and the lines after
+/// them are joined.
 fn join_command_lines(command: &str) -> String {
     use brush_parser::Token;
     let tokens = brush_parser::tokenize_str(command).unwrap_or_default();
@@ -154,7 +162,7 @@ fn join_command_lines(command: &str) -> String {
     for (index, token) in tokens.iter().enumerate() {
         match token {
             Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
-                return command.to_owned();
+                return join_after_here_docs(command, tokens.get(index..).unwrap_or_default());
             }
             Token::Operator(op, span) if op == "\n" => {
                 let at = span.start.byte_offset;
@@ -178,13 +186,68 @@ fn join_command_lines(command: &str) -> String {
     joined + &drop_continuations(command.get(copied..).unwrap_or_default())
 }
 
-/// Removes each backslash newline outside single quotes, as bash's history does.
+/// Keeps the text up to the end of the here docs whose operators start the given tokens on
+/// one line, with a newline after them, and joins the lines after them with a space before.
+fn join_after_here_docs(command: &str, tokens: &[brush_parser::Token]) -> String {
+    use brush_parser::Token;
+    let Some(Token::Operator(_, first)) = tokens.first() else {
+        return command.to_owned();
+    };
+    let start = first.start.byte_offset;
+    let line_end = command
+        .get(start..)
+        .and_then(|rest| rest.find('\n'))
+        .map_or(command.len(), |newline| start + newline + 1);
+    let mut end = line_end;
+    for pair in tokens.windows(2) {
+        let [Token::Operator(op, span), Token::Word(word, _)] = pair else {
+            continue;
+        };
+        if span.start.byte_offset >= line_end {
+            break;
+        }
+        if op.starts_with("<<") && op != "<<<" {
+            let delimiter = brush_parser::unquote_str(word);
+            end = here_doc_end(command, end, &delimiter, op == "<<-");
+        }
+    }
+    let (head, rest) = command.split_at(end.min(command.len()));
+    let head = format!("{}\n", head.trim_end_matches('\n'));
+    if rest.trim().is_empty() {
+        return head;
+    }
+    format!("{head} {}", join_command_lines(rest))
+}
+
+/// Returns the offset after the line at or after `from` that ends a here doc with `delimiter`.
+fn here_doc_end(command: &str, from: usize, delimiter: &str, strip_tabs: bool) -> usize {
+    let mut offset = from;
+    for line in command
+        .get(from..)
+        .unwrap_or_default()
+        .split_inclusive('\n')
+    {
+        offset += line.len();
+        let text = line.trim_end_matches('\n');
+        let text = if strip_tabs {
+            text.trim_start_matches('\t')
+        } else {
+            text
+        };
+        if text == delimiter {
+            break;
+        }
+    }
+    offset
+}
+
+/// Removes each backslash newline outside quotes, as bash's history does.
 fn drop_continuations(text: &str) -> String {
     let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match (quote, c) {
-            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
+            (None, '\\') if chars.peek() == Some(&'\n') => {
                 chars.next();
                 continue;
             }

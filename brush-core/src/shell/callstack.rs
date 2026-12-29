@@ -124,7 +124,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         };
         self.call_stack.set_loop_depth(0);
 
-        // The function doesn't see a trap that it doesn't inherit, until it returns.
         let traced = function.is_traced();
         let hidden_traps = crate::traps::uninherited_traps(&self.options)
             .filter(|signal| {
@@ -150,6 +149,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// in it can't leave.
     pub(crate) const fn start_outside_loops(&mut self) {
         self.call_stack.set_loop_depth(0);
+    }
+
+    /// Enters the command of a function substitution on the shell, with its own scope for local
+    /// variables but no frame, until the returned guard is dropped.
+    pub(crate) fn enter_function_substitution(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_function_substitution_depth(1);
+        self.env.push_scope(env::EnvironmentScope::Local);
+        let scopes = self.env.scope_depth();
+        ShellGuard::new(self, Leave::FunctionSubstitution { scopes })
+    }
+
+    /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
+    pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_eval_depth(1);
+        ShellGuard::new(self, Leave::Eval)
     }
 
     /// Enters the body of a loop on the shell, until the returned guard is dropped.
@@ -248,6 +262,10 @@ enum Leave {
     Loop {
         loops: usize,
     },
+    Eval,
+    FunctionSubstitution {
+        scopes: usize,
+    },
 }
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
@@ -312,7 +330,6 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
 
 impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
     fn drop(&mut self) {
-        // A trap that the function didn't see comes back, unless the function set a new one.
         for hidden in std::mem::take(&mut self.hidden_traps) {
             self.shell.traps.restore(hidden);
         }
@@ -359,6 +376,14 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
             Leave::Loop { loops } => {
                 self.shell.call_stack.set_loop_depth(loops);
                 true
+            }
+            Leave::Eval => {
+                self.shell.call_stack.change_eval_depth(-1);
+                true
+            }
+            Leave::FunctionSubstitution { scopes } => {
+                self.shell.call_stack.change_function_substitution_depth(-1);
+                self.pop_scope(scopes, env::EnvironmentScope::Local)
             }
         };
 

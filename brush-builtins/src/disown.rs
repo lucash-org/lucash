@@ -33,6 +33,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
         if self.job_specs.is_empty() && (self.all_jobs || self.running_jobs_only) {
+            for job in &mut context.shell.jobs_mut().jobs {
+                let _ = job.note_final_status();
+            }
             let kept = |job: &jobs::Job| {
                 self.keep_in_table
                     || (self.running_jobs_only && !matches!(job.state, jobs::JobState::Running))
@@ -47,6 +50,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
         } else {
             self.job_specs
         };
+        let mut ids = Vec::with_capacity(specs.len());
         for spec in specs {
             let table = context.shell.jobs_mut();
             let Some(id) = table.resolve_job_spec(&spec).map(|job| job.id) else {
@@ -59,8 +63,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
                 result = ExecutionResult::general_error();
                 continue;
             };
-            if !self.keep_in_table {
-                table.remove_job(id);
+            ids.push(id);
+        }
+        if !self.keep_in_table {
+            for id in ids {
+                context.shell.jobs_mut().remove_job(id);
             }
         }
         Ok(result)

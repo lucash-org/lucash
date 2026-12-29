@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index bff565a99f4f69675e7bcbe525403496941cd0fc..fc11c697bad4b0dc914a551748c5ac2187b5b9b6 100644
+index 40f4fb29265f3df3bdc67609453f8ec34be10051..cecb79489a0ad1141a21a80331433eafdb3f289d 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
 @@ -34,6 +34,9 @@ pub enum CachedOrigin {
@@ -13,7 +13,7 @@ index bff565a99f4f69675e7bcbe525403496941cd0fc..fc11c697bad4b0dc914a551748c5ac21
  
  /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b8060270b77 100644
+index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..dba8b2496f8e618a33939d432844ce6a383be4ed 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
 @@ -171,11 +171,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -31,7 +31,7 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
              Some(found_path)
          } else {
              None
-@@ -229,14 +227,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -229,14 +227,35 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
  
          let found_path = self.resolve_command_in_path(&name)?;
@@ -40,6 +40,9 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
 -            found_path,
 -            CachedOrigin::Searched,
 -        );
++        if let Some((crate::env::EnvironmentScope::Command, _)) = self.env().get("PATH") {
++            return Some(found_path);
++        }
 +        let origin = self.search_origin(&found_path);
 +        self.program_location_cache
 +            .set_with_origin(name.as_str(), found_path, origin);
@@ -69,7 +72,7 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
      /// Returns the path that the hash table gives for the command `name`, as the shell runs
      /// it. A path that a search found through a relative PATH entry is given from the working
      /// directory, such as `./bin/prog`, and is left out once no file has it there.
-@@ -247,6 +263,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -247,6 +266,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
          let entry = self.program_location_cache.entry(name)?;
          let path = entry.path();
@@ -84,10 +87,10 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
              return Some(path.to_owned());
          }
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948b34d7d2e 100644
+index ef36a620d61b7bc227fdb420fae96ed3bfa80742..0ae007f4bbe5f94c5b9c82291dfaf79778f9a408 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -123,7 +123,6 @@ cases:
+@@ -122,7 +122,6 @@ cases:
        type only-here
  
    - name: "command found through an empty PATH entry is searched for again after cd"
@@ -95,7 +98,7 @@ index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948
      test_files:
        - path: "a/prog"
          executable: true
-@@ -152,7 +151,6 @@ cases:
+@@ -151,7 +150,6 @@ cases:
        done
  
    - name: "PATH entry for the working directory written another way"
@@ -103,7 +106,7 @@ index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948
      test_files:
        - path: "a/prog"
          executable: true
-@@ -193,7 +191,6 @@ cases:
+@@ -192,7 +190,6 @@ cases:
        prog
  
    - name: "PATH entry starting with a dot is the working directory only if it's the same"

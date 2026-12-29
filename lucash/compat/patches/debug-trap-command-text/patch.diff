@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index fec5a99d9ae2c95790bf335e91375be215459828..d8c86473ce00ba9cbc7013b83c0d15d51b5abe04 100644
+index 0d1cfa4e2bb05e58fba471a1123f2cf9a054184d..a7530742a989b38cca9431f0c8079453d99eee5b 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -2,7 +2,7 @@
@@ -214,7 +214,7 @@ index 0000000000000000000000000000000000000000..c2741d03c640fbba6493b3839b223aae
 +        .collect()
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bd40cba5aaac51e6ca56ec38bb0cf5dfc199df8f..4cb84bd8e118e1be6296417c06ccf9a4ddd93d6c 100644
+index 81343b6076db81c600bd37be9fab6aa2dfd2acfd..b8a84c2bfb8738d4daed97950f557414aebc9ccf 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1211,6 +1211,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma

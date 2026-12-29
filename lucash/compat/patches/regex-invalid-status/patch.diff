@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index bde244455820ecde0f4345b2998c0052f4292213..caaaa42d74d026d2575c3d89923e83be4210ebb5 100644
+index 92819b3764f0e35b41d76e5d6d556a274640f4bf..3255122e133d9a96bfc270e963ce8bdae18d88fd 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -13,38 +13,56 @@ use crate::{
@@ -74,7 +74,7 @@ index bde244455820ecde0f4345b2998c0052f4292213..caaaa42d74d026d2575c3d89923e83be
  async fn apply_unary_predicate(
      op: &ast::UnaryPredicate,
      operand: &ast::Word,
-@@ -261,9 +279,10 @@ async fn apply_binary_predicate(
+@@ -299,9 +317,10 @@ async fn apply_binary_predicate(
              let (matches, captures) = match regex.matches(s.as_str()) {
                  Ok(Some(captures)) => (true, captures),
                  Ok(None) => (false, vec![]),
@@ -89,10 +89,10 @@ index bde244455820ecde0f4345b2998c0052f4292213..caaaa42d74d026d2575c3d89923e83be
                      tracing::warn!("error using regex: {}", e);
                      (false, vec![])
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bbfdc4e1979d66ba02a0d292eef4298d6d2808c6..d4f6ccb4285e87bef46d732997608ddc2a2a1b3c 100644
+index b435e44682efec23a566c661468e67e1de550314..642466f2ebc29af03e3e390c8f003dea74e984db 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -789,12 +789,7 @@ impl Execute for ast::CompoundCommand {
+@@ -790,12 +790,7 @@ impl Execute for ast::CompoundCommand {
                  let _ = shell
                      .before_command(commands::extended_test_text(e), params)
                      .await;

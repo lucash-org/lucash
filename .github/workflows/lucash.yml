@@ -67,6 +67,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y z3
 
+      - name: Fetch the crates.io sources of the copied crates
+        run: scripts/lucash/fetch-vendor-sources.sh
+
       - name: Guardrail scripts
         run: just guardrails
 

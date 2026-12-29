@@ -415,9 +415,6 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         {
             #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
             let builtin = builtin.unwrap();
-            // Like bash, a usage error ends a shell that is not interactive, unless `command`
-            // runs the builtin or its status is tested. Those of eval and `.` can be the status
-            // of their commands.
             let fatal = self.use_functions
                 && !self.params.suppress_errexit
                 && !self.shell.options().interactive
@@ -457,7 +454,9 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         let path = match &self.path_dirs {
             Some(path_dirs) if !sys::fs::contains_path_separator(&self.command_name) => {
                 let found = pathsearch::resolve_command(path_dirs, self.command_name.as_str());
-                if let Some(found) = &found {
+                if let Some(found) = &found
+                    && self.shell.options().remember_command_locations
+                {
                     let cache = self.shell.program_location_cache_mut();
                     cache.set(self.command_name.as_str(), found.clone());
                     cache.hit(&self.command_name);
@@ -809,13 +808,10 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
     match builtin.execute(context, args).await {
         Ok(result) => Ok(result),
         Err(e) => {
-            // The caller acts on a broken pipe as on SIGPIPE.
             if is_broken_pipe(&e) {
                 return Err(e);
             }
 
-            // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-            // variable under `set -u`, in a word it expanded) is fatal for the command too.
             let fatal = mark_errors_fatal || holds_fatal_error(&e);
             let e = if holds_error(&e, error::Error::is_reported) {
                 e.into_reported()
@@ -894,10 +890,13 @@ pub(crate) async fn invoke_shell_function(
             .shell
             .enter_function(context.command_name.as_str(), &function, positional_args)?;
 
-    // When the function inherits the DEBUG trap, the trap runs once more as the function starts.
-    let _ = shell
+    if let Ok(entry) = shell
         .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
-        .await;
+        .await
+        && entry.is_exit()
+    {
+        return Ok(entry.into());
+    }
 
     // A function executes within the current shell process and shares its caller's open files,
     // so the parameters are passed through by shared reference rather than cloned. This prevents
@@ -909,12 +908,13 @@ pub(crate) async fn invoke_shell_function(
     // Leave the function: pop its frame and its local variables.
     drop(shell);
 
-    // Get the actual execution result from the body of the function. An error is shown on
-    // the standard error of the function's redirections.
     let shell = &context.shell;
-    let mut result = result.map_err(|e| match redirects {
-        Some(_) => e.report_on(shell, context.params.stderr(shell)),
-        None => e,
+    let mut result = result.map_err(|e| {
+        if redirects.is_some() || holds_fatal_error(&e) || holds_line_abandoning_error(&e) {
+            e.report_on(shell, context.params.stderr(shell))
+        } else {
+            e
+        }
     })?;
 
     // Handle control-flow.
@@ -987,9 +987,10 @@ async fn run_substitution_command(
     mut params: ExecutionParameters,
     command: String,
 ) -> Result<ExecutionResult, error::Error> {
+    shell.options_mut().print_shell_input_lines = false;
     // Parse the string into a whole shell program. As in bash, a command that fails to
     // parse fails the expansion, unless only a here doc in it is left open.
-    let parse_result = match shell.parse_string(command) {
+    let parse_result = match shell.parse_string(command.clone()) {
         Err(err)
             if !matches!(
                 err,
@@ -1012,8 +1013,11 @@ async fn run_substitution_command(
     // If we failed to parse, then we'll fall below and handle it there.
     if let Ok(program) = &parse_result {
         if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
-            // As in bash, a file that can't be opened fails the substitution alone.
             if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
+                if err.is_fatal() || !matches!(err.kind(), error::ErrorKind::RedirectionFailure(..))
+                {
+                    return Err(err);
+                }
                 let _ = shell.display_error(&mut params.stderr(&shell), &err);
                 return Ok(ExecutionResult::general_error());
             }
@@ -1025,10 +1029,14 @@ async fn run_substitution_command(
     // TODO(source-info): review this
     let source_info = crate::SourceInfo::from("main");
 
-    // Handle the parse result using default shell behavior.
-    let result = shell
-        .run_parsed_result(parse_result, &source_info, &params)
-        .await;
+    let result = match parse_result {
+        Ok(_) => shell.run_string(command, &source_info, &params).await,
+        Err(_) => {
+            shell
+                .run_parsed_result(parse_result, &source_info, &params)
+                .await
+        }
+    };
     shell.run_subshell_exit_trap(result, &params).await
 }
 

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 916517f73a6953558783f7c424d08e75e8ac5988..1b3745f4e06eb7b5ffa70ef780ffbcf401f27036 100644
+index 17cb8acee65a7f1f205aae90a22718ee265cf58f..fd09c62d3f788f88670ca8a535eb37d507fd534d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1284,10 +1284,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1283,10 +1283,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
@@ -21,7 +21,7 @@ index 916517f73a6953558783f7c424d08e75e8ac5988..1b3745f4e06eb7b5ffa70ef780ffbcf4
          }
  
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index dcc80c2e873e2a6014511540e240098de2874b0f..269cbf36fda7505afbfe7cd53ecc7693f0b13e84 100644
+index 869643f3996112521327396b022c7d5a4ce10746..a70d3852d5766233a1961118ccb6248a8bdd325b 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -56,6 +56,27 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -50,5 +50,5 @@ index dcc80c2e873e2a6014511540e240098de2874b0f..269cbf36fda7505afbfe7cd53ecc7693
 +    }
 +
      /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
-     /// with `result`. An `exit` in the handler takes the place of the result.
-     pub(crate) async fn run_return_trap(
+     /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
+     /// ends the shell runs no handler.

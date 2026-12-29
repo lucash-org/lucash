@@ -17,7 +17,7 @@ cases:
     ignore_stdout: true # Compare the recorded groups without comparing editor output.
     stdin: |
       #expect-prompt
-      probe() { sh -c 'p=$(ps -o pgid= -p "$PPID"); c=$(ps -o pgid= -p "$$"); if [ "$p" = "$c" ]; then echo shared; else echo separate; fi'; }; set +m; probe > groups; set -m; probe >> groups
+      probe() { sh -c 'p=$(if [ -r /proc/$PPID/stat ]; then read -r _ _ _ _ p _ < /proc/$PPID/stat && echo $p; else ps -o pgid= -p $PPID | tr -d "[:blank:]"; fi); c=$(if [ -r /proc/$$/stat ]; then read -r _ _ _ _ c _ < /proc/$$/stat && echo $c; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi); if [ "$p" = "$c" ]; then echo shared; else echo separate; fi'; }; set +m; probe > groups; set -m; probe >> groups
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
@@ -27,7 +27,7 @@ cases:
     ignore_stdout: true
     stdin: |
       #expect-prompt
-      : | sh -c 'set -- $(ps -o pgid= -o tpgid= -p "$$"); if [ "$1" = "$2" ]; then echo foreground; else echo background; fi > ownership; echo "R[$((1 + 1))]"; exec sleep 2' </dev/null 2>diagnostics
+      : | sh -c 'set -- $(if [ -r /proc/$$/stat ]; then read -r _ _ _ _ p _ _ t _ < /proc/$$/stat && echo $p $t; else ps -o pgid= -o tpgid= -p $$ | tr -s "[:blank:]"; fi); if [ "$1" = "$2" ]; then echo foreground; else echo background; fi > ownership; echo "R[$((1 + 1))]"; exec sleep 2' </dev/null 2>diagnostics
       #send:Enter
       #expect:R[2]
       #send:Ctrl+C

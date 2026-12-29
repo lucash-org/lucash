@@ -36,26 +36,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
-    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
-    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
-        self.subshell_process.as_ref().map_or_else(
-            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
-            crate::subshells::SubshellProcess::pid,
-        )
-    }
-
-    /// Gives `$BASHPID` the process ID of the shell.
-    pub(crate) fn update_bash_pid(&mut self) {
-        let pid = self.bash_pid().to_string();
-        let _ = self.env_mut().update_or_add(
-            "BASHPID",
-            crate::variables::ShellValueLiteral::Scalar(pid),
-            |_| Ok(()),
-            crate::env::EnvironmentLookup::Anywhere,
-            crate::env::EnvironmentScope::Global,
-        );
-    }
-
     /// Acts on each signal that `kill` sent to this subshell: runs its trap, or ignores it, or
     /// ends the subshell with the status of the signal. Returns the result that ends it.
     async fn run_subshell_signals(
@@ -120,7 +100,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             let TrapSignal::Signal(native) = signal else {
                 continue;
             };
-            // At the deepest level, the trap runs again here for each signal that it sends.
             while self.signal_trap_depth(signal) < MAX_SIGNAL_TRAP_DEPTH
                 && crate::sys::signal::take_caught(native)
             {
@@ -200,6 +179,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         signals.extend(self.interrupt_ending_shell());
         if self.options().posix_mode && !self.is_subshell() {
             signals.extend(self.traps.caught_signals());
+            signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
+                (self.traps.get_handler(*interrupt)).is_some_and(|trap| !trap.command.is_empty())
+            }));
         }
         signals
     }
@@ -244,7 +226,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         &mut self,
         signal: TrapSignal,
     ) -> Result<ExecutionResult, error::Error> {
-        // The signal must not end the shell again during the trap.
         if let TrapSignal::Signal(native) = signal {
             crate::sys::signal::take_caught(native);
         }
@@ -361,7 +342,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if !self.traps.runs_handler(TrapSignal::Exit) {
             return result;
         }
-        // Like bash, an error that ends the subshell is shown before the handler runs.
         let result = result.unwrap_or_else(|err| {
             let _ = self.display_error(&mut params.stderr(self), &err);
             err.into_result(self)
@@ -398,13 +378,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
-    /// with `result`. An `exit` in the handler takes the place of the result.
+    /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
+    /// ends the shell runs no handler.
     pub(crate) async fn run_return_trap(
         &mut self,
         result: ExecutionResult,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        if !self.traps.runs_handler(TrapSignal::Return) {
+        if result.is_exit() || !self.traps.runs_handler(TrapSignal::Return) {
             return Ok(result);
         }
 
@@ -424,6 +405,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         })
     }
 
+    /// Runs the steps before a command, as [`Self::before_command`] does, and returns the result
+    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or
+    /// with extdebug, a status that skips the command.
+    pub(crate) async fn result_before_command(
+        &mut self,
+        text: String,
+        params: &ExecutionParameters,
+    ) -> Option<ExecutionResult> {
+        let debug_result = self.before_command(text, params).await.ok()?;
+        if debug_result.is_exit() {
+            return Some(debug_result);
+        }
+        self.result_of_debug_trap_status(&debug_result)
+    }
+
     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
@@ -432,6 +428,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         text: String,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
+        self.sync_globignore();
         let in_trap_handler = self
             .call_stack()
             .iter()
@@ -481,7 +478,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         // Per-signal self-recursion guard: don't re-enter a trap that is
         // already being handled. Different traps *can* fire from each
         // other's handlers (e.g. ERR inside EXIT, EXIT inside ERR).
-        // The trap of a signal runs again for the signal arriving during it.
         if !matches!(signal, TrapSignal::Signal(_))
             && self.call_stack().is_trap_signal_active(signal)
         {
@@ -494,7 +490,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         }
 
-        // A subshell doesn't run a handler that it lists but doesn't inherit.
         if !self.traps.runs_handler(signal) {
             return Ok(ExecutionResult::success());
         }
@@ -503,8 +498,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         };
 
-        // LINENO in the handler counts from the line of the command that ran the trap, or
-        // from 1 for a trap that doesn't come from a command.
         let first_line = match signal {
             TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => self
                 .call_stack()
@@ -522,7 +515,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
 
         // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
-        // The handler leaves the pipeline statuses as it found them too.
         let stages = self.last_pipeline_statuses().to_vec();
         let result = self
             .enter_trap_handler(signal, Some(&handler))

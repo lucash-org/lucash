@@ -1,12 +1,11 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 27d37c38974bb8bc0fcfdbf21de215b0738c525b..ab11c553c425eec5e3a7df113ca2153e55e18e6e 100644
+index ff2eee1d98ef3ccf3dfd287c13ffb9a30a15d75a..f041c968261b4a94f4d9000e039062c09ae8650f 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -1895,6 +1895,15 @@ pub fn unquote_str(s: &str) -> String {
+@@ -2024,6 +2024,14 @@ pub fn unquote_str(s: &str) -> String {
                  result.extend(chars.next());
              }
              (_, Some(q)) if c == q => quote = None,
-+            // As in bash, `$'...'` is ANSI-C quoted text, and `$"..."` double-quoted text.
 +            ('$', None) if chars.peek() == Some(&'\'') => {
 +                chars.next();
 +                push_ansi_c_quoted(&mut chars, &mut result);
@@ -18,7 +17,7 @@ index 27d37c38974bb8bc0fcfdbf21de215b0738c525b..ab11c553c425eec5e3a7df113ca2153e
              ('\'' | '"', None) => quote = Some(c),
              _ => result.push(c),
          }
-@@ -1903,6 +1912,68 @@ pub fn unquote_str(s: &str) -> String {
+@@ -2032,6 +2040,68 @@ pub fn unquote_str(s: &str) -> String {
      result
  }
  

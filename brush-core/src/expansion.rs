@@ -769,6 +769,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
         expander.basic_expand(prefix, context).await?,
         expander.basic_expand(value, value_context).await?,
     ]);
+    expander.shell.sync_globignore();
     expander.split_and_expand_pathnames(expansion)
 }
 
@@ -1250,6 +1251,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<Vec<String>, error::Error> {
         // Perform basic expansion first.
         let basic_expansion = self.expand_word(word).await?;
+        self.shell.sync_globignore();
         self.split_and_expand_pathnames(basic_expansion)
     }
 
@@ -1258,7 +1260,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         &self,
         basic_expansion: Expansion,
     ) -> Result<Vec<String>, error::Error> {
-        // Split.
         let fields: Vec<WordField> = fieldsplit::split_fields(&self.shell.ifs(), basic_expansion);
 
         // Now expand pathnames if necessary. This also unquotes as a side effect.
@@ -1285,8 +1286,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .env_str("GLOBIGNORE")
             .filter(|value| !value.is_empty());
         let options = patterns::FilenameExpansionOptions {
-            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles
-                && ignore.is_none(),
+            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles,
             ignore_patterns: ignore
                 .iter()
                 .flat_map(|value| value.split(':'))
@@ -1697,8 +1697,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        // As in bash, the message splits into words that join with a space,
-                        // and an absent message has a default.
                         let error_message = error_message.filter(|m| !m.is_empty());
                         let result = if let Some(error_message) = error_message {
                             let expansion = self.expand_own_word(&error_message, context).await?;
@@ -1770,8 +1768,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 } else {
                     self.expand_parameter(&parameter, indirect, context).await?
                 };
-                // As in bash, a string counts characters in a UTF-8 locale and bytes in
-                // another.
                 let length = if expansion.kind.counts_chars() && self.utf8_locale() {
                     expansion
                         .fields
@@ -2182,14 +2178,12 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     .set_extended_globbing(self.parser_options.enable_extended_globbing)
                     .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
 
-                // As in bash, an empty pattern matches only when it is anchored, and an unset
-                // value is left alone.
                 let unanchored = matches!(
                     match_kind,
                     brush_parser::word::SubstringMatchKind::FirstOccurrence
                         | brush_parser::word::SubstringMatchKind::Anywhere
                 );
-                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
+                if expanded_parameter.undefined {
                     return Ok(expanded_parameter);
                 }
 
@@ -2202,6 +2196,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 };
                 let expanded_replacement =
                     self.basic_expand(&replacement, replacement_context).await?;
+                if unanchored && expanded_pattern.is_empty() {
+                    return Ok(expanded_parameter);
+                }
                 let expanded_replacement = self.replacement_parts(expanded_replacement);
 
                 let regex = expanded_pattern.to_regex(
@@ -2251,7 +2248,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 }
             }
             brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
-                let value = if reply {
+                let value = if self.disable_command_substitutions {
+                    String::new()
+                } else if reply {
                     self.reply_substitution(command).await?
                 } else {
                     self.output_substitution(command).await?
@@ -2294,35 +2293,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .await;
         let mut params = self.params.clone();
         params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
-        let source_info = crate::SourceInfo::from("main");
-        let result = self.shell.run_string(command, &source_info, &params).await;
+        let result = self
+            .run_function_substitution(command, &params, false)
+            .await;
         drop(params);
         let mut output: String = output.await??;
-        self.shell.set_last_exit_status(result?.exit_code.into());
+        result?;
         output.truncate(output.trim_end_matches('\n').len());
         Ok(output)
     }
 
-    /// Runs the command of `${| command; }` in this shell, with `REPLY` unset, and returns the
-    /// value that it leaves in `REPLY`. `REPLY` then gets its value from before.
+    /// Runs the command of `${| command; }` in this shell, with a local `REPLY` that starts
+    /// unset, and returns the value that it leaves in `REPLY`.
     async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
-        let saved = self.shell.env_mut().unset("REPLY")?;
+        let params = self.params;
+        self.run_function_substitution(command, params, true).await
+    }
+
+    /// Runs the command of a function substitution as bash does: in this shell, in a scope of
+    /// its own for local variables, where `return` ends it. An `exit`, `break`, or `continue`
+    /// acts on the command that holds it. Returns the value of a local `REPLY`, if `reply`.
+    async fn run_function_substitution(
+        &mut self,
+        command: String,
+        params: &ExecutionParameters,
+        reply: bool,
+    ) -> Result<String, error::Error> {
         let source_info = crate::SourceInfo::from("main");
-        let result = self
-            .shell
-            .run_string(command, &source_info, self.params)
-            .await;
-        let value = self
-            .shell
-            .env_str("REPLY")
-            .map(|value| value.into_owned())
-            .unwrap_or_default();
-        self.shell.env_mut().unset("REPLY")?;
-        if let Some(saved) = saved {
-            self.shell.env_mut().set_global("REPLY", saved)?;
+        let mut shell = self.shell.enter_function_substitution();
+        if reply {
+            let unset = ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped));
+            shell
+                .env_mut()
+                .add("REPLY", unset, crate::env::EnvironmentScope::Local)?;
         }
-        self.shell.set_last_exit_status(result?.exit_code.into());
-        Ok(value)
+        let result = shell.run_string(command, &source_info, params).await;
+        let value = shell.env_str("REPLY").filter(|_| reply).unwrap_or_default();
+        let value = value.into_owned();
+        drop(shell);
+        let result = result?;
+        self.shell.set_last_exit_status(result.exit_code.into());
+        match result.next_control_flow {
+            crate::ExecutionControlFlow::Normal
+            | crate::ExecutionControlFlow::ReturnFromFunctionOrScript => Ok(value),
+            flow => Err(
+                error::Error::from(error::ErrorKind::FunctionSubstitutionFlow(
+                    flow,
+                    result.exit_code,
+                ))
+                .into_reported(),
+            ),
+        }
     }
 
     async fn assign_to_parameter<T: Into<String>>(
@@ -2435,7 +2456,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             if !text.is_empty() {
                 text.push_str(trailer);
             }
-            vec![WordField::from(text)]
+            if text.is_empty() && !*concatenate {
+                vec![]
+            } else {
+                vec![WordField::from(text)]
+            }
         };
         Ok(Some(Expansion {
             fields,
@@ -2470,7 +2495,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             brush_parser::word::Parameter::Positional(_)
             | brush_parser::word::Parameter::Special(_) => (None, None),
             brush_parser::word::Parameter::Named(name) => {
-                // A name reference stands for the variable that it refers to.
                 let referenced = self
                     .shell
                     .env()
@@ -2539,7 +2563,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         allow_unset_vars: bool,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
-        // The indirect expansion of a name reference is the name that it refers to.
         if indirect
             && let brush_parser::word::Parameter::Named(name) = parameter
             && let Some(target) = self
@@ -2556,7 +2579,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         if !indirect {
             Ok(expansion)
         } else if expansion.fields.is_empty() {
-            // As in bash, the indirection of a list with no elements is unset.
             Ok(Expansion::undefined())
         } else {
             let parameter_str: String = self.fields_to_string(expansion);
@@ -2756,7 +2778,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             }
             brush_parser::word::SpecialParameter::LastBackgroundProcessId => {
                 let pid = self.shell.jobs().last_background_pid();
-                Expansion::from(pid.map_or_else(String::new, |pid| pid.to_string()))
+                pid.map_or_else(Expansion::undefined, |pid| Expansion::from(pid.to_string()))
             }
             brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                 self.shell
@@ -2832,7 +2854,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     {
         if let Some(pattern) = pattern {
             if !pattern.is_empty() {
-                // As in bash, the pattern is matched against each character alone.
                 let regex = pattern.to_regex(true, true)?;
                 let mut result = String::with_capacity(s.len());
                 let mut text = String::with_capacity(4);
@@ -2888,8 +2909,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         replacement: &[ReplacementPart],
         match_kind: &SubstringMatchKind,
     ) -> String {
-        // The replacement is already fully expanded; it must be inserted verbatim, never
-        // read for references to the regex's capture groups.
         let replacement = |captures: &fancy_regex::Captures<'_, str>| -> String {
             replacement
                 .iter()

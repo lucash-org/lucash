@@ -91,8 +91,9 @@ cases:
   - name: "Kill a background pipeline by job spec"
     ignore_stderr: true
     stdin: |
-      sleep 3 | sleep 3 &
-      kill %1
+      hold='n=0; until [ -e go ] || [ "$n" -ge 600 ]; do sleep 0.05; n=$((n + 1)); done'
+      sh -c "$hold" | sh -c "$hold" &
+      kill %1; touch go
       wait %1
       echo "status: $?"
 
@@ -117,13 +118,16 @@ cases:
       stty tostop
       #send:Enter
       #expect-prompt
-      sh -c 'echo to-terminal; touch written.txt' &
+      sh -c 'echo to-terminal; touch written.txt; n=0; while [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done' &
       #send:Enter
       #expect-prompt
       sleep 1
       #send:Enter
       #expect-prompt
       kill -9 %1; stty -tostop
+      #send:Enter
+      #expect-prompt
+      sleep 1
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
