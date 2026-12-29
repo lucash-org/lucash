@@ -16,6 +16,7 @@ use crate::{
 use brush_parser::ast::Program;
 use expression_uses::expression_uses;
 pub use input_commands::sets_mapfile;
+use lastpipe::pipeline_mode;
 pub use module_names::{Imported, import_names};
 use name_uses::{Place, Read, program_uses};
 use near_names::near_name;
@@ -29,6 +30,9 @@ mod expression_uses;
 #[cfg(test)]
 mod forms_tests;
 mod input_commands;
+mod lastpipe;
+#[cfg(test)]
+mod lastpipe_tests;
 mod module_names;
 mod name_uses;
 mod near_names;
@@ -62,10 +66,10 @@ pub fn check(
     let Some(imported) = imported else {
         return Vec::new();
     };
-    let pipeline = if sets_lastpipe(found) {
-        LastPipe::Shell
+    let pipeline = if imported.monitor {
+        LastPipe::Subshell
     } else {
-        imported.pipeline
+        pipeline_mode(program, imported.pipeline)
     };
     let mut uses = program_uses(program, Place::START, pipeline);
     uses.extend(expression_uses(found, script.source, pipeline));
@@ -94,23 +98,6 @@ pub fn runs_unseen_code(found: &Found<'_>) -> bool {
         crate::words::invocation(command).is_some_and(|(name, _arguments)| {
             let name = brush_parser::unquote_str(&name.value);
             matches!(name.as_str(), "source" | "." | "eval")
-        })
-    })
-}
-
-/// Returns `true` if a file runs `shopt` with `lastpipe`, or with an
-/// argument that an expansion builds, in any place. lsc does not follow
-/// the order of the lines, so the last command of each pipeline of such a
-/// file runs in the shell. This can hide an error, but it gives no false
-/// error.
-pub fn sets_lastpipe(found: &Found<'_>) -> bool {
-    found.commands.iter().any(|command| {
-        crate::words::invocation(command).is_some_and(|(name, mut arguments)| {
-            brush_parser::unquote_str(&name.value) == "shopt"
-                && arguments.any(|word| {
-                    let text = brush_parser::unquote_str(&word.value);
-                    text == "lastpipe" || text.contains(['$', '`'])
-                })
         })
     })
 }

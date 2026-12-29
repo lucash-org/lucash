@@ -101,8 +101,8 @@ pub struct Uses {
     /// substitution. That code can set names that lsc cannot see.
     pub unseen: bool,
     /// Where the last command of a pipeline runs. It is a setting, not a
-    /// result: the uses of a command substitution take it from the uses
-    /// around it.
+    /// result: the uses of a command substitution start from it, and the
+    /// `shopt` and `set` commands of the substitution can change it.
     pub pipeline: LastPipe,
 }
 
