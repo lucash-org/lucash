@@ -19,6 +19,8 @@ cases:
       a=(1 2 3)
       a[$(echo index >&2; echo 1)]=$(echo value >&2; echo 9); echo "${a[@]}"
       i=1; a[$((i++))]=$i; echo "${a[@]} $i"
+      declare -A t; t[$(echo key >&2; echo k)]=$(echo value >&2; echo v); echo "${t[k]}"
+      i=1; t[$((i++))]=$i; echo "${t[1]} $i"; unset i; t[$i]=${i:=2}; echo "${t[2]}"
 
   - name: "Unset of an element at a named key"
     stdin: |

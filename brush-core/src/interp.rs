@@ -1582,12 +1582,7 @@ async fn apply_assignment(
             name
         }
         ast::AssignmentName::ArrayElementName(name, index) => {
-            let variable = shell.env().get(name);
-            array_index = if variable.is_some_and(|(_, v)| v.value().is_associative_array()) {
-                Some(expansion::basic_expand_word(shell, params, index).await?)
-            } else {
-                Some(index.clone())
-            };
+            array_index = Some(index.clone());
             name
         }
     };
@@ -1653,13 +1648,12 @@ async fn apply_assignment(
                 true
             };
 
-        if will_be_indexed_array {
-            array_index = Some(
-                arithmetic::expand_and_eval(shell, params, idx.as_str(), false)
-                    .await?
-                    .to_string(),
-            );
-        }
+        array_index = if will_be_indexed_array {
+            let index = arithmetic::expand_and_eval(shell, params, idx.as_str(), false).await?;
+            Some(index.to_string())
+        } else {
+            Some(expansion::basic_expand_word(shell, params, idx).await?)
+        };
     }
 
     // Read option before taking mutable borrow on env.
