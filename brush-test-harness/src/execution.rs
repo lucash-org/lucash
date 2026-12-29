@@ -11,7 +11,10 @@ use std::os::unix::process::ExitStatusExt;
 use std::{path::PathBuf, process::ExitStatus};
 
 /// Default timeout for test commands in seconds.
-pub const DEFAULT_TIMEOUT_IN_SECONDS: u64 = 15;
+///
+/// The macOS CI job collects coverage on an Intel runner, where nested-word
+/// compat cases already take more than 10 seconds. Other platforms keep 15.
+pub const DEFAULT_TIMEOUT_IN_SECONDS: u64 = if cfg!(target_os = "macos") { 30 } else { 15 };
 
 /// Result of running a shell command.
 #[derive(Debug)]
