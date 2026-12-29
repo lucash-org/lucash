@@ -255,3 +255,4 @@ debug-trap-exit-compound
 integer-associative-pairs
 open-files-grow
 printf-time-format
+printf-time-unknown-directives

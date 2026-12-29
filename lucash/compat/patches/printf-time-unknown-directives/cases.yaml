@@ -1,0 +1,15 @@
+name: "Compat patch printf-time-unknown-directives"
+cases:
+  - name: "printf %()T writes non-POSIX strftime directives as bash does"
+    stdin: |
+      TZ=UTC printf '[%(%N)T][%(%f)T][%(%P)T][%(%Q)T][%(%q)T][%(%:z)T][%(%05N)T][%(%#N)T]\n' 0 0 0 0 0 0 0 0
+
+  - name: "printf %()T pads and escapes unknown strftime directives as bash does"
+    stdin: |
+      TZ=UTC printf '[%(%%)T]\n' 0
+      TZ=UTC printf '[%(%%N)T][%(%%%N)T][%(%%%%N)T]\n' 0 0 0
+      TZ=UTC printf '[%(%-N)T][%(%0N)T][%(%5N)T][%(%05N)T]\n' 0 0 0 0
+      TZ=UTC printf '[%(%_5N)T][%(%#5N)T][%(%.3N)T][%(%^N)T]\n' 0 0 0 0
+      TZ=UTC printf '[%(%:z)T][%(%::z)T][%(%:::z)T][%(%-:z)T]\n' 0 0 0 0
+      TZ=UTC printf '[%(%_05N)T][%(%0_5N)T][%(%00N)T][%(%--N)T][%(%0-N)T]\n' 0 0 0 0 0
+      TZ=UTC printf '[%(%5.2N)T][%(%10.2N)T][%(%_10.2N)T][%(%05.2N)T]\n' 0 0 0 0

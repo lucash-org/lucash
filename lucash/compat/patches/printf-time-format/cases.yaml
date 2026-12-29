@@ -47,6 +47,11 @@ cases:
     stdin: |
       TZ=UTC printf '[%.5(%Y年)T]\n' 0
 
+  - name: "printf -v stores a formatted time"
+    stdin: |
+      TZ=UTC printf -v v '[%.5(%F)T] [%(%T)T]' 0 0
+      printf '%s\n' "$v"
+
   - name: "printf %()T with an argument that is not a number"
     ignore_stderr: true
     stdin: |
