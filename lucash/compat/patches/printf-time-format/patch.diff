@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
-index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594f051e4e6 100644
+index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a017e6fdf 100644
 --- a/brush-builtins/src/printf.rs
 +++ b/brush-builtins/src/printf.rs
 @@ -44,11 +44,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
@@ -22,9 +22,9 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
 +                &mut warn,
 +            )?;
  
-             // Convert to a string.
-             let result_str = String::from_utf8(result).map_err(|_| {
-@@ -64,7 +73,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
+             let result_str = String::from_utf8_lossy(&result).into_owned();
+ 
+@@ -61,7 +70,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
              )
              .await?;
          } else {
@@ -34,7 +34,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
              context.stdout().flush()?;
          }
  
-@@ -90,10 +100,18 @@ fn valid_output_variable(name: &str, options: &brush_parser::ParserOptions) -> b
+@@ -87,10 +97,18 @@ fn valid_output_variable(name: &str, options: &brush_parser::ParserOptions) -> b
      }
  }
  
@@ -55,7 +55,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
          // Handle case with no format string (we shouldn't be able to get here since parsing
          // fails when the format string is missing)
          [] => Err(ErrorKind::PrintfInvalidUsage("missing operand".into()).into()),
-@@ -103,7 +121,9 @@ fn format(format_and_args: &[String], writer: impl Write) -> Result<(), brush_co
+@@ -100,7 +118,9 @@ fn format(format_and_args: &[String], writer: impl Write) -> Result<(), brush_co
  fn format_via_uucore(
      format_string: &str,
      args: impl Iterator<Item = impl Into<OsString>>,
@@ -65,7 +65,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
  ) -> Result<(), brush_core::Error> {
      // Convert string arguments to FormatArgument::Unparsed
      let format_args: Vec<_> = args
-@@ -123,8 +143,8 @@ fn format_via_uucore(
+@@ -120,8 +140,8 @@ fn format_via_uucore(
      let format_consumes_args = format_items.iter().any(|item| {
          matches!(
              item,
@@ -76,7 +76,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
      });
  
      // Keep going until we've exhausted all format arguments. Also make sure to run at least once
-@@ -140,6 +160,25 @@ fn format_via_uucore(
+@@ -137,6 +157,25 @@ fn format_via_uucore(
                      }
                      continue;
                  }
@@ -102,7 +102,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
                  Item::Invalid => {
                      return Err(ErrorKind::PrintfInvalidUsage("invalid format".into()).into());
                  }
-@@ -190,14 +229,56 @@ fn quote_printf_q(s: &str) -> String {
+@@ -187,14 +226,56 @@ fn quote_printf_q(s: &str) -> String {
      escape::quote(s, &options).into_owned()
  }
  
@@ -161,7 +161,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
  /// A `%b`, `%q`, or `%Q` spec. A count of `None` is a `*`, taken from the arguments.
  struct TextSpec {
      conversion: u8,
-@@ -208,6 +289,74 @@ struct TextSpec {
+@@ -205,6 +286,74 @@ struct TextSpec {
  }
  
  fn parse_format_string(format_string: &str) -> Vec<Item> {
@@ -236,26 +236,18 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
      use format::{EscapedChar, FormatItem::Char, FormatItem::Spec, Spec::EscapedString};
      let mut items = vec![];
      for result in format::parse_spec_and_escape(format_string.as_bytes()) {
-@@ -277,13 +426,49 @@ fn write_text(
-         b'Q' => (quote(&truncate(&arg)), ControlFlow::Continue(())),
-         _ => (truncate(&quote(&arg)), ControlFlow::Continue(())),
-     };
-+    pad(&mut writer, &text, width, spec.left)?;
-+    Ok(flow)
-+}
-+
+@@ -295,6 +444,47 @@ fn write_text(
+     Ok(flow)
+ }
+ 
 +/// Writes `text` in a field of `width` characters: on the left for `-` or a negative width.
 +fn pad(mut writer: impl Write, text: &str, width: i64, left: bool) -> std::io::Result<()> {
-     let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
--    if spec.left || width < 0 {
--        write!(writer, "{text}{}", " ".repeat(fill))?;
++    let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
 +    if left || width < 0 {
 +        write!(writer, "{text}{}", " ".repeat(fill))
-     } else {
--        write!(writer, "{}{text}", " ".repeat(fill))?;
++    } else {
 +        write!(writer, "{}{text}", " ".repeat(fill))
-     }
--    Ok(flow)
++    }
 +}
 +
 +/// Writes the time of a `%(format)T` spec, as bash does. No argument and `-1` are now, and
@@ -287,10 +279,12 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
 +    let text: String = text.chars().take(limit).collect();
 +    pad(&mut writer, &text, width, spec.modifiers.left)?;
 +    Ok(())
- }
- 
- /// Expands the escapes of a `%b` argument. Unlike the escapes of the format, `\"` stays.
-@@ -322,7 +507,13 @@ mod tests {
++}
++
+ /// Expands the escapes of a `%b` argument to bytes, which need not be UTF-8. Unlike the
+ /// escapes of the format, `\"` stays.
+ fn expand_escapes(arg: &str) -> Result<(Vec<u8>, ControlFlow<()>), brush_core::Error> {
+@@ -329,7 +519,13 @@ mod tests {
          args: impl Iterator<Item = impl Into<OsString>>,
      ) -> Result<String> {
          let mut result = vec![];
@@ -305,7 +299,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
  
          Ok(String::from_utf8(result)?)
      }
-@@ -345,6 +536,67 @@ mod tests {
+@@ -352,6 +548,67 @@ mod tests {
          Ok(())
      }
  
@@ -374,7 +368,7 @@ index 9e5ae354bd3c345ef1e00206989de65d190c195b..43f836a1254b40d9224b6653bf58f594
      fn test_sprintf_with_cycles() -> Result<()> {
          assert_eq!(sprintf_via_uucore("%s|", ["x", "y"].iter())?, "x|y|");
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index cadaead43991a4348611cdfb6071a831fe482577..e7e40e43e232b642a5cdd1e7c02edf104834d3d6 100644
+index 687e849da6a776fecaefd1be080faed82cdf88db..acf394371df50638eda13d762ce96566d24cab44 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -152,6 +152,9 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -387,15 +381,15 @@ index cadaead43991a4348611cdfb6071a831fe482577..e7e40e43e232b642a5cdd1e7c02edf10
      /// Last "SECONDS" offset requested.
      last_stopwatch_offset: u32,
  
-@@ -213,6 +216,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -216,6 +219,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              builtins: self.builtins.clone(),
              program_location_cache: self.program_location_cache.clone(),
              last_stopwatch_time: self.last_stopwatch_time,
 +            started: self.started,
              last_stopwatch_offset: self.last_stopwatch_offset,
+             globignore_seen: self.globignore_seen.clone(),
              parser_impl: self.parser_impl,
-             key_bindings: self.key_bindings.clone(),
-@@ -296,6 +300,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -298,6 +302,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
  }
  
  impl<SE: extensions::ShellExtensions> Shell<SE> {
@@ -408,7 +402,7 @@ index cadaead43991a4348611cdfb6071a831fe482577..e7e40e43e232b642a5cdd1e7c02edf10
      /// of lines. The interactive loop calls this once after each command it runs.
      ///
 diff --git a/brush-core/src/shell/builder.rs b/brush-core/src/shell/builder.rs
-index b38be1827f636a2b8829392c9dacc66bdcf9ccde..f3b0c5fe9708f0b2790b8d63dc3d9681a0096638 100644
+index 3f1a7f6c4f10b4300bea1ca91b37c5752f786d54..b5d38669d3ad331136d6ed0cdce1bab6f2c31288 100644
 --- a/brush-core/src/shell/builder.rs
 +++ b/brush-core/src/shell/builder.rs
 @@ -289,6 +289,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
@@ -417,13 +411,13 @@ index b38be1827f636a2b8829392c9dacc66bdcf9ccde..f3b0c5fe9708f0b2790b8d63dc3d9681
              last_stopwatch_time: std::time::SystemTime::now(),
 +            started: std::time::SystemTime::now(),
              last_stopwatch_offset: 0,
+             globignore_seen: None,
              parser_impl: crate::parser::ParserImpl::default(),
-             key_bindings: None,
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index c3fa72d01e2325de038a021da154c1a1dce73a30..66ffadde50666e32fae1500cf9d3a85a617a93f9 100644
+index 7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76..e7283053fe42ab43303fca12cc7ffedff0091ad2 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
-@@ -98,6 +98,16 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
+@@ -105,6 +105,16 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
      timestamp.to_zoned_datetime(zone)
  }
  
@@ -437,10 +431,10 @@ index c3fa72d01e2325de038a021da154c1a1dce73a30..66ffadde50666e32fae1500cf9d3a85a
 +    Some(strftime(&to_local(timestamp, tz), format))
 +}
 +
- /// Formats a date/time with a `strftime`-style format string, as the C library does in
- /// the POSIX locale: `%c`, `%x`, `%X`, and `%r` take their POSIX forms, and a directive
- /// that can't be rendered is left as written while the rest of the format is still
-@@ -118,6 +128,19 @@ mod tests {
+ /// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
+ /// has a version 1 part and a version 2 part, each with one local time type, and no rule after
+ /// them.
+@@ -176,6 +186,19 @@ mod tests {
      use super::*;
      use std::time::Duration;
  
@@ -458,8 +452,8 @@ index c3fa72d01e2325de038a021da154c1a1dce73a30..66ffadde50666e32fae1500cf9d3a85a
 +    }
 +
      #[test]
-     fn test_strftime() {
-         let dt: jiff::ZonedDateTime = "2024-12-05T13:04:05.789Z[UTC]".parse().unwrap();
+     fn a_named_zone_has_offset_0_and_its_name() {
+         let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
 diff --git a/brush-shell/tests/cases/compat/builtins/printf.yaml b/brush-shell/tests/cases/compat/builtins/printf.yaml
 index aa927787dc860dced3b00e9b473a0147cafff897..397a316f0415ce1bae36d7feef75c118874e2dfa 100644
 --- a/brush-shell/tests/cases/compat/builtins/printf.yaml

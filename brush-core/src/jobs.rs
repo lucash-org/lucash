@@ -26,8 +26,7 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
 pub(crate) struct JobPrograms {
     /// The process IDs of the running programs.
     pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
-    /// The signal that ended the job before it ran a program, which a program that starts later
-    /// gets.
+    /// The signal that ended the job, which each program of the job that starts later gets.
     pub(crate) ended_by: std::sync::OnceLock<traps::TrapSignal>,
     stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
 }
@@ -171,7 +170,6 @@ impl JobManager {
 
     /// Takes one ended child, whose `CHLD` trap ran.
     pub(crate) fn take_ended_child(&self) {
-        // Only the shell takes from the count, so it stays above 0 until this subtracts.
         if self
             .ended_children
             .load(std::sync::atomic::Ordering::Acquire)
@@ -231,11 +229,22 @@ impl JobManager {
             id: job.id,
             annotation: job.annotation.clone(),
             own_pid: job.pid(),
+            listing_copy: true,
             ..Job::new([], job.command_line.clone(), job.state.clone())
         };
         let jobs = self.jobs.iter().map(copy).collect();
         Self {
             jobs,
+            ..self.for_subshell()
+        }
+    }
+
+    /// Returns the jobs of a subshell, which has none of its own yet but keeps the `$!` of its
+    /// parent, and gives its jobs process IDs after those of its parent's jobs.
+    pub(crate) fn for_subshell(&self) -> Self {
+        Self {
+            last_background_pid: self.last_background_pid,
+            own_pids: self.own_pids,
             ..Self::default()
         }
     }
@@ -258,6 +267,11 @@ impl JobManager {
             return false;
         };
         let job = self.jobs.remove(index);
+        if job.is_current()
+            && let Some(previous) = self.prev_job_mut()
+        {
+            previous.annotation = JobAnnotation::Current;
+        }
         self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
         self.waited_coprocesses.extend(job.coprocess);
         true
@@ -304,6 +318,9 @@ impl JobManager {
     /// Removes the job with the given ID, as `disown` does. When it was the current job, the
     /// previous job becomes the current one.
     pub fn remove_job(&mut self, id: usize) {
+        let job = self.jobs.iter().find(|job| job.id == id);
+        let saved = job.and_then(|job| Some((job.pid()?, job.final_status?)));
+        self.waited.extend(saved);
         let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
         self.jobs.retain(|job| job.id != id);
         if was_current && let Some(job) = self.prev_job_mut() {
@@ -386,8 +403,6 @@ impl JobManager {
 
         let mut i = 0;
         while i != self.jobs.len() {
-            // Keep a job whose wait was interrupted until the caller can
-            // collect it, even if normal command-boundary polling reaps it.
             if self.jobs[i].wait_interrupted {
                 if self.jobs[i].final_status.is_none()
                     && let Some(Ok(result)) = self.jobs[i].poll_done()?
@@ -403,7 +418,11 @@ impl JobManager {
             } else if matches!(self.jobs[i].state, JobState::Done) {
                 // TODO(jobs): This is a workaround to remove jobs that are done but for which we
                 // don't know what happened.
-                results.push((self.jobs.remove(i), Ok(ExecutionResult::success())));
+                let job = self.jobs.remove(i);
+                let status = job
+                    .final_status
+                    .map_or_else(ExecutionResult::success, Into::into);
+                results.push((job, Ok(status)));
             } else {
                 i += 1;
             }
@@ -493,7 +512,6 @@ pub struct Job {
 
     /// The current operational state of the job.
     pub state: JobState,
-    // The builtin can observe completion just as a signal interrupts its wait.
     final_status: Option<crate::ExecutionExitCode>,
     wait_interrupted: bool,
 
@@ -509,6 +527,12 @@ pub struct Job {
 
     /// The status of the job once `kill` ended its shell code.
     killed: Option<u8>,
+
+    /// Whether the job started under job control, where SIGINT and SIGQUIT end its programs.
+    under_job_control: bool,
+
+    /// Whether the job is a copy for listing, in a shell that is not its parent.
+    listing_copy: bool,
 
     /// The name and file descriptors of the coprocess that the job runs.
     pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
@@ -548,6 +572,8 @@ impl Job {
             abort: None,
             processes: None,
             killed: None,
+            under_job_control: false,
+            listing_copy: false,
             coprocess: None,
         }
     }
@@ -557,9 +583,11 @@ impl Job {
         mut self,
         abort: futures::future::AbortHandle,
         processes: Option<JobProcesses>,
+        options: &crate::options::RuntimeOptions,
     ) -> Self {
         self.abort = Some(abort);
         self.processes = processes;
+        self.under_job_control = options.enable_job_control;
         self
     }
 
@@ -627,7 +655,8 @@ impl Job {
 
         self.state = JobState::Done;
 
-        Ok(result)
+        let killed = self.killed;
+        Ok(result.map(|result| result.map(|result| killed.map_or(result, ExecutionResult::new))))
     }
 
     /// Marks a job whose explicit wait must be able to observe its result again.
@@ -664,9 +693,9 @@ impl Job {
         }
 
         self.state = JobState::Done;
+        let result = self.killed.map_or(result, ExecutionResult::new);
         self.final_status = Some(result.exit_code);
-
-        Ok(self.killed.map_or(result, ExecutionResult::new))
+        Ok(result)
     }
 
     /// Moves the job to execute in the background.
@@ -722,7 +751,10 @@ impl Job {
             sys::signal::check_process_group_signalable(pgid)
         } else if let Some(pid) = self.representative_pid() {
             sys::signal::check_signalable(pid)
-        } else if self.own_pid.is_some() && !matches!(self.state, JobState::Done) {
+        } else if self.own_pid.is_some()
+            && self.final_status.is_none()
+            && !matches!(self.state, JobState::Done)
+        {
             Ok(())
         } else {
             Err(error::ErrorKind::FailedToSendSignal.into())
@@ -753,20 +785,23 @@ impl Job {
         Ok(())
     }
 
-    /// Sends a signal that would end a process in the background to a job of shell code, which
-    /// has no process of its own. A job that runs only programs passes it to its running
-    /// programs; another job, or one with no running program yet, ends. Another signal changes
-    /// nothing.
+    /// Sends a signal to a job of shell code, which has no process of its own. The job passes
+    /// the signal to each program that it runs at the time. A signal that would end a process in
+    /// the background ends a job that runs no program at the time; another signal does nothing
+    /// to such a job.
     fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
-        let Some(abort) = &self.abort else {
+        self.note_final_status()?;
+        let Some(abort) = self.abort.as_ref().filter(|_| self.final_status.is_none()) else {
             return Err(error::ErrorKind::FailedToSendSignal.into());
         };
-        if !sys::signal::ends_background_job(signal) {
-            return Ok(());
-        }
+        let ends = if self.under_job_control {
+            sys::signal::ends_subshell(signal)
+        } else {
+            sys::signal::ends_background_job(signal)
+        };
         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
             let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
-            if running.is_empty() {
+            if ends {
                 let _ = processes.ended_by.set(signal);
             }
             running.clone()
@@ -774,12 +809,33 @@ impl Job {
         for pid in &programs {
             let _ = sys::signal::kill_process(*pid, signal);
         }
-        if programs.is_empty() {
+        if ends && programs.is_empty() {
             abort.abort();
             let number = i32::try_from(signal).unwrap_or_default();
             self.killed = u8::try_from(128 + number).ok();
         }
         Ok(())
+    }
+
+    /// Keeps the status of the job if its shell code ended since the last poll, for a later
+    /// `wait` on its process ID.
+    pub fn note_final_status(&mut self) -> Result<(), error::Error> {
+        if self.final_status.is_none()
+            && let Some(result) = self.poll_done()?
+        {
+            self.final_status = Some(result?.exit_code);
+        }
+        Ok(())
+    }
+
+    /// Returns the status of the job once its shell code ended, if a poll or `kill` saw it end.
+    pub const fn final_status(&self) -> Option<ExecutionExitCode> {
+        self.final_status
+    }
+
+    /// Returns whether the job is a copy for listing, which this shell can't wait for.
+    pub const fn is_listing_copy(&self) -> bool {
+        self.listing_copy
     }
 
     /// Returns the process ID of the job for `$!`, `wait`, and `kill`: that of its first process,

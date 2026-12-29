@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 5cd3dab326e2a393d984224ec2212c8cbba767df..8b18f92cf95300c8eb2746019030a79689edd561 100644
+index 6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c..bee02ac1c3a5e847366a4cd986fc8daa9ca9e280 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -721,6 +721,43 @@ pub(crate) async fn full_expand_and_split_word(
@@ -46,7 +46,7 @@ index 5cd3dab326e2a393d984224ec2212c8cbba767df..8b18f92cf95300c8eb2746019030a796
  /// Apply tilde-expansion, parameter expansion, command substitution, and arithmetic expansion;
  /// then perform field splitting and pathname expansion on the result.
  ///
-@@ -1158,8 +1195,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1158,8 +1195,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;
@@ -59,15 +59,14 @@ index 5cd3dab326e2a393d984224ec2212c8cbba767df..8b18f92cf95300c8eb2746019030a796
 +        &self,
 +        basic_expansion: Expansion,
 +    ) -> Result<Vec<String>, error::Error> {
-+        // Split.
          let fields: Vec<WordField> = fieldsplit::split_fields(&self.shell.ifs(), basic_expansion);
  
          // Now expand pathnames if necessary. This also unquotes as a side effect.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d4f6ccb4285e87bef46d732997608ddc2a2a1b3c..dc544cf802dfd1c247a5645e25aba810888e8bb2 100644
+index 642466f2ebc29af03e3e390c8f003dea74e984db..b78ebd76440c7c75b8bbe549e753d80905580e0e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1371,10 +1371,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1370,10 +1370,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                              // This *looks* like an assignment, but it's really a string we should
                              // fully treat as a regular looking
                              // argument.

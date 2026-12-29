@@ -1564,7 +1564,6 @@ impl Display for IoRedirect {
                     write!(f, "{fd_num}")?;
                 }
 
-                // Like bash, a duplicated descriptor follows its operator with no space.
                 let space = match kind {
                     IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => "",
                     _ => " ",
@@ -2360,8 +2359,8 @@ impl Display for UnaryAssignmentOperator {
 pub enum ArithmeticTarget {
     /// A named variable.
     Variable(String),
-    /// An element in an array.
-    ArrayElement(String, Box<ArithmeticExpr>),
+    /// An element in an array, with its subscript as an expression and as written.
+    ArrayElement(String, Box<ArithmeticExpr>, String),
 }
 
 impl Node for ArithmeticTarget {}
@@ -2377,7 +2376,7 @@ impl Display for ArithmeticTarget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Variable(name) => write!(f, "{name}"),
-            Self::ArrayElement(name, index) => write!(f, "{name}[{index}]"),
+            Self::ArrayElement(name, index, _) => write!(f, "{name}[{index}]"),
         }
     }
 }

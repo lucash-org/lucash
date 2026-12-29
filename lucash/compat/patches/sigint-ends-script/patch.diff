@@ -12,10 +12,10 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d78329010464b95df27ba20d1545c58ce52fcb3b..40e8d3ee48640eafc61f4d71e672c4eeee92c552 100644
+index 9f0c6f10587913e37bd2d32529afc3b1da6f9ce1..fd6337a42989dc3c5d91bdf41364c62ec3c3c442 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -874,9 +874,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -873,9 +873,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -27,7 +27,7 @@ index d78329010464b95df27ba20d1545c58ce52fcb3b..40e8d3ee48640eafc61f4d71e672c4ee
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -894,6 +894,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -893,6 +893,9 @@ async fn wait_for_pipeline_processes_and_update_status(
                  if child_process {
                      shell.jobs().child_ended();
                  }
@@ -38,10 +38,10 @@ index d78329010464b95df27ba20d1545c58ce52fcb3b..40e8d3ee48640eafc61f4d71e672c4ee
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index c967c4bab36b3279f432baa877ac2ae30b6004bc..dd1e7c7beb5d617c3507f73564a7ac8a7dbd4ecc 100644
+index 6e3d19c8057c859efca343b004ca95f0a1d6c5e1..6ddcd9b35b9e9f63109e3c9627eda1cdca1faf6d 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -82,7 +82,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -81,7 +81,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if let Some(result) = self.run_chld_traps(params).await? {
              return Ok(Some(result));
          }
@@ -51,7 +51,7 @@ index c967c4bab36b3279f432baa877ac2ae30b6004bc..dd1e7c7beb5d617c3507f73564a7ac8a
              if let TrapSignal::Signal(native) = signal
                  && crate::sys::signal::take_caught(native)
              {
-@@ -92,6 +93,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -91,6 +92,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(None)
      }
  
@@ -89,19 +89,19 @@ index c967c4bab36b3279f432baa877ac2ae30b6004bc..dd1e7c7beb5d617c3507f73564a7ac8a
      /// Returns the signals that end the shell after its `EXIT` trap. A subshell has none.
      pub(crate) fn signals_ending_shell(&self) -> Vec<TrapSignal> {
          if self.is_subshell() {
-@@ -106,6 +138,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -105,6 +137,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
      pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
          let mut signals = self.signals_ending_shell();
 +        signals.extend(self.interrupt_ending_shell());
          if self.options().posix_mode && !self.is_subshell() {
              signals.extend(self.traps.caught_signals());
-         }
+             signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 5594a1aa04a6209746e60e85d0a77cb044109840..509afe27a54682864adc354b90ec8d7f82a21fb4 100644
+index 07160fc4a1b50316144e08dba472fdd35e780bcc..62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -157,7 +157,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+@@ -155,7 +155,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
              .unwrap_or_else(std::sync::PoisonError::into_inner);
          // Creating Tokio's first listener installs a handler. Coordinate that
          // step with the scoped observer and leave inherited SIG_IGN in effect.
@@ -114,10 +114,10 @@ index 5594a1aa04a6209746e60e85d0a77cb044109840..509afe27a54682864adc354b90ec8d7f
          } else {
              Some(tokio::signal::unix::signal(
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 135c474c3ab91eb84c2097e63ae805ac9b25e9a6..3e23e9d15f93de458332e04c3a42b7adf6e1a2bb 100644
+index 8c2b8ea93fb6a262c4316588b537565e90755cd4..b118f4932869b8e8c3f6f9c49612f6ca95d317ae 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -120,6 +120,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
+@@ -118,6 +118,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
      CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
  }
  
@@ -177,7 +177,7 @@ index f0b9bd253ea90c028a833218e66b711f69e223fe..d6d083fe5805293df8d49a347433673b
              Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
              Some(_) => sys::signal::catch(native),
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index a72af3a15aac53eb0df4c5f17e4d2055482da1f0..48287c95f86a6f7479adf478909e176e05a058a7 100644
+index 81b556efbb5c264bdcb58ce881a2abf340dc7a1e..b4ff61717ffe56785a64862956fc19a798dd83f6 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,7 +434,7 @@ async fn instantiate_shell(
@@ -190,7 +190,7 @@ index a72af3a15aac53eb0df4c5f17e4d2055482da1f0..48287c95f86a6f7479adf478909e176e
  
      // Register shims for any bundled commands in the installed registry.
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 1e49dee00407246e3ef238141f4f55774a7eccb1..56e3eeb5d1b92b1db120c1583c3caecf2bbbbb0e 100644
+index 150ea06a01e04a48cdc448b29b0bb683855bf9c1..9a675a220246f2dc35e4e5860da45afeff8e71f8 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -72,7 +72,6 @@ cases:

@@ -1,13 +1,12 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 9b2b0d7ed0097e0eb8f6bb86141099e36d500b44..c25936a8b43fa5c4fe3367f356495d75bbe7cf23 100644
+index 8a0c16f275bc43a2ae9e49d31307aab21f6685a0..7b8b86ca24af195d8d5a56dd77f6d3b50ac08e0d 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -228,6 +228,17 @@ impl DeclareCommand {
+@@ -223,6 +223,16 @@ impl DeclareCommand {
              if let Some(func_registration) = context.shell.funcs().get(name) {
                  if self.print() {
                      self.display_function(context, name, func_registration)?;
 +                } else if self.function_names_only() && context.shell.options().enable_debugger {
-+                    // With extdebug, the name comes with where the function is defined.
 +                    let source = func_registration.source();
 +                    let first_line = source.start.as_ref().map_or(1, |start| start.line);
 +                    let line = func_registration

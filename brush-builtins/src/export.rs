@@ -50,12 +50,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
         mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         if self.declarations.is_empty() {
-            if self.names_are_functions && !self.make_indexed_array {
+            let arrays = self.make_indexed_array || self.make_associative_array;
+            if self.names_are_functions && !arrays {
                 return display_exported_functions(&context);
             }
-            // With `-f`, `-a` selects functions that are indexed arrays: none.
-            if !(self.make_indexed_array && self.names_are_functions) {
-                display_all_exported_vars(&context, self.make_indexed_array)?;
+            if !self.names_are_functions {
+                display_all_exported_vars(&context, |value| {
+                    (!self.make_indexed_array || value.is_indexed_array())
+                        && (!self.make_associative_array || value.is_associative_array())
+                })?;
             }
             return Ok(ExecutionResult::success());
         }
@@ -80,7 +83,6 @@ impl ExportCommand {
     ) -> Result<ExecutionResult, brush_core::Error> {
         match decl {
             brush_core::CommandArg::String(s) => {
-                // A name reference exports the variable it refers to.
                 let referenced = if self.names_are_functions {
                     None
                 } else {
@@ -91,7 +93,6 @@ impl ExportCommand {
                 };
                 let s = referenced.as_ref().unwrap_or(s);
                 if referenced.is_some() && !env::valid_variable_name(s) {
-                    // Like bash, report a name reference to an array element, but succeed.
                     let _ = Self::invalid_identifier(context, s)?;
                     return Ok(ExecutionResult::success());
                 }
@@ -119,7 +120,6 @@ impl ExportCommand {
                         .strip_suffix('+')
                         .map_or((name, false), |name| (name, true));
                     if !env::valid_variable_name(name) {
-                        // Bash names only `name[subscript]` of a subscripted assignment.
                         let subscripted = name
                             .strip_suffix(']')
                             .and_then(|name| name.split_once('['))
@@ -186,12 +186,56 @@ impl ExportCommand {
         Ok(ExecutionResult::success())
     }
 
+    /// Assigns the array element that the name reference `written` names, after the error and
+    /// with the trace that bash gives, or reports `name` as invalid.
+    async fn element(
+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        (written, name): (&str, &str),
+        value: &variables::ShellValueLiteral,
+        append: bool,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let parts = name.strip_suffix(']').and_then(|n| n.split_once('['));
+        let (Some((array, index)), variables::ShellValueLiteral::Scalar(text)) = (parts, value)
+        else {
+            return Self::invalid_identifier(context, name);
+        };
+        let _ = Self::invalid_identifier(context, name)?;
+        trace_assignment(context, written, value, append).await;
+        let shell = &mut *context.shell;
+        let index = match shell.env().get(array) {
+            Some((_, var)) if var.value().is_associative_array() => index.to_owned(),
+            _ => shell
+                .eval_arithmetic(&brush_parser::arithmetic::parse(index)?)?
+                .to_string(),
+        };
+        let old = (shell.env().get(array)).and_then(|(_, var)| {
+            var.value()
+                .get_at(&index, shell)
+                .ok()?
+                .map(std::borrow::Cow::into_owned)
+        });
+        let text = old.filter(|_| append).unwrap_or_default() + text;
+        let (lookup, scope) = (
+            env::EnvironmentLookup::Anywhere,
+            env::EnvironmentScope::Global,
+        );
+        shell.env_mut().update_or_add_array_element(
+            array,
+            index,
+            text,
+            |_| Ok(()),
+            lookup,
+            scope,
+        )?;
+        Ok(ExecutionResult::success())
+    }
+
     /// Reports `word` as an invalid name, as bash does, and returns the failure.
     fn invalid_identifier(
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         word: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        if context.shell.options().posix_mode {
+        if context.shell.options().posix_mode && !context.params.suppress_errexit {
             return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
         }
         writeln!(
@@ -212,14 +256,11 @@ impl ExportCommand {
         value: variables::ShellValueLiteral,
         append: bool,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        // A name reference assigns and exports the variable it refers to.
-        let referenced = context
-            .shell
-            .env()
-            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?;
-        let name = referenced.as_deref().unwrap_or(name);
+        let lookup = env::EnvironmentLookup::Anywhere;
+        let referenced = context.shell.env().resolve_nameref(name, lookup)?;
+        let (written, name) = (name, referenced.as_deref().unwrap_or(name));
         if !env::valid_variable_name(name) {
-            return Self::invalid_identifier(context, name);
+            return Self::element(context, (written, name), &value, append).await;
         }
         trace_assignment(context, name, &value, append).await;
 
@@ -252,19 +293,20 @@ impl ExportCommand {
                 .shell
                 .env()
                 .get(name)
-                .is_some_and(|(_, var)| var.value().is_associative_array())
+                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
         {
             context
                 .shell
                 .evaluate_indexed_keys(&context.params, literal)
                 .await?;
         }
-        if context
-            .shell
-            .env()
-            .get(name)
-            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
-        {
+        let integer = (context.shell.env().get(name))
+            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
+        if let Some(associative) = integer {
+            if associative {
+                value.pair_associative_words();
+            }
             context.shell.evaluate_integer_values(&mut value)?;
         }
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
@@ -333,7 +375,7 @@ fn display_exported_functions(
 
 fn display_all_exported_vars(
     context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-    indexed_arrays_only: bool,
+    keep: impl Fn(&variables::ShellValue) -> bool,
 ) -> Result<(), brush_core::Error> {
     // Enumerate variables, sorted by key, in `declare -p` form.
     for (name, variable) in context.shell.env().iter().sorted_by_key(|v| v.0) {
@@ -342,7 +384,7 @@ fn display_all_exported_vars(
         }
         // Resolve once: a dynamic value can change between reads.
         let value = variable.resolve_value(context.shell);
-        if indexed_arrays_only && !value.is_indexed_array() {
+        if !keep(&value) {
             continue;
         }
         let flags = variable.attribute_flags_for_value(&value);

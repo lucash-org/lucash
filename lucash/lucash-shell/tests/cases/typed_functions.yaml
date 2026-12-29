@@ -230,3 +230,26 @@ cases:
           __lucash_signature deploy; echo "status $?"
     expected_stdout: "status 1\n"
     expected_stderr: "`deploy` has no typed signature\n"
+
+  - name: "A call with more arguments than parameters runs, and the extra word stays in the positional parameters"
+    stdin: |
+      function scale(service: string, replicas: number): boolean {
+        echo "scale $service $replicas count=$#"
+      }
+      scale web 3 extra
+    expected_stdout: "scale web 3 count=3\n"
+
+  - name: "A parameter of a typed function hides a global constant of the same name"
+    stdin: |
+      const name = "outer"
+      function greet(name: string) {
+        echo "$name"
+      }
+      greet inner
+      echo "$name"
+    expected_stdout: "inner\nouter\n"
+
+  - name: "__lucash_local refuses an element, an append, and an array with keys"
+    stdin: |
+      f() { __lucash_local x[1]=a 2>/dev/null; echo "$?"; __lucash_local x+=a 2>/dev/null; echo "$?"; __lucash_local y=([2]=b) 2>/dev/null; echo "$?"; __lucash_local z=c w=(d e); echo "$? $z ${w[*]}"; }; f
+    expected_stdout: "2\n2\n2\n0 c d e\n"

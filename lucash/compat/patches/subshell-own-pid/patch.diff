@@ -1,13 +1,11 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 3866250736468c270419676c069479e39c7379ee..5a33913b99477ad47042495abe496052d0ed81ee 100644
+index 418f9c280b354c6d73a8f7eb210076394eeed29d..be9ab07f6c4f3a3caad3bc0acccb6998a5802972 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
-@@ -144,6 +144,11 @@ fn send_signal(
+@@ -164,6 +164,9 @@ fn send_signal(
      let Ok(pid) = operand.parse() else {
          return Err(format!("`{operand}': not a pid or valid job spec"));
      };
-+    // A subshell runs in the shell's process, with a process ID of its own. A signal to the
-+    // process group reaches each subshell, and the processes of the group.
 +    if brush_core::subshells::send(pid, signal) && pid != 0 {
 +        return Ok(());
 +    }
@@ -27,7 +25,7 @@ index 25e5c9af17e80fd75fd3ea09ab79a06d609ab562..a12439f0e0976ab729b2b0caa507f34a
  pub mod tasks;
  pub mod terminal;
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index fca71e8655519a90d13940ddbc6ae0273b465c41..cadaead43991a4348611cdfb6071a831fe482577 100644
+index 0ee29fc10457ed4b16d43a38fec9f8f93329fff1..2156f682ec1d4cd5961a6fc7d4a10ee316250c40 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -117,6 +117,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -41,27 +39,29 @@ index fca71e8655519a90d13940ddbc6ae0273b465c41..cadaead43991a4348611cdfb6071a831
      /// Shell name
      name: Option<String>,
  
-@@ -165,7 +169,7 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
- 
- impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
-     fn clone(&self) -> Self {
--        Self {
-+        let mut subshell = Self {
-             error_formatter: self.error_formatter.clone(),
-             process_launcher: self.process_launcher.clone(),
-             task_spawner: self.task_spawner.clone(),
-@@ -215,7 +219,10 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -214,6 +218,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              history: self.history.clone(),
              depth: self.depth + 1,
              command_number: self.command_number,
--        }
 +            subshell_process: Some(crate::subshells::SubshellProcess::new()),
-+        };
-+        subshell.update_bash_pid();
-+        subshell
+         }
      }
  }
+@@ -640,6 +645,14 @@ impl<SE: extensions::ShellExtensions> ShellState for Shell<SE> {
+     pub fn product_display_str(&self) -> Option<&str> {
+         self.product_display_str.as_deref()
+     }
++
++    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
++    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
++        self.subshell_process.as_ref().map_or_else(
++            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
++            crate::subshells::SubshellProcess::pid,
++        )
++    }
+ }
  
+ #[cfg(feature = "serde")]
 diff --git a/brush-core/src/shell/builder.rs b/brush-core/src/shell/builder.rs
 index c8b2e65071e1226868a7b6a88253ec3e6ee68bb0..b38be1827f636a2b8829392c9dacc66bdcf9ccde 100644
 --- a/brush-core/src/shell/builder.rs
@@ -74,34 +74,28 @@ index c8b2e65071e1226868a7b6a88253ec3e6ee68bb0..b38be1827f636a2b8829392c9dacc66b
              name: None,
              args: vec![],
              version: None,
+diff --git a/brush-core/src/shell/state.rs b/brush-core/src/shell/state.rs
+index fb5ee5c4c045ee5b6912295c1c67daf0a557e6a1..c20c5c0be3017c9f0790d7b08b89db93e6477de3 100644
+--- a/brush-core/src/shell/state.rs
++++ b/brush-core/src/shell/state.rs
+@@ -121,4 +121,9 @@ pub trait ShellState {
+ 
+     /// Returns the product display name for this shell.
+     fn product_display_str(&self) -> Option<&str>;
++
++    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
++    fn bash_pid(&self) -> crate::sys::process::ProcessId {
++        crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0)
++    }
+ }
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 09e0e9b0916e156e735c7b38f23a007ad73dd703..d98b6740ea69fc510a57e7cee87a7fbfd541f052 100644
+index f0ec45f17999b86c7908afb022f86c2bef37b574..a45a6a67a282f3a56c74dc6ed197d92ed69ced77 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -36,6 +36,60 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -36,6 +36,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
      }
  
-+    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
-+    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
-+        self.subshell_process.as_ref().map_or_else(
-+            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
-+            crate::subshells::SubshellProcess::pid,
-+        )
-+    }
-+
-+    /// Gives `$BASHPID` the process ID of the shell.
-+    pub(crate) fn update_bash_pid(&mut self) {
-+        let pid = self.bash_pid().to_string();
-+        let _ = self.env_mut().update_or_add(
-+            "BASHPID",
-+            crate::variables::ShellValueLiteral::Scalar(pid),
-+            |_| Ok(()),
-+            crate::env::EnvironmentLookup::Anywhere,
-+            crate::env::EnvironmentScope::Global,
-+        );
-+    }
-+
 +    /// Acts on each signal that `kill` sent to this subshell: runs its trap, or ignores it, or
 +    /// ends the subshell with the status of the signal. Returns the result that ends it.
 +    async fn run_subshell_signals(
@@ -139,7 +133,7 @@ index 09e0e9b0916e156e735c7b38f23a007ad73dd703..d98b6740ea69fc510a57e7cee87a7fbf
      /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
      /// command, ignore it while the trap is empty, and gives the signal back its action
      /// otherwise. A subshell leaves the process as it is.
-@@ -60,7 +114,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -60,7 +94,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params: &ExecutionParameters,
      ) -> Result<Option<ExecutionResult>, error::Error> {
          if self.is_subshell() {
@@ -150,10 +144,10 @@ index 09e0e9b0916e156e735c7b38f23a007ad73dd703..d98b6740ea69fc510a57e7cee87a7fbf
              let TrapSignal::Signal(native) = signal else {
 diff --git a/brush-core/src/subshells.rs b/brush-core/src/subshells.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988afecf056
+index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec1a228a32
 --- /dev/null
 +++ b/brush-core/src/subshells.rs
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,110 @@
 +//! The process IDs of subshells, which run in the shell's process, and the signals that
 +//! `kill` sends to them.
 +
@@ -184,9 +178,10 @@ index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988
 +impl SubshellProcess {
 +    /// Gives a new subshell a process ID of its own.
 +    pub(crate) fn new() -> Self {
-+        let pid = NEXT_PID.fetch_add(1, Ordering::Relaxed);
 +        let mailbox = Arc::new(Mailbox::default());
 +        let mut subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
++        let pid = NEXT_PID.load(Ordering::Relaxed);
++        NEXT_PID.store(next_subshell_pid(pid), Ordering::Relaxed);
 +        subshells.retain(|(_, mailbox)| mailbox.strong_count() > 0);
 +        subshells.push((pid, Arc::downgrade(&mailbox)));
 +        drop(subshells);
@@ -238,6 +233,31 @@ index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988
 +    drop(subshells);
 +    found
 +}
++
++/// Returns the process ID that the subshell after the one with `pid` gets. After the highest
++/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a
++/// process group for those.
++const fn next_subshell_pid(pid: ProcessId) -> ProcessId {
++    if pid == ProcessId::MAX {
++        FIRST_SUBSHELL_PID
++    } else {
++        pid + 1
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{FIRST_SUBSHELL_PID, ProcessId, next_subshell_pid};
++
++    #[test]
++    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
++        assert_eq!(
++            next_subshell_pid(FIRST_SUBSHELL_PID),
++            FIRST_SUBSHELL_PID + 1
++        );
++        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
++    }
++}
 diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
 index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c50658507c447 100644
 --- a/brush-core/src/sys/stubs/signal.rs
@@ -254,10 +274,10 @@ index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c5065
      false
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index df567a568b12c934e2b39351a13b2f2a96b056cd..424e536bc5b4a48957a586efef8a1ae84f6da3ee 100644
+index 357ea16f5ad356a16c335734f73a41e53550be95..bbd78040891b2711c2a657fb1823eb8c7190d075 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -186,6 +186,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  
@@ -273,8 +293,24 @@ index df567a568b12c934e2b39351a13b2f2a96b056cd..424e536bc5b4a48957a586efef8a1ae8
  /// Returns whether the signal ends a non-interactive shell after its `EXIT` trap, when the
  /// signal has no trap.
  pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+diff --git a/brush-core/src/wellknownvars.rs b/brush-core/src/wellknownvars.rs
+index fcdcc6ffccf9edc433c3f8923c869ab2fafb5b63..739748f85a380410d3e8f356bacee103099d73f6 100644
+--- a/brush-core/src/wellknownvars.rs
++++ b/brush-core/src/wellknownvars.rs
+@@ -83,7 +83,10 @@ pub(crate) fn init_well_known_vars(
+     shell.env_mut().set_global("BASHOPTS", bashopts_var)?;
+ 
+     // BASHPID
+-    let mut bashpid_var = ShellVariable::new(ShellValue::String(sys::process::id().to_string()));
++    let mut bashpid_var = ShellVariable::new(ShellValue::Dynamic {
++        getter: |shell| shell.bash_pid().to_string().into(),
++        setter: |_| (),
++    });
+     bashpid_var.treat_as_integer();
+     shell.env_mut().set_global("BASHPID", bashpid_var)?;
+ 
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index ecf7d09c1ecb6d0024e54fb550570085cab9aa5f..0950b3540f2de9da743e095d2f8c972d015f693b 100644
+index e8b18a7a96934fa39be8669a311c3db20a6d048f..20c49ee4c0ac6fa1eb075dc5d92d657000d338cf 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -210,7 +210,6 @@ cases:

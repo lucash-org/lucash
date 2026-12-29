@@ -34,8 +34,6 @@ pub fn kill_process(
     signal: traps::TrapSignal,
 ) -> Result<(), error::Error> {
     let signal = real_signal(signal)?;
-    // A signal to the shell's own process goes to this thread, so that it has arrived when
-    // the command that sent it ends.
     if pid == nix::unistd::getpid().as_raw() {
         nix::sys::signal::raise(signal).map_err(signal_error)?;
     } else {
@@ -179,7 +177,6 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
 pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
     matches!(trap, traps::TrapSignal::Signal(signal) if !matches!(
         signal,
-        // Child exits already wake job monitoring.
         Signal::SIGCHLD | Signal::SIGKILL | Signal::SIGSTOP
             | Signal::SIGILL | Signal::SIGBUS | Signal::SIGFPE | Signal::SIGSEGV
             | Signal::SIGTRAP | Signal::SIGSYS
@@ -280,10 +277,15 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
 /// Returns the system's description of a signal that ended a program, for the shell to report,
 /// or `None` for SIGINT and SIGPIPE, which it doesn't report.
 pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
+    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
         return None;
     }
-    // SAFETY: `strsignal` returns a string that stays valid until the thread calls it again.
+    let _lock = STRSIGNAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // SAFETY: `strsignal` returns a string, possibly in a buffer that each thread shares, that
+    // stays valid until it is called again, which the lock prevents until the text is copied.
     let text = unsafe { nix::libc::strsignal(signal) };
     if text.is_null() {
         return None;

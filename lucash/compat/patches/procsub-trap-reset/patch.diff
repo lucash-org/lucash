@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4ccc58e0d7d5857764da5bced6c6aa4f477773f6..916517f73a6953558783f7c424d08e75e8ac5988 100644
+index 3fd3e59180b53d2d20ee44e5c52ba7d619a15cf4..17cb8acee65a7f1f205aae90a22718ee265cf58f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -2218,8 +2218,9 @@ fn setup_process_substitution(

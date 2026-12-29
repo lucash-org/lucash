@@ -28,7 +28,7 @@ lint:
 test:
     cargo test {{ lucash_packages }}
 
-# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet, compat queue.
+# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet, compat queue, vendored crates.
 guardrails:
     scripts/lucash/check-file-length.sh
     scripts/lucash/check-comments.sh
@@ -37,6 +37,8 @@ guardrails:
     scripts/lucash/compat.sh check
     scripts/lucash/compat-queue.sh check
     scripts/lucash/test/compat-queue-test.sh
+    scripts/lucash/check-vendor.sh
+    scripts/lucash/test/check-vendor-test.sh
     scripts/lucash/test/compat-measure-test.sh
 
 # Check the standard library in lucash/std at the strong level, then run its lest tests with no network.
@@ -44,7 +46,7 @@ std:
     cargo build -q -p lucash-shell -p lsc
     target/debug/lsc --level strong $(find lucash/std -name '*.lsh' -not -path '*/lucash_modules/*')
     if grep -rn --include='*.lsh' --exclude-dir=lucash_modules 'lsc-expect-error' lucash/std; then echo "std: the standard library has no escape hatch; remove each lsc-expect-error line" >&2; exit 1; fi
-    cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/lucash-org/lest@*/bin/lest.lsh test
+    cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/lucash-org/lest@*/bin/lest test
 
 # Measure line coverage of the lucash crates. The minimum is 90%.
 coverage:

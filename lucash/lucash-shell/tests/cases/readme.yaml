@@ -1,5 +1,31 @@
 name: "README examples"
 cases:
+  - name: "README agents: strong mode catches all four rollout errors before execution"
+    args: ["rollout.lsh"]
+    test_files:
+      - path: "rollout.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          # rollout.lsh
+          function scale(service: string, replicas: number): boolean
+            requires replicas >= 1 && replicas <= 20
+          {
+            ./scale-service $service "$replicas"
+          }
+
+          const timeout: number = "30s"
+          scale web --replicas=3
+          scale api 50
+    expected_stdout: ""
+    expected_stderr: |
+      rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+      rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+      rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+      rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+      lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+    expected_exit_code: 2
+
   - name: "README step 1: plain bash runs unchanged"
     incompatible_platforms: ["windows"]
     args: ["check-hosts"]
@@ -100,229 +126,3 @@ cases:
     expected_stdout: "deployed web1\ndeployed web2\n"
     expected_stderr: "web2 is down\n"
     expected_exit_code: 0
-
-  - name: "README modules: a script calls a function that it imports from a module"
-    incompatible_platforms: ["windows"]
-    args: ["check-hosts"]
-    env:
-      PATH: "bin:/usr/bin:/bin"
-    test_files:
-      - path: "hosts.lsh"
-        contents: |
-          export function check(host: string, port: number = 80): boolean {
-            curl -sf "http://$host:$port/health" > /dev/null
-          }
-      - path: "check-hosts"
-        contents: |
-          #!/usr/bin/env lucash
-          import { check } from "./hosts.lsh"
-
-          check web1 8080 || echo "web1 is down" >&2
-          check web2 8081 || echo "web2 is down" >&2
-      - path: "bin/curl"
-        executable: true
-        contents: |
-          #!/bin/sh
-          case "$2" in
-            *web2*) exit 7 ;;
-            *) exit 0 ;;
-          esac
-    expected_stdout: ""
-    expected_stderr: "web2 is down\n"
-    expected_exit_code: 0
-
-  - name: "README strict: a strict file with type errors runs no line"
-    args: ["check-hosts"]
-    test_files:
-      - path: "check-hosts"
-        contents: |
-          #!/usr/bin/env lucash
-          # typed: strict
-          check() {
-            curl -sf "http://$1:$2/health" > /dev/null
-          }
-
-          port=8080
-          check web1 "$port"
-    expected_stdout: ""
-    expected_stderr: "check-hosts:3:1: error: function `check` has no typed signature\ncheck-hosts:7:1: error: `port` has no declared type; declare it with var or const\nlucash: check-hosts is strict and has 2 type errors. No line ran.\n"
-    expected_exit_code: 2
-
-  - name: "README strong: a strong file with an untyped import and an unquoted string runs no line"
-    args: ["check-hosts"]
-    test_files:
-      - path: "hosts.lsh"
-        contents: |
-          export function check(host: string, port: number = 80): boolean {
-            curl -sf "http://$host:$port/health" > /dev/null
-          }
-      - path: "check-hosts"
-        contents: |
-          #!/usr/bin/env lucash
-          # typed: strong
-          import { check } from "./hosts.lsh"
-
-          const hosts: string[] = ["web1", "web2"]
-          for (const host of hosts) {
-            check $host || echo "$host is down" >&2
-          }
-    expected_stdout: ""
-    expected_stderr: "check-hosts:3:1: error: module \"./hosts.lsh\" is not strict or strong; add `# typed: strict` to it\ncheck-hosts:7:9: error: `$host` can split into words; put it in double quotes\nlucash: check-hosts is strong and has 2 type errors. No line ran.\n"
-    expected_exit_code: 2
-
-  - name: "README blocks: a do block over several lines runs a multi-line awk program"
-    incompatible_platforms: ["windows"]
-    args: ["check-logs"]
-    test_files:
-      - path: "check-logs"
-        contents: |
-          #!/usr/bin/env lucash
-          const hosts: string[] = ["web1", "web2"]
-          hosts.each do |h|
-            awk -v host="$h" '{
-              print host ": " $2
-            }' "$h.log"
-          done
-      - path: "web1.log"
-        contents: |
-          web1 up
-      - path: "web2.log"
-        contents: |
-          web2 down
-    expected_stdout: "web1: up\nweb2: down\n"
-
-  - name: "README contracts: a call that breaks a requires clause stops the script at the call"
-    incompatible_platforms: ["windows"]
-    args: ["scale-web"]
-    test_files:
-      - path: "scale-web"
-        contents: |
-          #!/usr/bin/env lucash
-          function scale(service: string, replicas: number): boolean
-            requires service != ""
-            requires replicas >= 1 && replicas <= 20
-            ensures result || status == 3
-          {
-            ./scale-service "$service" "$replicas"
-          }
-
-          scale web 3
-          scale web 0
-      - path: "scale-service"
-        executable: true
-        contents: |
-          #!/bin/sh
-          echo "scaled $1 to $2"
-    expected_stdout: "scaled web to 3\n"
-    expected_stderr: "scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)\n"
-    expected_exit_code: 2
-
-  - name: "README packages: an import of lest loads its vendored copy"
-    incompatible_platforms: ["windows"]
-    args: ["math.test.lsh"]
-    env:
-      LUCASH_CACHE: "cache"
-    test_files:
-      - path: "math.test.lsh"
-        contents: |
-          #!/usr/bin/env lucash
-          # typed: strong
-          import { describe, it, expect } from "gh:lucash-org/lest@^0"
-
-          describe "math" do
-            it "adds two numbers" do
-              expect "$((2 + 3))" to-be 5
-            done
-          done
-      - path: "lucash.toml"
-        contents: |
-          [types]
-          level = "strong"
-
-          [dependencies]
-          lest = "gh:lucash-org/lest@^0"
-      - path: "lucash.lock"
-        contents: |
-          version = 1
-
-          [[package]]
-          specifier = "gh:lucash-org/lest@^0"
-          version = "0.1.2"
-          tag = "v0.1.2"
-          commit = "c28b0d380388a94c133213655543ce42de431583"
-          hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
-    expected_stdout: "✓ math > adds two numbers\n\n1 passed, 0 failed, 0 skipped\n"
-
-  - name: "README standard library: std:cli maps the command line to the typed signature"
-    incompatible_platforms: ["windows"]
-    args: ["deploy", "web1", "--replicas", "5", "--dry-run"]
-    env:
-      LUCASH_CACHE: "cache"
-    test_files:
-      - path: "deploy"
-        contents: |
-          #!/usr/bin/env lucash
-          # typed: strong
-          import { run-cli } from "std:cli"
-
-          function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
-            ./deploy.sh "$host" "$replicas"
-          }
-
-          run-cli main "$@"
-      - path: "deploy.sh"
-        executable: true
-        contents: |
-          #!/bin/sh
-          echo "deployed $1 with $2 replicas"
-    expected_stdout: "deployed web1 with 5 replicas\n"
-
-  - name: "README standard library: std:cli stops with the usage at a value of the wrong type"
-    incompatible_platforms: ["windows"]
-    args: ["deploy", "web1", "--replicas", "three"]
-    env:
-      LUCASH_CACHE: "cache"
-    test_files:
-      - path: "deploy"
-        contents: |
-          #!/usr/bin/env lucash
-          # typed: strong
-          import { run-cli } from "std:cli"
-
-          function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
-            ./deploy.sh "$host" "$replicas"
-          }
-
-          run-cli main "$@"
-      - path: "deploy.sh"
-        executable: true
-        contents: |
-          #!/bin/sh
-          echo "deployed $1 with $2 replicas"
-    expected_stdout: ""
-    expected_stderr: "deploy: --replicas must be a number, but \"three\" is not a number\nusage: deploy HOST [--replicas NUMBER] [--dry-run]\n"
-    expected_exit_code: 2

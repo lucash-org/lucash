@@ -57,11 +57,11 @@ pub(crate) struct ReadCommand {
     /// Read only the first N characters or until a specified
     /// delimiter is reached, whichever happens first.
     #[arg(short = 'n', value_name = "COUNT", allow_hyphen_values)]
-    return_after_n_chars: Option<String>,
+    return_after_n_chars: Vec<String>,
 
     /// Read exactly N characters, ignoring any specified delimiter.
     #[arg(short = 'N', value_name = "COUNT", allow_hyphen_values)]
-    return_after_n_chars_no_delimiter: Option<String>,
+    return_after_n_chars_no_delimiter: Vec<String>,
 
     /// Prompt to display before reading.
     #[arg(short = 'p', allow_hyphen_values)]
@@ -111,12 +111,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             timeout = Some(parsed);
         }
 
-        // Like bash, a count or a descriptor that is not a number of 31 bits fails with status 1.
-        let counts = [
-            &self.return_after_n_chars,
-            &self.return_after_n_chars_no_delimiter,
-        ];
-        let counts = counts.into_iter().flatten().map(|text| (text, "number"));
+        let counts = (self.return_after_n_chars.iter())
+            .chain(&self.return_after_n_chars_no_delimiter)
+            .map(|text| (text, "number"));
         let fds = self
             .fd_num_to_read
             .iter()
@@ -140,7 +137,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
         }
 
-        if let Some(name) = self.variable_names.first() {
+        if let Some(name) = self.variable_names.first()
+            && timeout != Some(Duration::ZERO)
+        {
             check_name(name)?;
         }
 
@@ -165,7 +164,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             .await?;
 
         // Determine whether to skip IFS splitting (for -N option).
-        let skip_ifs_splitting = self.return_after_n_chars_no_delimiter.is_some();
+        let skip_ifs_splitting = !self.return_after_n_chars_no_delimiter.is_empty();
 
         // Extract the input line and determine exit code based on result.
         let (input_line, result) = match &read_result {
@@ -174,14 +173,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 Some(line.clone()),
                 brush_core::ExecutionResult::general_error(),
             ),
-            ReadResult::Eof(None) | ReadResult::Interrupted | ReadResult::InputNotReady => {
+            ReadResult::Eof(None) | ReadResult::Interrupted => {
                 (None, brush_core::ExecutionResult::general_error())
             }
+            ReadResult::InputNotReady => return Ok(brush_core::ExecutionResult::general_error()),
             ReadResult::TimedOut(partial) => (
                 partial.clone(),
                 brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
             ),
-            ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
+            ReadResult::InputReady => return Ok(brush_core::ExecutionResult::success()),
             ReadResult::Signaled(signal) => {
                 let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
                 let status = u8::try_from(status).unwrap_or(1);
@@ -192,12 +192,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
         // Assign input to variables based on options.
         assign_input_to_variables(
             context.shell,
+            &context.params,
             input_line.as_deref(),
             &ifs,
             skip_ifs_splitting,
             self.array_variable.as_deref(),
             &self.variable_names,
-        )?;
+        )
+        .await?;
 
         Ok(result)
     }
@@ -209,8 +211,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
 /// - Array mode (`-a`): Split input by IFS and assign to array elements
 /// - Named variables: Split input by IFS and assign to each variable, with remainder to last
 /// - Default (`REPLY`): Assign entire input line to the `REPLY` variable
-fn assign_input_to_variables(
+async fn assign_input_to_variables(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
     input_line: Option<&str>,
     ifs: &str,
     skip_ifs_splitting: bool,
@@ -228,7 +231,15 @@ fn assign_input_to_variables(
             env::EnvironmentScope::Global,
         )?;
     } else if !variable_names.is_empty() {
-        assign_to_named_variables(shell, input_line, ifs, skip_ifs_splitting, variable_names)?;
+        assign_to_named_variables(
+            shell,
+            params,
+            input_line,
+            ifs,
+            skip_ifs_splitting,
+            variable_names,
+        )
+        .await?;
     } else {
         shell.env_mut().update_or_add(
             "REPLY",
@@ -246,8 +257,9 @@ fn assign_input_to_variables(
 /// Fields are assigned one per variable, with any remaining fields joined by space
 /// and assigned to the last variable. If there are more variables than fields,
 /// the extra variables are set to empty strings.
-fn assign_to_named_variables(
+async fn assign_to_named_variables(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
     input_line: Option<&str>,
     ifs: &str,
     skip_ifs_splitting: bool,
@@ -269,8 +281,9 @@ fn assign_to_named_variables(
             fields.pop_front().unwrap_or_default()
         };
 
+        let name = assigned_name(shell, params, name).await?;
         shell.env_mut().update_or_add(
-            name,
+            &name,
             variables::ShellValueLiteral::Scalar(value),
             |_| Ok(()),
             env::EnvironmentLookup::Anywhere,
@@ -282,6 +295,36 @@ fn assign_to_named_variables(
         }
     }
     Ok(())
+}
+
+/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
+/// a name reference, that element with its subscript expanded, and evaluated for an indexed
+/// array, as an assignment does, in the order of the assignments. A subscript that fails to
+/// evaluate abandons the line, as in bash.
+async fn assigned_name(
+    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    name: &str,
+) -> Result<String, brush_core::Error> {
+    let lookup = env::EnvironmentLookup::Anywhere;
+    let target = match shell.env().resolve_nameref(name, lookup) {
+        Ok(Some(target)) => target,
+        _ => name.to_owned(),
+    };
+    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+        return Ok(target);
+    };
+    let index = shell.basic_expand_string(params, index).await?;
+    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+        return Ok(format!("{array}[{index}]"));
+    }
+    let value = brush_parser::arithmetic::parse(&index)
+        .map_err(brush_core::Error::from)
+        .and_then(|expr| shell.eval_arithmetic(&expr));
+    Ok(format!(
+        "{array}[{}]",
+        value.map_err(brush_core::Error::into_line_abandoning)?
+    ))
 }
 
 /// Fails unless `name` is a variable name, or one with a subscript.
@@ -496,7 +539,6 @@ impl Read for PolledInput {
             }
             self.signal = brush_core::sys::signal::caught_signal(&self.interrupting);
             if self.signal.is_some() {
-                // Not `Interrupted`, which a reader retries.
                 return Err(std::io::Error::other("a signal ended the read"));
             }
             if self
@@ -675,7 +717,7 @@ impl ReadCommand {
         }
 
         // Determine delimiter based on options.
-        let delimiter = if self.return_after_n_chars_no_delimiter.is_some() {
+        let delimiter = if !self.return_after_n_chars_no_delimiter.is_empty() {
             None
         } else if let Some(delimiter_str) = &self.delimiter {
             if delimiter_str.is_empty() {
@@ -689,9 +731,9 @@ impl ReadCommand {
 
         let char_limit = self
             .return_after_n_chars_no_delimiter
-            .as_deref()
-            .or(self.return_after_n_chars.as_deref())
-            .and_then(count);
+            .last()
+            .or_else(|| self.return_after_n_chars.last())
+            .and_then(|text| count(text));
         if char_limit == Some(0) {
             return Ok(ReadResult::Line(String::new()));
         }

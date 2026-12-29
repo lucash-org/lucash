@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 0302e88218ad38eb1211f25fb1671af3068cd225..2b4fe50086cad341b4b7bcdb19ddf15f77690b68 100644
+index 70f2b0feecb5ac5be83d6841f2d2c913f3b15693..de4559b23e23b63c3086680471aa3cfa688c077e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -135,6 +135,12 @@ struct WordContext {
@@ -35,7 +35,7 @@ index 0302e88218ad38eb1211f25fb1671af3068cd225..2b4fe50086cad341b4b7bcdb19ddf15f
                  self.expand_double_quoted_pieces(pieces, context).await?
              }
              // An unquoted word: its quotes quote and are removed.
-@@ -1375,6 +1387,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1374,6 +1386,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      /// no space. That field is not split or globbed.
      fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
          let ifs = self.shell.ifs();
@@ -51,7 +51,14 @@ index 0302e88218ad38eb1211f25fb1671af3068cd225..2b4fe50086cad341b4b7bcdb19ddf15f
          if !context.within_expansion_word
              || context.quoting != Quoting::Unquoted
              || expansion.concatenate
-@@ -2088,7 +2109,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2077,13 +2098,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     brush_parser::word::SubstringMatchKind::FirstOccurrence
+                         | brush_parser::word::SubstringMatchKind::Anywhere
+                 );
+-                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
++                if expanded_parameter.undefined {
+                     return Ok(expanded_parameter);
+                 }
  
                  // If no replacement was provided, then we replace with an empty string.
                  let replacement = replacement.unwrap_or(String::new());
@@ -63,6 +70,9 @@ index 0302e88218ad38eb1211f25fb1671af3068cd225..2b4fe50086cad341b4b7bcdb19ddf15f
 +                };
 +                let expanded_replacement =
 +                    self.basic_expand(&replacement, replacement_context).await?;
++                if unanchored && expanded_pattern.is_empty() {
++                    return Ok(expanded_parameter);
++                }
                  let expanded_replacement = self.replacement_parts(expanded_replacement);
  
                  let regex = expanded_pattern.to_regex(

@@ -11,7 +11,6 @@ pub(crate) struct CallerCommand {
     expr: Vec<String>,
 }
 
-// Like bash, caller outside a call fails before it reads its words.
 brush_winnow_args_adapter::impl_parse_args!(
     CallerCommand,
     parse =
@@ -27,7 +26,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
     ) -> Result<ExecutionResult, Self::Error> {
         let stack = context.shell.call_stack();
 
-        // Get all frames into a vector we can easily index into.
         let is_call =
             |f: &&callstack::Frame| f.frame_type.is_function() || f.frame_type.is_script();
         let frames: Vec<_> = stack.iter().filter(is_call).collect();
@@ -66,8 +64,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
             .and_then(|n| frames.get(n))
         else {
             let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
-            if let (None, [_], Some(top)) = (operand, frames.as_slice(), top) {
-                let line = top.current_line().unwrap_or(1);
+            if let (None, [_]) = (operand, frames.as_slice()) {
+                let line = top.map_or(0, |top| top.current_line().unwrap_or(1));
                 writeln!(context.stdout(), "{line} NULL")?;
                 return Ok(ExecutionResult::success());
             }

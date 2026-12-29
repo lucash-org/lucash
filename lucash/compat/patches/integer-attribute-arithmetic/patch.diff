@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..fe6f2abb90031e63f5917e4e818ff6e953a4078f 100644
+index f15a6e8ce8098357a04cb3be1016c987c66caee6..34dc2e1cc434a1e83ec976b82393bb641a79bdd1 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -410,6 +410,18 @@ impl DeclareCommand {
+@@ -405,6 +405,21 @@ impl DeclareCommand {
                  .await?;
          }
  
@@ -15,17 +15,74 @@ index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..fe6f2abb90031e63f5917e4e818ff6e9
 +            && integer
 +            && !existing.is_some_and(ShellVariable::is_readonly)
 +        {
++            if create_var_local {
++                self.bind_local(context, &name)?;
++            }
 +            context.shell.evaluate_integer_values(value)?;
 +        }
 +
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
+@@ -445,6 +460,7 @@ impl DeclareCommand {
+         }
+ 
+         // Look up the variable.
++        let export_assigned = context.shell.options().export_variables_on_modification;
+         if let Some(var) = context
+             .shell
+             .env_mut()
+@@ -464,6 +480,9 @@ impl DeclareCommand {
+ 
+             if let Some(initial_value) = initial_value {
+                 assign(var, assigned_index.as_deref(), initial_value, append)?;
++                if export_assigned && !var.value().is_array() {
++                    var.export();
++                }
+             }
+ 
+             self.apply_attributes_after_update(var, verb)?;
+@@ -504,6 +523,35 @@ impl DeclareCommand {
+         Ok(true)
+     }
+ 
++    /// Binds `name` in the local scope before its value is evaluated, as bash does: empty, or
++    /// with the value and attributes of the variable it inherits with `-I`.
++    fn bind_local(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++    ) -> Result<(), brush_core::Error> {
++        let env = context.shell.env();
++        if env
++            .get_using_policy(
++                name,
++                EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local),
++            )
++            .is_some()
++        {
++            return Ok(());
++        }
++        let inherited = env
++            .get_using_policy(name, EnvironmentLookup::Anywhere)
++            .filter(|_| self.locals_inherit_from_prev_scope)
++            .cloned();
++        let var = inherited
++            .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
++        context
++            .shell
++            .env_mut()
++            .add(name, var, EnvironmentScope::Local)
++    }
++
+     /// Checks the name of a declaration, and returns the name of the variable that the
+     /// declaration acts on: the variable that a name reference refers to, unless the
+     /// declaration changes the name reference attribute itself. Returns `None` after it
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index eb167e32512a66525d77e61f5eaf80f948a6b009..ef7f58a9f6882edfa6fa0c4eb4e6a6cc07ccbcc1 100644
+index 0818a14f26f1da12c072756d1cd1a39214fe5c93..6d5e2f40577395730eba7c6592b7813731158a8f 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -245,6 +245,14 @@ impl ExportCommand {
+@@ -283,6 +283,14 @@ impl ExportCommand {
                  .evaluate_indexed_keys(&context.params, literal)
                  .await?;
          }
@@ -41,19 +98,21 @@ index eb167e32512a66525d77e61f5eaf80f948a6b009..ef7f58a9f6882edfa6fa0c4eb4e6a6cc
              variables::ShellValueUnsetType::Untyped,
          ));
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 26cc1a895c88eb98be859ad44e97089fa398ce8f..1119fbe87dfe5cf1bda96e171a2fbd101716356f 100644
+index b528292ccb03d8e725c0b6f475ca6a7c3d90982c..f1e5f0d87a3f553198121244aaf9aa049404d6d9 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1693,6 +1693,16 @@ async fn apply_assignment(
+@@ -1692,6 +1692,18 @@ async fn apply_assignment(
          shell.evaluate_indexed_keys(params, literal).await?;
      }
  
 +    // A variable with the integer attribute takes the arithmetic value of each value. A
-+    // readonly one refuses the value without an evaluation.
-+    if shell
-+        .env()
-+        .get(variable_name)
-+        .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++    // readonly one refuses the value without an evaluation, and one for a single command keeps
++    // its text.
++    if required_scope.is_none()
++        && shell
++            .env()
++            .get(variable_name)
++            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 +    {
 +        shell.evaluate_integer_values(&mut new_value)?;
 +    }

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 802605a24f100017420cb55f2ff62b2e34a5915f..3c8d305a0cabcab3f8077544a88b077d11ac79f4 100644
+index 8021815fad9e354cb6015ec73ae4483f29da3794..f9f860d8ca522e27b65fe5de92039db5342c8c82 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -956,6 +956,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -957,6 +957,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  
      // Now observe the command's completion.
      let run_result = cmd_join_handle.await?;
@@ -11,10 +11,10 @@ index 802605a24f100017420cb55f2ff62b2e34a5915f..3c8d305a0cabcab3f8077544a88b077d
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58ce52fcb3b 100644
+index 8d1bfe7795f8e1c728b11d85336614eb792a5b67..9f0c6f10587913e37bd2d32529afc3b1da6f9ce1 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -376,11 +376,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      };
      let (abort, registration) = futures::future::AbortHandle::new_pair();
@@ -31,7 +31,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
      });
  
      shell.jobs_mut().add_background(
-@@ -871,6 +874,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -870,6 +873,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -41,7 +41,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -885,6 +891,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -884,6 +890,9 @@ async fn wait_for_pipeline_processes_and_update_status(
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
@@ -51,7 +51,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
                  result = current_result;
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
-@@ -1013,6 +1022,7 @@ impl Execute for ast::CompoundCommand {
+@@ -1012,6 +1021,7 @@ impl Execute for ast::CompoundCommand {
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
                  let result = subshell.run_subshell_exit_trap(result, params).await;
@@ -60,7 +60,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
              }
              Self::ForClause(f) => f.execute(shell, params).await,
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 76bf7a64274bf237a5451f4ecee38b6c51800c83..4736946e7e8dfcdd665a265ae0b4ceb39cd9854f 100644
+index 3a8e17be0ec572d5b807cf9edc702615875b83dc..44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -39,6 +39,11 @@ pub struct JobManager {
@@ -100,10 +100,10 @@ index 76bf7a64274bf237a5451f4ecee38b6c51800c83..4736946e7e8dfcdd665a265ae0b4ceb3
      /// returns an immutable reference to the job.
      ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e8723b018174f0f86d5b174895bbb6e4bdfebe86..c967c4bab36b3279f432baa877ac2ae30b6004bc 100644
+index 2e9b51f7eb3e401a067cc3b0e7cd94e2e4a94deb..6e3d19c8057c859efca343b004ca95f0a1d6c5e1 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -78,6 +78,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                  }
              }
          }
@@ -113,7 +113,7 @@ index e8723b018174f0f86d5b174895bbb6e4bdfebe86..c967c4bab36b3279f432baa877ac2ae3
          for signal in self.signals_ending_shell() {
              if let TrapSignal::Signal(native) = signal
                  && crate::sys::signal::take_caught(native)
-@@ -127,6 +130,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -128,6 +131,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(result)
      }
  
@@ -148,19 +148,20 @@ index e8723b018174f0f86d5b174895bbb6e4bdfebe86..c967c4bab36b3279f432baa877ac2ae3
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index d3c19cb67679b2e09b3baa64f9c685bd96c9b4aa..1e49dee00407246e3ef238141f4f55774a7eccb1 100644
+index 288dbfe603e7fb5691ab642a92279bdbb24d05dd..150ea06a01e04a48cdc448b29b0bb683855bf9c1 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -377,7 +377,7 @@ cases:
+@@ -377,15 +377,13 @@ cases:
    # SIGCHLD traps
    #
    - name: "CHLD trap runs for each program that ends"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
-+    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
      stdin: |
        trap 'echo chld' CHLD
-       /bin/true
-@@ -385,7 +385,6 @@ cases:
+-      /bin/true
+-      /bin/true
++      env true
++      env true
        echo done
  
    - name: "CHLD trap runs for each background job that ends"
@@ -168,7 +169,7 @@ index d3c19cb67679b2e09b3baa64f9c685bd96c9b4aa..1e49dee00407246e3ef238141f4f5577
      stdin: |
        trap 'echo chld' CHLD
        sleep 0.1 &
-@@ -394,7 +393,6 @@ cases:
+@@ -394,7 +392,6 @@ cases:
        echo done
  
    - name: "CHLD trap runs for each background job that ends, with job control"
@@ -176,12 +177,17 @@ index d3c19cb67679b2e09b3baa64f9c685bd96c9b4aa..1e49dee00407246e3ef238141f4f5577
      stdin: |
        set -m
        trap 'echo chld' CHLD
-@@ -414,7 +412,7 @@ cases:
+@@ -414,12 +411,11 @@ cases:
        echo "wait=$?"
  
    - name: "CHLD trap runs for each subshell and command substitution"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
-+    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
      stdin: |
        trap 'echo chld' CHLD
        (true)
+       echo $(echo a) $(echo b)
+-      ( /bin/true; /bin/true )
++      ( env true; env true )
+       true
+       echo done
+ 

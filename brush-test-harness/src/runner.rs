@@ -25,6 +25,8 @@ impl TestRunner {
 
     /// Runs all tests and returns success/failure.
     pub async fn run(&self) -> Result<bool> {
+        #[cfg(unix)]
+        crate::lucash::term::install()?;
         let mut success_count = 0;
         let mut skip_count = 0;
         let mut known_failure_count = 0;
@@ -333,6 +335,7 @@ fn run_single_test(
         oracle: oracle_comparison,
         expectation: expectation_comparison,
         duration,
+        timed_out: test_result.as_ref().is_some_and(|result| result.timed_out),
     };
 
     let success = !comparison.is_failure();
@@ -378,6 +381,7 @@ fn run_oracle_comparison(
             oracle: oracle_result.duration,
             test: test_result.duration,
         },
+        timed_out: oracle_result.timed_out || test_result.timed_out,
     };
 
     // Compare exit status

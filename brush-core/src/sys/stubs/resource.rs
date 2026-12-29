@@ -17,3 +17,10 @@ pub fn get_children_user_and_system_time()
 -> Result<(std::time::Duration, std::time::Duration), error::Error> {
     Ok((std::time::Duration::ZERO, std::time::Duration::ZERO))
 }
+
+/// Runs `op`. This platform has no limit of open files to raise.
+pub(crate) fn with_more_open_files<T>(
+    mut op: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    op()
+}

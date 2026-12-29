@@ -27,7 +27,7 @@ cd "$(git rev-parse --show-toplevel)"
 source scripts/lucash/compat-lib.sh
 
 readonly patch_line_limit=300
-readonly queue_line_limit=10000
+readonly queue_line_limit=12000
 readonly id_pattern='^[a-z0-9][a-z0-9-]*$'
 
 errors=0
@@ -93,6 +93,7 @@ check_series() {
     return
   fi
   for folder in "${patches_dir}"/*/; do
+    [[ -d "${folder}" ]] || continue
     id=$(basename "${folder}")
     if [[ "${seen}" != *" ${id} "* ]]; then
       report_error "the folder ${patches_dir}/${id} is not in the series ${series_file}"
@@ -145,11 +146,16 @@ check_cases_file() {
 
 check_patch_paths() {
   local id=$1
-  local path lucash_path
+  local path lucash_path vendored_path
   while IFS= read -r path; do
     for lucash_path in "${lucash_paths[@]}"; do
       if [[ "${path}" == "${lucash_path}" || "${path}" == "${lucash_path}"/* ]]; then
         report_error "the patch ${id} changes ${path}, which is a lucash path. A compat patch changes only brush files."
+      fi
+    done
+    for vendored_path in "${vendored_paths[@]}"; do
+      if [[ "${path}" == "${vendored_path}" || "${path}" == "${vendored_path}"/* ]]; then
+        report_error "the patch ${id} changes ${path}, which is a vendored path. Change a copied crate with its patch in lucash/vendor."
       fi
     done
   done < <(sed -n 's|^diff --git a/\([^ ]*\) b/.*|\1|p' "${patches_dir}/${id}/patch.diff")
@@ -185,9 +191,12 @@ check_retired() {
     return
   fi
   for folder in "${retired_dir}"/*/; do
+    [[ -d "${folder}" ]] || continue
     if [[ -z "$(git config -f "${folder}patch.ini" --get patch.retiredBy || true)" ]]; then
       report_error "the retired patch ${folder} has no retiredBy in its patch.ini"
     fi
+    [[ -f "${folder}cases.yaml" ]] ||
+      report_error "the retired patch $(basename "${folder}") has no cases.yaml. Its cases stay as regression cases."
     check_cases_file "${folder}cases.yaml" "the retired patch $(basename "${folder}")"
   done
 }
@@ -257,11 +266,16 @@ record_affected_cases() {
 verify_new_cases() {
   local id=$1
   local folder="${patches_dir}/${id}"
-  if ! compat_run_cases "${folder}" "$(compat_tree_shell)" >"${scratch}/tree-run.log" 2>&1; then
+  local tree
+  tree=$(compat_tree_shell) || die "the build of the shell of this tree failed"
+  if ! compat_run_cases "${folder}" "${tree}" >"${scratch}/tree-run.log" 2>&1; then
     cat "${scratch}/tree-run.log" >&2
     die "the cases of ${id} fail on the shell of this tree. Fix the behavior first."
   fi
-  if compat_run_cases "${folder}" "$(compat_pristine "$(pin_commit)")" >/dev/null 2>&1; then
+  local pristine
+  pristine=$(compat_pristine "$(pin_commit)")
+  compat_check_runner
+  if compat_run_cases "${folder}" "${pristine}" >/dev/null 2>&1; then
     die "the cases of ${id} pass on pristine brush at the pin. A compat patch needs a case that pristine brush fails."
   fi
 }
@@ -327,10 +341,12 @@ command_absorb() {
   working=$(working_tree)
   git diff --full-index --binary HEAD "${working}" -- "${brush_pathspec[@]}" >"${scratch}/absorb.diff"
   [[ -s "${scratch}/absorb.diff" ]] || die "no brush file changed since HEAD"
-  cp "${patch}" "${scratch}/absorb.backup"
+  rm -rf "${scratch}/absorb.backup"
+  cp -R "${patches_dir}" "${scratch}/absorb.backup"
   cat "${scratch}/absorb.diff" >>"${patch}"
   if ! (command_refresh >/dev/null); then
-    cp "${scratch}/absorb.backup" "${patch}"
+    rm -rf "${patches_dir}"
+    cp -R "${scratch}/absorb.backup" "${patches_dir}"
     die "the change conflicts with a patch after ${id}. Absorb it into a later patch, or record it as a new patch."
   fi
   echo "absorbed the brush changes since HEAD into ${id}, and refreshed the series."

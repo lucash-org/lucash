@@ -30,3 +30,15 @@ cases:
       echo 12 **/*.txt
       shopt -u globstar
       echo 13 **/b/*.txt
+
+  - name: "A second ** does not match the working directory itself"
+    stdin: |
+      mkdir -p d/e; touch d/e/f
+      shopt -s globstar
+      for p in **/**; do [[ $p == "$PWD" ]] && echo cwd; echo "[$p]"; done
+
+  - name: "** after an expanded directory prefix is a globstar"
+    stdin: |
+      mkdir -p src/a/b; touch src/a/b/f.rs src/f.rs
+      shopt -s globstar
+      d=src/; echo "$d"**/f.rs

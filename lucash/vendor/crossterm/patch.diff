@@ -1,0 +1,20 @@
+diff --git a/vendor/crossterm/src/terminal/sys/unix.rs b/vendor/crossterm/src/terminal/sys/unix.rs
+index 26025f1bf..95d2c8eb8 100644
+--- a/vendor/crossterm/src/terminal/sys/unix.rs
++++ b/vendor/crossterm/src/terminal/sys/unix.rs
+@@ -116,6 +116,7 @@ pub(crate) fn enable_raw_mode() -> io::Result<()> {
+     let mut ios = get_terminal_attr(fd)?;
+     let original_mode_ios = ios;
+     raw_terminal_attr(&mut ios);
++    ios.c_lflag |= original_mode_ios.c_lflag & libc::TOSTOP;
+     set_terminal_attr(fd, &ios)?;
+     // Keep it last - set the original mode only if we were able to switch to the raw mode
+     *original_mode = Some(original_mode_ios);
+@@ -133,6 +134,7 @@ pub(crate) fn enable_raw_mode() -> io::Result<()> {
+     let mut ios = get_terminal_attr(&tty)?;
+     let original_mode_ios = ios.clone();
+     ios.make_raw();
++    ios.local_modes |= original_mode_ios.local_modes & rustix::termios::LocalModes::TOSTOP;
+     set_terminal_attr(&tty, &ios)?;
+     // Keep it last - set the original mode only if we were able to switch to the raw mode
+     *original_mode = Some(original_mode_ios);

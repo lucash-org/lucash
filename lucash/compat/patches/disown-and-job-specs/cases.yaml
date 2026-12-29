@@ -46,7 +46,7 @@ cases:
   - name: "disown of the current job makes the previous job current"
     stdin: |
       set -m
-      sleep 1 &
+      sleep 30 &
       sleep 1 &
       disown %+
       jobs %+ >/dev/null; echo "current: $?"
@@ -59,3 +59,17 @@ cases:
       jobs %1 >listed.txt
       grep -c Done listed.txt
       rm listed.txt
+
+  - name: "disown resolves each job spec before it removes a job"
+    stdin: |
+      set -m
+      sleep 2 &
+      sleep 2 &
+      disown %+ %-; echo "disown: $?"
+      jobs | wc -l | tr -d ' '
+
+  - name: "disown -r keeps a job that ended"
+    stdin: |
+      (exit 0) & sleep 0.2
+      sleep 3 >/dev/null 2>&1 & disown -r
+      jobs >listing; wc -l <listing | tr -d ' '; grep -c 'exit 0' <listing; rm listing

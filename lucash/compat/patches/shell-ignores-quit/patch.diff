@@ -15,7 +15,7 @@ index 2de1f4ac563744dc0d6b2053ab7cbefeb646cffc..6166d88bf4f43370f9934b881761612e
  pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
      Ok(())
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 509afe27a54682864adc354b90ec8d7f82a21fb4..9aa37bfed60b95124f4f9b5884d7f5ac8cb15b79 100644
+index 62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799..04127396e69073fc84399dce2bcff8f8edcce900 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,7 +6,7 @@ mod scoped;
@@ -28,10 +28,10 @@ index 509afe27a54682864adc354b90ec8d7f82a21fb4..9aa37bfed60b95124f4f9b5884d7f5ac
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 3e23e9d15f93de458332e04c3a42b7adf6e1a2bb..8308ff89af9ddfbec660c6e9980ee866022d7bd2 100644
+index b118f4932869b8e8c3f6f9c49612f6ca95d317ae..ed64af3d5f48853eae5c7dd714f71b2627eba849 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -104,6 +104,16 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+@@ -102,6 +102,16 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
      set_base(signal, Some(SigHandler::Handler(receive)))
  }
  
@@ -90,7 +90,7 @@ index d6d083fe5805293df8d49a347433673baf8a02a1..98e2b34f8c7c8a81545d4818624014a1
          }
      }
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 48287c95f86a6f7479adf478909e176e05a058a7..7c974772e1b15091c7d0c0f7312f41b06801272a 100644
+index b4ff61717ffe56785a64862956fc19a798dd83f6..d7e4c2798e826dd8573307129b3cb72fc0dde667 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -436,6 +436,10 @@ async fn instantiate_shell(
@@ -125,10 +125,10 @@ index 40e0772eb5bbf81e815b34d2a3f24e72a8b6f930..02140b9e50da436acc5b7c706a638e35
        echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 56e3eeb5d1b92b1db120c1583c3caecf2bbbbb0e..8267f66bc58ac59bd2dbf72ffd191f171a103453 100644
+index 9a675a220246f2dc35e4e5860da45afeff8e71f8..fa4f6519edabefb0b22aaec2bed9598e436f3c5b 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -547,7 +547,6 @@ cases:
+@@ -545,7 +545,6 @@ cases:
        #send:Ctrl+D
  
    - name: "an interactive shell ignores SIGTERM and SIGQUIT"

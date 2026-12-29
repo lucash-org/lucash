@@ -93,18 +93,67 @@ test_oracle_accepts_a_patch_release_of_the_pinned_version() {
   assert_eq "${work}/bash" "${output}" "the oracle is the given bash"
 }
 
+# Writes a script at a path that only this test uses. The script ends by itself after SECONDS,
+# so that no test leaves it behind for long, and the tests send it no signal.
+write_holder() {
+  cat >"${work}/holder.sh" <<EOF
+#!/bin/sh
+end=\$(( \$(date +%s) + $1 ))
+while [ "\$(date +%s)" -lt "\$end" ]; do sleep 0.2; done
+EOF
+  chmod +x "${work}/holder.sh"
+}
+
+# Prints the number of processes that run the holder of this test. pgrep only reads.
+holders() {
+  pgrep -f -- "${work}/holder.sh" | awk 'END { print NR }'
+}
+
+# Waits up to 5 seconds until no process runs the holder of this test.
+no_holder_within_5_seconds() {
+  local waits=0
+  while (($(holders) > 0)); do
+    ((waits < 50)) || return 1
+    sleep 0.1
+    waits=$((waits + 1))
+  done
+}
+
 test_with_limit_stops_a_command_and_its_children_after_the_limit() {
+  write_holder 30
   local start=${SECONDS}
-  run measure with-limit 1 bash -c 'sleep 31337 & wait'
+  run measure with-limit 1 bash -c "\"\$1\" & \"\$1\"" with-limit "${work}/holder.sh"
   assert_status 1
   assert_contains "${output}" "1 seconds"
-  if ((SECONDS - start > 10)); then
+  if ((SECONDS - start > 15)); then
     fail "the command ran for $((SECONDS - start)) seconds"
   fi
-  if pgrep -f "sleep 31337" >/dev/null; then
-    fail "a child process of the command still runs"
-    pkill -f "sleep 31337" || true
+  no_holder_within_5_seconds || fail "a child process of the command still runs; it ends by itself"
+}
+
+test_with_limit_ends_the_shells_that_the_harness_started() {
+  local harness
+  harness=$(measure harness)
+  write_holder 30
+  mkdir -p "${work}/cases"
+  printf 'name: "Hold"\ncases:\n  - name: "past the limit"\n    timeout_in_seconds: 60\n    stdin: |\n      "%s"\n' \
+    "${work}/holder.sh" >"${work}/cases/hold.yaml"
+  local start=${SECONDS}
+  run measure with-limit 3 "${harness}" --bash-path "$(command -v bash)" --format outcomes \
+    --test-cases-path "${work}/cases" --brush-path "$(command -v bash)"
+  assert_status 1
+  assert_contains "${output}" "3 seconds"
+  if ((SECONDS - start > 15)); then
+    fail "the harness ran for $((SECONDS - start)) seconds"
   fi
+  no_holder_within_5_seconds || fail "a shell that the harness started still runs; it ends by itself"
+}
+
+test_with_limit_sends_no_signal_when_the_command_ends_in_time() {
+  write_holder 3
+  run measure with-limit 5 bash -c "\"\$1\" >/dev/null 2>&1 & exit 0" with-limit "${work}/holder.sh"
+  assert_status 0
+  assert_eq 1 "$(holders)" "a child of a command that ends in time keeps its run"
 }
 
 test_with_limit_gives_the_status_of_a_command_that_ends_in_time() {
@@ -166,6 +215,84 @@ EOF
     --brush-path "${work}/shell"
   assert_eq $'pass\tSample\tsame output\nfail\tSample\tother output with a marker\npass\tSample\tsame output with a marker\nskip\tSample\tskipped\ntotal\t4' \
     "$(grep -v '^ *$' <<<"${output}" | grep -E '^(pass|fail|skip|total)')" "the outcome comes from the comparison"
+}
+
+fake_oracle() {
+  local real
+  real=$(command -v bash)
+  {
+    echo '#!/bin/sh'
+    echo "if [ \"\$1\" = --version ]; then echo 'GNU bash, version 5.3.0(1)-release'; exit 0; fi"
+    echo "exec ${real} \"\$@\""
+  } >"${work}/oracle"
+  chmod +x "${work}/oracle"
+  printf '#!/bin/sh\nFAKE=1 exec %s --norc --noprofile\n' "${real}" >"${work}/shell"
+  chmod +x "${work}/shell"
+}
+
+test_show_failures_prints_the_difference_of_each_named_case() {
+  fake_oracle
+  mkdir -p "${work}/cases"
+  cat >"${work}/cases/sample.yaml" <<'EOF'
+name: "Sample"
+cases:
+  - name: "same output"
+    stdin: |
+      echo same
+
+  - name: "other output"
+    stdin: |
+      echo "${FAKE:-none}"
+EOF
+  BASH_PATH="${work}/oracle" run measure show-failures "${work}/cases" "${work}/shell" "Sample::other output"
+  assert_status 0
+  assert_contains "${output}" "other output"
+  assert_contains "${output}" "- none"
+  assert_not_contains "${output}" "same output"
+  assert_not_contains "${output}" "ran no case"
+}
+
+test_show_failures_shows_a_harness_that_runs_no_case() {
+  fake_oracle
+  BASH_PATH="${work}/oracle" run measure show-failures "${work}/missing" "${work}/shell" "Sample::nothing"
+  assert_status 0
+  assert_contains "${output}" "the harness ran no case to its end"
+}
+
+test_run_complete_runs_again_after_a_run_that_stops_early() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+if [ -e "$1" ]; then printf 'pass\tS\tC\ntotal\t1\n'; else : >"$1"; fi
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner" "${work}/seen"
+  assert_status 0
+  assert_contains "$(cat "${work}/out.tsv")" "total"
+  assert_contains "${output}" "round 1 of 2"
+}
+
+test_run_complete_takes_a_complete_run_that_fails() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+printf 'fail\tS\tC\ntotal\t1\n'
+exit 1
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner"
+  assert_status 0
+  assert_contains "$(cat "${work}/out.tsv")" "total"
+  assert_not_contains "${output}" "round 1 of 2"
+}
+
+test_run_complete_stops_after_two_runs_that_stop_early() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+printf 'pass\tS\tC\n'
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner"
+  assert_status 1
+  assert_contains "${output}" "stopped twice"
 }
 
 test_area_table_counts_failures_by_set() {

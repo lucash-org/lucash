@@ -44,6 +44,10 @@ brush-coreutils-builtins     (none)
 Anything a published crate exports is public API, including to people who embed brush
 without its front end. Keep that in mind when deciding what to export.
 
+## Lucash structural arena
+
+The [`packed-arena`](https://crates.io/crates/packed-arena) crate owns packed immutable rows, bounded structural expression metadata, and de Bruijn rewrites. `lucash-runtime` re-exports its modules for the shell builtins and the WASI build. The source of the crate, with its Ruby, Python, and WebAssembly bindings, is in [lucash-org/packed-arena](https://github.com/lucash-org/packed-arena).
+
 ## Structure within `brush-core`
 
 - Shells are built with `Shell::builder()`, a type-safe builder.

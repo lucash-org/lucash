@@ -55,9 +55,11 @@ struct GlobstarListing {
     skip_dot_files: bool,
 }
 
-/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning.
+/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning, also
+/// after an expansion that gave nothing in the component, as in `"$dir"**`.
 fn is_globstar(component: &PatternWord) -> bool {
-    matches!(component.as_slice(), [PatternPiece::Pattern(s)] if s == "**")
+    let mut pieces = component.iter().filter(|piece| !piece.as_str().is_empty());
+    matches!((pieces.next(), pieces.next()), (Some(PatternPiece::Pattern(s)), None) if s == "**")
 }
 
 /// Adds each entry below `dir` that `listing` asks for. It descends into directories, but not
@@ -318,7 +320,8 @@ impl Pattern {
                 let at_start = index == 0 && prefix_to_remove.is_some();
                 let mut found = vec![];
                 for mut base in std::mem::take(&mut paths_so_far) {
-                    if base.is_dir() && !(listing.with_files && at_start) {
+                    let start = at_start || (prefix_to_remove.is_some() && base == working_dir);
+                    if base.is_dir() && !(listing.with_files && start) {
                         if listing.with_files && !glob_before {
                             sys::fs::push_path_for_pattern(&mut base, "");
                         }
@@ -557,14 +560,21 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
 /// Checks whether pattern pieces hold glob metacharacters, also ones that only form a glob
 /// together, such as `@(`, an expansion, and `)`. Quoted text is no glob.
 fn pieces_require_expansion(pieces: &[PatternPiece], enable_extended_globbing: bool) -> bool {
-    let text: String = pieces
+    requires_expansion(&glob_check_text(pieces), enable_extended_globbing)
+}
+
+/// Returns the text that decides whether pattern pieces form a glob: each pattern piece as it
+/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted
+/// text is there can change the answer, not its length.
+fn glob_check_text(pieces: &[PatternPiece]) -> String {
+    pieces
         .iter()
         .map(|piece| match piece {
-            PatternPiece::Pattern(s) => Cow::Borrowed(s.as_str()),
-            PatternPiece::Literal(s) => Cow::Owned("x".repeat(s.chars().count())),
+            PatternPiece::Pattern(s) => s.as_str(),
+            PatternPiece::Literal(s) if s.is_empty() => "",
+            PatternPiece::Literal(_) => "x",
         })
-        .collect();
-    requires_expansion(&text, enable_extended_globbing)
+        .collect()
 }
 
 fn pattern_to_regex_str(
@@ -744,6 +754,20 @@ mod tests {
         assert_eq!(pattern_to_exact_regex_str(r"\*")?.as_str(), r"^\*$");
 
         Ok(())
+    }
+
+    #[test]
+    fn glob_check_text_keeps_one_mark_for_quoted_text() {
+        let pieces = vec![
+            PatternPiece::Pattern("[".to_owned()),
+            PatternPiece::Literal("q".repeat(4096)),
+            PatternPiece::Literal(String::new()),
+            PatternPiece::Pattern("]*".to_owned()),
+        ];
+        assert_eq!(glob_check_text(&pieces), "[x]*");
+        assert!(pieces_require_expansion(&pieces, false));
+        let quoted_star = [PatternPiece::Literal("*".repeat(4096))];
+        assert!(!pieces_require_expansion(&quoted_star, false));
     }
 
     #[test]

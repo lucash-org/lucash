@@ -56,6 +56,7 @@ sync_preconditions() {
   if ! (command_check >/dev/null); then
     die "the queue does not match the tree. Fix the errors of compat-queue.sh check first."
   fi
+  compat_check_runner
 }
 
 sync_start() {

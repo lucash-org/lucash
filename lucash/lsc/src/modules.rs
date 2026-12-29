@@ -1,16 +1,18 @@
 //! The modules that a script imports: where they are, what they export,
 //! and the names that each import binds.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
-use lucash_lv::{
-    resolve::{Resolver, lock_folder},
-    settings::Settings,
-    specifier::is_package,
-    std_library,
+use lucash_lv::std_library;
+use lucash_syntax::{
+    TypedFunction,
+    contract::{self, Contract, ContractParameter},
+    exports::exports,
 };
-use lucash_syntax::{TypedFunction, exports::exports};
 
 use crate::{Script, calls::Found};
 
@@ -63,33 +65,7 @@ fn import(command: &SimpleCommand) -> Option<Import<'_>> {
     })
 }
 
-/// Returns the path of a module. A relative path starts from the directory
-/// of the real path of the script that imports it, so a symlink to the
-/// script does not move its modules. A package comes from the lockfile of
-/// the project of the script and the cache, and from the network only if
-/// the mode of the script allows it.
-pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, String> {
-    if std_library::is_std(specifier) {
-        let name = std_library::module_name(specifier)?;
-        return Err(format!("std:{name} is in the lucash binary, not in a file"));
-    }
-    let real =
-        std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
-    let directory = real.parent().unwrap_or_else(|| Path::new(""));
-    if !is_package(specifier) {
-        return Ok(directory.join(specifier));
-    }
-    let settings = Settings {
-        mode: script.packages,
-        ..Settings::from_process()?
-    };
-    let lock = lock_folder(directory, &settings);
-    Resolver {
-        settings: &settings,
-        lock: lock.as_deref(),
-    }
-    .module(specifier)
-}
+pub use crate::module_resolution::{module_path, resolved_module};
 
 /// Returns the name of the declaration file of a module: `hosts.lsh` gives
 /// `hosts.d.lsh`.
@@ -112,6 +88,25 @@ pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFu
         .collect()
 }
 
+/// A contract of a module that an import binds, with the file of the module.
+pub type ImportedContract = (Contract, String);
+
+/// Returns the contracts of the typed functions that the imports of a
+/// program bind, each with its name in the program, its parameter types
+/// resolved in the aliases of the module, and the file of the module.
+pub fn imported_contracts(script: &Script<'_>, found: &Found<'_>) -> Vec<ImportedContract> {
+    imports(found)
+        .iter()
+        .flat_map(|import| {
+            let file = import.file(script);
+            import
+                .contracts(script)
+                .into_iter()
+                .map(move |contract| (contract, file.clone()))
+        })
+        .collect()
+}
+
 impl Import<'_> {
     /// Returns `true` if the import binds names: a list or a namespace.
     pub fn binds_names(&self) -> bool {
@@ -120,7 +115,7 @@ impl Import<'_> {
 
     fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
         let module = self.module_text(script);
-        let (aliases, _exported_aliases) = crate::aliases::own_aliases(&module);
+        let aliases = crate::aliases::module_aliases(script, self);
         let exported: Vec<TypedFunction> = exports(&module)
             .into_iter()
             .filter_map(|export| export.function)
@@ -155,6 +150,76 @@ impl Import<'_> {
             })
             .collect()
     }
+
+    fn contracts(&self, script: &Script<'_>) -> Vec<Contract> {
+        let module = self.module_text(script);
+        let aliases = crate::aliases::module_aliases(script, self);
+        let functions: BTreeSet<String> = exports(&module)
+            .into_iter()
+            .filter_map(|export| export.function)
+            .map(|function| function.name)
+            .collect();
+        let declared: Vec<Contract> = contract::contracts(&module)
+            .into_iter()
+            .filter(|contract| contract.translates() && functions.contains(&contract.name))
+            .map(|contract| in_aliases(&aliases, contract))
+            .collect();
+        self.bind_contracts(declared)
+    }
+
+    /// Returns the file of the module, as the runtime shows it in errors.
+    fn file(&self, script: &Script<'_>) -> String {
+        module_path(script, &self.specifier).map_or_else(
+            |_error| self.specifier.clone(),
+            |path| {
+                std::fs::canonicalize(&path)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .into_owned()
+            },
+        )
+    }
+
+    fn bind_contracts(&self, declared: Vec<Contract>) -> Vec<Contract> {
+        if self.kind == "namespace" {
+            let namespace = self.bindings.first().map_or("", String::as_str);
+            return declared
+                .into_iter()
+                .map(|contract| Contract {
+                    name: format!("{namespace}.{}", contract.name),
+                    ..contract
+                })
+                .collect();
+        }
+        self.bindings
+            .iter()
+            .filter_map(|binding| {
+                let (name, local) = binding.split_once(':').unwrap_or((binding, binding));
+                let contract = declared.iter().find(|contract| contract.name == name)?;
+                Some(Contract {
+                    name: local.to_owned(),
+                    ..contract.clone()
+                })
+            })
+            .collect()
+    }
+}
+
+/// Returns the contract with each parameter type resolved through the
+/// aliases of the module.
+pub fn in_aliases(aliases: &crate::aliases::Aliases, contract: Contract) -> Contract {
+    let parameters = contract
+        .parameters
+        .into_iter()
+        .map(|parameter| ContractParameter {
+            type_name: aliases.canonical(&parameter.type_name),
+            ..parameter
+        })
+        .collect();
+    Contract {
+        parameters,
+        ..contract
+    }
 }
 
 impl Import<'_> {
@@ -179,17 +244,20 @@ impl Import<'_> {
     }
 
     /// Returns the text of the module, or empty text if lsc cannot read it.
-    /// lsc reads a standard module from the binary, and never writes it.
     pub fn module_text(&self, script: &Script<'_>) -> String {
+        self.module_source(script).unwrap_or_default()
+    }
+
+    /// Returns the text of the module, or `None` if lsc cannot read it.
+    /// lsc reads a standard module from the binary, and never writes it.
+    pub fn module_source(&self, script: &Script<'_>) -> Option<String> {
         if std_library::is_std(&self.specifier) {
             return std_library::module_name(&self.specifier)
                 .ok()
                 .and_then(std_library::text)
-                .unwrap_or_default()
-                .to_owned();
+                .map(str::to_owned);
         }
-        module_path(script, &self.specifier)
-            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
-            .unwrap_or_default()
+        let path = module_path(script, &self.specifier).ok()?;
+        std::fs::read_to_string(path).ok()
     }
 }

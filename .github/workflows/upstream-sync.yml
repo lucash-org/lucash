@@ -6,9 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: upstream-sync
@@ -23,6 +21,10 @@ jobs:
   sync:
     name: Sync the compat patch queue to upstream brush and open a pull request
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,6 +109,10 @@ jobs:
           body=$(printf 'The compat queue sync to upstream brush %s stopped on a conflict.\n\n```\n%s\n```\n\nRun `just upstream-sync` locally. Adapt only the patch or the glue that the output names, then run `scripts/lucash/compat-queue.sh sync --continue`. See lucash/compat/README.md.' "${SHORT}" "$(cat target/sync-output.txt)")
           gh issue create --title "Upstream sync conflict: brush ${SHORT}" --body "${body}"
           exit 1
+
+      - name: Fetch the crates.io sources of the copied crates
+        if: steps.sync.outputs.status == '0'
+        run: scripts/lucash/fetch-vendor-sources.sh
 
       - name: Run the fast gate on the merge
         id: gate

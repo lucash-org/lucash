@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 55d070bc6d4aaa8da15a5fe951f53315c577691f..e9d4e4bfbe9425508900fc66936fe9cdb0071133 100644
+index ec1d0a2221daa43b4fd3c2558e0adc811e2048db..b624c2de688522b7c832563c9720405fd1060ea3 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -37,8 +37,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -30,7 +30,7 @@ index add7b0ba772de02a9d797c2822569a869560146b..8456ef51bd3b4dabf0bb935e35e81d14
  pub(crate) const fn release(_signal: Signal) -> std::io::Result<()> {
      Ok(())
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 05dbc17d4251127233b1c2a6ab9e4f0dd3456a35..4ad2298337ba35903b23f57c798dcc5101c32384 100644
+index 5fa08dcb212f2993244fdc879b594c668629241f..35b7662c97c175a4f07f7edddfaf6a07acc1295f 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,7 +6,7 @@ mod scoped;
@@ -43,10 +43,10 @@ index 05dbc17d4251127233b1c2a6ab9e4f0dd3456a35..4ad2298337ba35903b23f57c798dcc51
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 4134ee3dbd470b5d97166c9520288bb12efbe9b1..95c99262c9b3d59270f3e7459c5da13628e5ffb3 100644
+index cae18acbeaee26722252edc88b4270d2e74367f7..c1b1e20d43e17c94d0b959c8deb742f5ebe5b1a6 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -104,7 +104,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+@@ -102,7 +102,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
      set_base(signal, Some(SigHandler::Handler(receive)))
  }
  
@@ -88,7 +88,7 @@ index f1170d9a5a7c7974432cfe9a3025a1482b9a7231..83756c4384c618ec31dd6f0234df50a2
      }
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index e28c03cadb97efac83edc13e8e094d3052995561..b81edd978f6a6c9ec2e11348416f8665a4d8e622 100644
+index 45a25a9accabece3780d69322b14c0ddb2a9eed6..5313528a4e42ab13c99dd6b0b80cb4671cb6adec 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -144,7 +144,6 @@ cases:

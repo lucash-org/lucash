@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb0181454981 100644
+index ea3d202f100fc11c038386a05f69869aff18ec12..43b53679f16a65e4c51f7b17691a0decbaa4cb12 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -78,7 +78,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
@@ -12,16 +12,15 @@ index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb01
              return Ok(self.finish_wait(&mut context, result));
          };
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 4736946e7e8dfcdd665a265ae0b4ceb39cd9854f..a99ecc335b4c2ab040f894c5b10aff2a2533abbb 100644
+index 44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445..064853ef4aef28ac482e120c0ee5353ec5e1360c 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -116,6 +116,19 @@ impl JobManager {
+@@ -116,6 +116,18 @@ impl JobManager {
          self.ended_children.clone()
      }
  
 +    /// Takes one ended child, whose `CHLD` trap ran.
 +    pub(crate) fn take_ended_child(&self) {
-+        // Only the shell takes from the count, so it stays above 0 until this subtracts.
 +        if self
 +            .ended_children
 +            .load(std::sync::atomic::Ordering::Acquire)
@@ -36,10 +35,10 @@ index 4736946e7e8dfcdd665a265ae0b4ceb39cd9854f..a99ecc335b4c2ab040f894c5b10aff2a
      pub(crate) fn take_ended_children(&self) -> usize {
          self.ended_children
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4529ee2d2 100644
+index a45a6a67a282f3a56c74dc6ed197d92ed69ced77..6603a1a77b2b9805966ef6fec24a3919034689c0 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -288,6 +288,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -269,6 +269,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .count()
      }
  
@@ -72,7 +71,7 @@ index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4
      /// Runs the trap for a signal that interrupted an explicit job wait.
      ///
      /// The trap sees the interrupted status. If it returns normally the wait
-@@ -304,6 +330,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -285,6 +311,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if self.traps.ends_after_exit_trap(signal) {
              return self.end_for_signal(signal).await;
          }
@@ -83,10 +82,10 @@ index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4
          let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
          let result = self.invoke_trap_handler(signal, params).await;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 0950b3540f2de9da743e095d2f8c972d015f693b..23e78f737f88f8fd112c0fc81bbd613378890edf 100644
+index 20c49ee4c0ac6fa1eb075dc5d92d657000d338cf..f3c3db8eb641d4fc775902a984431ae988e841f5 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -390,7 +390,6 @@ cases:
+@@ -389,7 +389,6 @@ cases:
        echo done
  
    - name: "CHLD trap interrupts wait in POSIX mode"

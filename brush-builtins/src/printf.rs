@@ -59,10 +59,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
                 &mut warn,
             )?;
 
-            // Convert to a string.
-            let result_str = String::from_utf8(result).map_err(|_| {
-                brush_core::ErrorKind::PrintfInvalidUsage("invalid UTF-8 output".into())
-            })?;
+            let result_str = String::from_utf8_lossy(&result).into_owned();
 
             // Assign to the selected variable.
             expansion::assign_to_named_parameter(
@@ -422,11 +419,28 @@ fn write_text(
         }
     };
     let (text, flow) = match spec.conversion {
-        b'b' => expand_escapes(&arg, truncate)?,
-        b'Q' => (quote(&truncate(&arg)), ControlFlow::Continue(())),
-        _ => (truncate(&quote(&arg)), ControlFlow::Continue(())),
+        b'b' => {
+            let (bytes, flow) = expand_escapes(&arg)?;
+            (bytes.into_iter().take(limit).collect(), flow)
+        }
+        b'Q' => (
+            quote(&truncate(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
+        _ => (
+            truncate(&quote(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
     };
-    pad(&mut writer, &text, width, spec.left)?;
+    let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
+    let padding = " ".repeat(fill);
+    if spec.left || width < 0 {
+        writer.write_all(&text)?;
+        writer.write_all(padding.as_bytes())?;
+    } else {
+        writer.write_all(padding.as_bytes())?;
+        writer.write_all(&text)?;
+    }
     Ok(flow)
 }
 
@@ -471,11 +485,9 @@ fn write_time(
     Ok(())
 }
 
-/// Expands the escapes of a `%b` argument. Unlike the escapes of the format, `\"` stays.
-fn expand_escapes(
-    arg: &str,
-    truncate: impl Fn(&str) -> String,
-) -> Result<(String, ControlFlow<()>), brush_core::Error> {
+/// Expands the escapes of a `%b` argument to bytes, which need not be UTF-8. Unlike the
+/// escapes of the format, `\"` stays.
+fn expand_escapes(arg: &str) -> Result<(Vec<u8>, ControlFlow<()>), brush_core::Error> {
     use format::FormatChar;
     let parts: Vec<_> = arg
         .split("\\\\")
@@ -493,7 +505,7 @@ fn expand_escapes(
             break;
         }
     }
-    Ok((truncate(&String::from_utf8_lossy(&out)), flow))
+    Ok((out, flow))
 }
 
 #[cfg(test)]

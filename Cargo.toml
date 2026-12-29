@@ -20,8 +20,12 @@ members = [
     "lucash/lucash-syntax",
     "lucash/lsc",
     "lucash/lucash-lv",
+    "lucash/lucash-wasm",
 ]
 default-members = ["brush-shell", "lucash/lucash-shell"]
+# The copy of an upstream crate with a patch. It is not a member, so the workspace lints do
+# not apply to it. lucash/vendor/crossterm tells where it comes from and what the patch does.
+exclude = ["vendor/crossterm"]
 
 [workspace.package]
 authors = ["reuben olinsky"]
@@ -102,6 +106,10 @@ files.extend-exclude = [
     "/.git",
     # A compat patch diff repeats lines of brush files, which typos checks where they are.
     "/lucash/compat/*/*/patch.diff",
+    # A vendor patch diff repeats lines of the copied crate, which typos checks where they are.
+    "/lucash/vendor/*/patch.diff",
+    # The copy of crossterm keeps its crates.io source, typos and all.
+    "/vendor/crossterm",
 ]
 
 [workspace.metadata.typos.default]
@@ -137,3 +145,6 @@ panic = "abort"
 [profile.bench]
 inherits = "release"
 strip = "debuginfo"
+
+[patch.crates-io]
+crossterm = { path = "vendor/crossterm" }

@@ -1,11 +1,17 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06e72caf3d 100644
+index 36046365ffe2ffac339cba24866de1688b018836..d00a3af48c8973dd415f2cf252251ffa65a7944e 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
-@@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -82,6 +82,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      /// - `ignoreboth`: both of those.
      /// - `erasedups`: first remove any earlier entries the same as it.
      pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
++        if !self.options.save_multiline_cmds_in_history && command.contains('\n') {
++            for line in command.lines().filter(|line| !line.trim().is_empty()) {
++                self.add_to_history(line)?;
++            }
++            return Ok(());
++        }
 +        let options = &self.options;
 +        let joined = (options.save_multiline_cmds_in_history
 +            && !options.embed_newlines_in_multiline_cmds_in_history)
@@ -14,13 +20,14 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06
          let controls = if self.options.interactive {
              self.env_str("HISTCONTROL")
                  .map(|value| HistoryControl::parse_list(&value))
-@@ -139,6 +144,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -140,6 +151,141 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  }
  
 +/// Joins the lines of a command as `cmdhist` does: a newline that ends a command becomes
 +/// `; `, and one after a word or an operator that needs more of the command becomes a space.
-+/// A command with a here doc keeps its newlines.
++/// A command keeps its newlines up to the end of its first here docs, and the lines after
++/// them are joined.
 +fn join_command_lines(command: &str) -> String {
 +    use brush_parser::Token;
 +    let tokens = brush_parser::tokenize_str(command).unwrap_or_default();
@@ -28,7 +35,7 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06
 +    for (index, token) in tokens.iter().enumerate() {
 +        match token {
 +            Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
-+                return command.to_owned();
++                return join_after_here_docs(command, tokens.get(index..).unwrap_or_default());
 +            }
 +            Token::Operator(op, span) if op == "\n" => {
 +                let at = span.start.byte_offset;
@@ -52,13 +59,68 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06
 +    joined + &drop_continuations(command.get(copied..).unwrap_or_default())
 +}
 +
-+/// Removes each backslash newline outside single quotes, as bash's history does.
++/// Keeps the text up to the end of the here docs whose operators start the given tokens on
++/// one line, with a newline after them, and joins the lines after them with a space before.
++fn join_after_here_docs(command: &str, tokens: &[brush_parser::Token]) -> String {
++    use brush_parser::Token;
++    let Some(Token::Operator(_, first)) = tokens.first() else {
++        return command.to_owned();
++    };
++    let start = first.start.byte_offset;
++    let line_end = command
++        .get(start..)
++        .and_then(|rest| rest.find('\n'))
++        .map_or(command.len(), |newline| start + newline + 1);
++    let mut end = line_end;
++    for pair in tokens.windows(2) {
++        let [Token::Operator(op, span), Token::Word(word, _)] = pair else {
++            continue;
++        };
++        if span.start.byte_offset >= line_end {
++            break;
++        }
++        if op.starts_with("<<") && op != "<<<" {
++            let delimiter = brush_parser::unquote_str(word);
++            end = here_doc_end(command, end, &delimiter, op == "<<-");
++        }
++    }
++    let (head, rest) = command.split_at(end.min(command.len()));
++    let head = format!("{}\n", head.trim_end_matches('\n'));
++    if rest.trim().is_empty() {
++        return head;
++    }
++    format!("{head} {}", join_command_lines(rest))
++}
++
++/// Returns the offset after the line at or after `from` that ends a here doc with `delimiter`.
++fn here_doc_end(command: &str, from: usize, delimiter: &str, strip_tabs: bool) -> usize {
++    let mut offset = from;
++    for line in command
++        .get(from..)
++        .unwrap_or_default()
++        .split_inclusive('\n')
++    {
++        offset += line.len();
++        let text = line.trim_end_matches('\n');
++        let text = if strip_tabs {
++            text.trim_start_matches('\t')
++        } else {
++            text
++        };
++        if text == delimiter {
++            break;
++        }
++    }
++    offset
++}
++
++/// Removes each backslash newline outside quotes, as bash's history does.
 +fn drop_continuations(text: &str) -> String {
 +    let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
 +    let mut chars = text.chars().peekable();
 +    while let Some(c) = chars.next() {
 +        match (quote, c) {
-+            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
++            (None, '\\') if chars.peek() == Some(&'\n') => {
 +                chars.next();
 +                continue;
 +            }
@@ -112,3 +174,17 @@ index e772d884a10f43a6bd798603246d7eb9b60888ce..a7cb722c72ec35f43b377ce9bd895ea0
      ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
      args: ["-i"]
      env:
+diff --git a/e2e/fzf/xfail-list.txt b/e2e/fzf/xfail-list.txt
+index cdac3092fc3e486e1e2e473f3057494f4c6ca2d0..152850e490eb2341241b4f53ab313acd06628ba8 100644
+--- a/e2e/fzf/xfail-list.txt
++++ b/e2e/fzf/xfail-list.txt
+@@ -10,9 +10,6 @@ test_alt_c_absolute_cmd
+ test_alt_c_command
+ test_alt_c_symlink
+ 
+-# Ctrl-R recall of a multi-line entry comes back empty:
+-# https://github.com/reubeno/brush/issues/738
+-test_ctrl_r_multiline
+ 
+ # Completion does not trigger for the second command of a `;` sequence.
+ test_completion_in_command_sequence

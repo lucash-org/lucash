@@ -1,5 +1,40 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index edaa708b38a4872c73e4751f2b20936b42d94db7..8021815fad9e354cb6015ec73ae4483f29da3794 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -973,9 +973,10 @@ async fn run_substitution_command(
+     mut params: ExecutionParameters,
+     command: String,
+ ) -> Result<ExecutionResult, error::Error> {
++    shell.options_mut().print_shell_input_lines = false;
+     // Parse the string into a whole shell program. As in bash, a command that fails to
+     // parse fails the expansion, unless only a here doc in it is left open.
+-    let parse_result = match shell.parse_string(command) {
++    let parse_result = match shell.parse_string(command.clone()) {
+         Err(err)
+             if !matches!(
+                 err,
+@@ -1013,10 +1014,14 @@ async fn run_substitution_command(
+     // TODO(source-info): review this
+     let source_info = crate::SourceInfo::from("main");
+ 
+-    // Handle the parse result using default shell behavior.
+-    let result = shell
+-        .run_parsed_result(parse_result, &source_info, &params)
+-        .await;
++    let result = match parse_result {
++        Ok(_) => shell.run_string(command, &source_info, &params).await,
++        Err(_) => {
++            shell
++                .run_parsed_result(parse_result, &source_info, &params)
++                .await
++        }
++    };
+     shell.run_subshell_exit_trap(result, &params).await
+ }
+ 
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e6dad9536 100644
+index a74091a8203ba0cfb93f408c169ee07d06be71ce..b12840da3d93f9cdcf504879799600763681cd56 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,8 +1,10 @@
@@ -96,7 +131,7 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
          if matches!(
              result.next_control_flow,
              ExecutionControlFlow::ReturnFromFunctionOrScript
-@@ -198,22 +176,197 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -198,22 +176,201 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
          let command = command.into();
@@ -132,8 +167,6 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
 +        let mut result = ExecutionResult::success();
 +        let mut line_offset = 0;
 +
-+        // One parse of all the rest keeps the work linear. The rest is parsed again only after
-+        // a command that changes how the shell parses, or around a syntax error.
 +        while let Some(rest) = line_starts
 +            .get(line_offset)
 +            .and_then(|start| text.get(*start..))
@@ -181,6 +214,8 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
 +        let mut commands = program.complete_commands.into_iter().peekable();
 +        while let Some(command) = commands.next() {
 +            let state = self.parse_state();
++            let end_line = command.location().map(|location| location.end.line);
++            let here_doc = command.to_string().contains("<<");
 +            let program = Program {
 +                complete_commands: vec![command],
 +            };
@@ -190,10 +225,15 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
 +            if !result.is_normal_flow() {
 +                break;
 +            }
++            let next = commands.peek().and_then(SourceLocation::location);
 +            if self.parse_state() != state
-+                && let Some(next) = commands.peek().and_then(SourceLocation::location)
++                && let Some(end) = end_line
++                && next.as_ref().is_none_or(|next| next.start.line > end)
++                && let Some(line) = (!here_doc)
++                    .then_some(end)
++                    .or_else(|| next.map(|n| n.start.line - 1))
 +            {
-+                return Ok((result, Some(next.start.line.saturating_sub(1))));
++                return Ok((result, Some(line)));
 +            }
          }
 -        self.run_parsed_result(parse_result, source_info, params)
@@ -268,7 +308,6 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
 +                .as_ref()
 +                .is_ok_and(|program| program.complete_commands.is_empty())
 +            {
-+                // A syntax error ends the input, also when it doesn't end the shell.
 +                let failed = parsed.is_err();
 +                result = self.run_parsed_result(parsed, source_info, params).await?;
 +                if failed || !result.is_normal_flow() {
@@ -308,7 +347,7 @@ index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e
      }
  
      /// Executes the given command, provided to a shell executable on the command
-@@ -366,3 +519,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -363,3 +520,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(expr.eval(self)?)
      }
  }
@@ -388,10 +427,10 @@ index fc84324e62283cabad2d936335a3885136e4af89..99576a9a81b09dc377d854a328589e29
          tracing::debug!(target: "tokenize", "Tokenizing...");
  
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index ab11c553c425eec5e3a7df113ca2153e55e18e6e..05bffd83c95b7503b0cbf0d449d34828b78929c5 100644
+index f041c968261b4a94f4d9000e039062c09ae8650f..213e646742bcaa919571f8630c6e603c150e10f7 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -856,6 +856,10 @@ fn expansion_body<'a>(
+@@ -913,6 +913,10 @@ fn expansion_body<'a>(
  
  impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
      pub fn new(reader: &'a mut R, options: &TokenizerOptions) -> Self {
@@ -402,7 +441,7 @@ index ab11c553c425eec5e3a7df113ca2153e55e18e6e..05bffd83c95b7503b0cbf0d449d34828
          Tokenizer {
              options: options.clone(),
              char_reader: CharReader::new(reader.chars()),
-@@ -864,7 +868,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -921,7 +925,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
              cross_state: CrossTokenParseState {
                  cursor: SourcePosition {
                      byte_offset: 0,

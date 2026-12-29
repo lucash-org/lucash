@@ -1,32 +1,35 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f92382fcb2aa3cd99dd30a36f7d568efa33c4953..3a6239abe50821b0e61dfc9c44dfcb7aaa98004c 100644
+index b9a5c7df1b2424779d5918337acd7bab955176b5..f43464c4c9b4dd044f165ae546cbe61ac5bc5ee4 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -565,6 +565,9 @@ impl DeclareCommand {
+@@ -592,6 +592,12 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> Result<Option<String>, brush_core::Error> {
          if !env::valid_variable_name(name.as_str()) {
-+            if context.shell.options().posix_mode && context.command_name == "readonly" {
++            if context.shell.options().posix_mode
++                && context.command_name == "readonly"
++                && !context.params.suppress_errexit
++            {
 +                return Err(ErrorKind::NotValidIdentifier(name).into());
 +            }
              writeln!(
                  context.stderr(),
                  "{}: `{name}': not a valid identifier",
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index f9047675180c0eb925eb31596851c139bc299942..e4e3fdd32cc9480ab3fba6ed31a3dec9bc7e78c9 100644
+index a84a29cb199617637ba7f9ff5a2e4dc8b2701424..d8002d878928f5e36d72037ef56f4b03d5b6fd07 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -187,6 +187,9 @@ impl ExportCommand {
+@@ -231,6 +231,9 @@ impl ExportCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          word: &str,
      ) -> Result<ExecutionResult, brush_core::Error> {
-+        if context.shell.options().posix_mode {
++        if context.shell.options().posix_mode && !context.params.suppress_errexit {
 +            return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
 +        }
          writeln!(
              context.stderr(),
              "{}: `{word}': not a valid identifier",
-@@ -290,7 +293,9 @@ impl ExportCommand {
+@@ -331,7 +334,9 @@ impl ExportCommand {
              return Ok(ExecutionResult::success());
          };
          let message = match error.kind() {
@@ -38,10 +41,10 @@ index f9047675180c0eb925eb31596851c139bc299942..e4e3fdd32cc9480ab3fba6ed31a3dec9
                  "cannot convert associative to indexed array"
              }
 diff --git a/brush-builtins/src/return_.rs b/brush-builtins/src/return_.rs
-index b0e8485a323c9d5b81eb8f2e55d9dd9aa52512ba..4428377282600bbb9e2fbb98ddfad92073f80c41 100644
+index eb7bf44c168849e9fb19c1da6f958f7888d92d69..678d44db09043afc6182e3b6ee4241d8039dc4e5 100644
 --- a/brush-builtins/src/return_.rs
 +++ b/brush-builtins/src/return_.rs
-@@ -32,6 +32,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+@@ -31,6 +31,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
          let code_8bit = match crate::exit::status_operand(&context, operands)? {
              crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
              crate::exit::StatusOperand::Status(code) => code,
@@ -52,17 +55,14 @@ index b0e8485a323c9d5b81eb8f2e55d9dd9aa52512ba..4428377282600bbb9e2fbb98ddfad920
          };
  
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 821660b1d6f91a1bb91eaa23e485e38f064b65bd..107f766648673d9dae282a16f4468f22f852b305 100644
+index 02e5abbc957b08b74b9833afd513b70ab51caa63..da3e4aeac13f694cb7de28e7e624ca827b5732a1 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -386,7 +386,22 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -386,7 +386,19 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          {
              #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
              let builtin = builtin.unwrap();
 -            return self.execute_via_builtin(builtin).await;
-+            // Like bash, a usage error ends a shell that is not interactive, unless `command`
-+            // runs the builtin or its status is tested. Those of eval and `.` can be the status
-+            // of their commands.
 +            let fatal = self.use_functions
 +                && !self.params.suppress_errexit
 +                && !self.shell.options().interactive

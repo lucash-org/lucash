@@ -16,3 +16,18 @@ cases:
       x=$(echo; jobs %1); [ -n "$x" ] && echo "listed after a command"
       { jobs; } | wc -l
       wait
+
+  - name: "A subshell keeps the $! of its parent"
+    stdin: |
+      sleep 0.1 & p=$!
+      ( [[ $! == "$p" ]]; echo "subshell=$?" )
+      echo "$( [[ $! == "$p" ]]; echo "substitution=$?" )"
+      wait
+
+  - name: "A job of a subshell has an ID other than the jobs of its parent"
+    stdin: |
+      sleep 0.1 & p=$!
+      (false & wait "$p" 2>/dev/null; echo "$?")
+      { sleep 0.1; } & q=$!
+      ({ false; } & wait "$q" 2>/dev/null; echo "$?")
+      wait

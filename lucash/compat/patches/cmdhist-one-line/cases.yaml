@@ -69,4 +69,71 @@ cases:
       then :; fi
       echo 'q\
       r'
+      echo "x\
+      y"
+      echo "$(echo 'a\
+      b')"
+      history
+
+  - name: "Without cmdhist each line of a multi-line command is an entry"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      shopt -u cmdhist
+      for x in 1; do
+        : inside
+      done
+      history
+
+  - name: "cmdhist keeps the newlines of a here document"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      cat <<EOF
+      first
+      second
+      EOF
+      history
+
+  - name: "cmdhist joins the lines after a here document"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      {
+      cat <<EOF
+      first
+      EOF
+      echo b
+      }
+      if true; then
+      cat <<'END'
+      x
+      END
+      fi
+      history
+
+  - name: "cmdhist ends a here document at its delimiter after quote removal"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      {
+      cat <<'E"F'
+      EF
+      hello
+      E"F
+      echo b
+      }
+      cat <<"A\\B"
+      AB
+      x
+      A\B
+      echo c
       history

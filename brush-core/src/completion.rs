@@ -560,9 +560,6 @@ impl Spec {
         word: &str,
     ) -> Result<Vec<String>, crate::error::Error> {
         let dequoted = unquote_str(word);
-        // Like bash's, file names are completed for the word as given, except in a
-        // completion function, which dequotes the word by the quoting of the word being
-        // completed.
         let file_word = match shell.in_progress_completion() {
             Some(in_progress) => in_progress.word_quoting.file_word(word),
             None => word.to_owned(),
@@ -648,7 +645,6 @@ impl Spec {
         } = self.generate_action_completions(shell, context).await?;
         if let Some(word_list) = &self.word_list {
             let params = shell.default_exec_params();
-            // Like bash, a word list that does not parse drops the rest of the line.
             let unexpanded_words =
                 split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())
                     .map_err(error::Error::into_line_abandoning)?;
@@ -844,8 +840,6 @@ impl Spec {
                 CompleteAction::Builtin => {
                     extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
                 }
-                // Like bash's, the help topics are the builtins and the other topics bash
-                // has, sorted together.
                 CompleteAction::HelpTopic => extend_matching(
                     c,
                     shell

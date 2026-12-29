@@ -8,10 +8,10 @@ use lucash_syntax::{
     contract::{Clause, ClauseKind, Contract, ContractParameter},
     expression::{self, Expression, TemplatePart},
     operators::{Operator, Scalar, compare},
-    types::is_number,
+    types::{is_integer, is_number},
 };
 
-use crate::Diagnostic;
+use crate::{Diagnostic, located_contract::LocatedContract};
 
 /// A value that lsc knows before the script runs.
 #[derive(Clone)]
@@ -60,17 +60,23 @@ impl Literal {
 }
 
 /// Returns an error for each call with literal arguments that breaks a
-/// `requires` clause of a function in the same file.
-pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec<Diagnostic> {
+/// `requires` clause of one of the contracts.
+pub fn check(
+    file: &str,
+    contracts: &[LocatedContract],
+    command: &SimpleCommand,
+) -> Vec<Diagnostic> {
     let Some(name) = &command.word_or_name else {
         return Vec::new();
     };
-    let Some(contract) = contracts
+    let called = name.value.trim_end_matches('\r');
+    let Some(located) = contracts
         .iter()
-        .find(|contract| contract.name == name.value)
+        .find(|located| located.contract.name == called)
     else {
         return Vec::new();
     };
+    let contract = &located.contract;
     let Some(values) = argument_values(contract, command) else {
         return Vec::new();
     };
@@ -83,8 +89,10 @@ pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec
         .filter(|clause| clause.kind == ClauseKind::Requires && breaks(clause, &values))
         .map(|clause| {
             let message = format!(
-                "call of `{}` breaks `requires {}` (line {})",
-                contract.name, clause.expression, clause.line
+                "call of `{}` breaks `requires {}` ({})",
+                contract.name,
+                clause.expression,
+                located.location(clause)
             );
             Diagnostic::at(file, start.line, start.column, message)
         })
@@ -94,9 +102,9 @@ pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec
 /// Returns the value of each parameter at the call, or `None` if an
 /// argument is not literal text or does not fit a `number` parameter.
 fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(String, Literal)>> {
-    let words: Vec<&str> = crate::arguments(command)
-        .map(|word| word.value.as_str())
-        .collect();
+    let words: Vec<&str> = crate::words::call_arguments(command)
+        .map(|argument| argument.map(|word| word.value.trim_end_matches('\r')))
+        .collect::<Option<_>>()?;
     if words.iter().any(|word| word.contains(['$', '`'])) {
         return None;
     }
@@ -120,7 +128,8 @@ fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(
 
 fn literal(parameter: &ContractParameter, text: String) -> Option<Literal> {
     match parameter.type_name.as_str() {
-        "number" => is_number(&text).then_some(Literal::Number(text)),
+        "number" => is_number(text.trim()).then(|| Literal::Number(text.trim().to_owned())),
+        "integer" => is_integer(text.trim()).then(|| Literal::Number(text.trim().to_owned())),
         "boolean" if text == "true" || text == "false" => Some(Literal::Boolean(text == "true")),
         _ => Some(Literal::Text(text)),
     }

@@ -1,15 +1,18 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index d8c86473ce00ba9cbc7013b83c0d15d51b5abe04..1718f2d018f034b5b2724894cf83dfa4ff0476a8 100644
+index a7530742a989b38cca9431f0c8079453d99eee5b..cc3016c44ac61094d8de83999ece31c14b56dab7 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -792,6 +792,11 @@ pub(crate) async fn invoke_shell_function(
+@@ -792,6 +792,14 @@ pub(crate) async fn invoke_shell_function(
              .shell
              .enter_function(context.command_name.as_str(), &function, positional_args)?;
  
-+    // When the function inherits the DEBUG trap, the trap runs once more as the function starts.
-+    let _ = shell
++    if let Ok(entry) = shell
 +        .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
-+        .await;
++        .await
++        && entry.is_exit()
++    {
++        return Ok(entry.into());
++    }
 +
      // A function executes within the current shell process and shares its caller's open files,
      // so the parameters are passed through by shared reference rather than cloned. This prevents

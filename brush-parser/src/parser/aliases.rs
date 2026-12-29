@@ -131,10 +131,8 @@ pub(super) fn parse(
             }
         }
 
-        // Keep the alias and the rest of the input from merging into a single word.
-        // This separator doesn't make the next word eligible for alias expansion.
-        text.replace_range(start..end, &format!("{body} "));
-        let new_end = start + body.len() + 1;
+        text.replace_range(start..end, body);
+        let new_end = start + body.len();
         edits.push(SourceEdit {
             start,
             old_end: end,
@@ -191,8 +189,6 @@ fn map_position(
     edits: &[SourceEdit],
     line_offset: usize,
 ) {
-    // Keep byte offsets in the expanded text: the grammar uses them to detect
-    // adjacent tokens, e.g. the descriptor and operator in 2>&1.
     let original = edits
         .iter()
         .rev()

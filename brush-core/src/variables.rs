@@ -720,6 +720,29 @@ pub enum ShellValueLiteral {
 }
 
 impl ShellValueLiteral {
+    /// Pairs the words of an associative array value that alternate keys and values, as in
+    /// `(k1 v1 k2 v2)`, into values with keys, so that only the values are values.
+    pub fn pair_associative_words(&mut self) {
+        let Self::Array(ArrayLiteral(items)) = self else {
+            return;
+        };
+        if items.iter().any(|(key, _)| key.is_some()) {
+            return;
+        }
+        let words: Vec<String> = std::mem::take(items)
+            .into_iter()
+            .map(|(_, word)| word)
+            .collect();
+        *items = (words.chunks(2))
+            .map(|pair| {
+                (
+                    pair.first().cloned(),
+                    pair.get(1).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+    }
+
     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             // Like bash, an empty value is traced with no quotes (`x=`).
@@ -949,7 +972,6 @@ impl ShellValue {
         match self {
             Self::Unset(_) => Ok("".into()),
             Self::String(s) => match style {
-                // Like bash, an empty value is listed with no quotes (`name=`).
                 FormatStyle::Basic if s.is_empty() => Ok("".into()),
                 FormatStyle::Basic => Ok(escape::quote_if_needed(
                     s.as_str(),
@@ -964,7 +986,6 @@ impl ShellValue {
                 result.push('(');
 
                 for (key, value) in values {
-                    // Like bash, a key of `@` alone is quoted, as `*` alone is.
                     let formatted_key = match key.as_str() {
                         "@" => escape::force_quote(key, escape::QuoteMode::DoubleQuote).into(),
                         key => escape::quote_if_needed(key, escape::QuoteMode::DoubleQuote),

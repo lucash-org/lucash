@@ -67,7 +67,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(lexical) = lexical_dir(&abs_path) {
             return lexical;
         }
-        let cwd = self.working_dir();
+        let mut cwd = self.working_dir().to_path_buf();
+        for _ in 0..40 {
+            let Ok(link) = std::fs::read_link(&cwd) else {
+                break;
+            };
+            cwd = cwd
+                .parent()
+                .map_or_else(|| link.clone(), |parent| parent.join(&link));
+        }
         let after_parent = target
             .strip_prefix(".")
             .unwrap_or(target)
@@ -206,7 +214,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
-    /// empties the table of hashed programs, as each program may now be found elsewhere.
+    /// empties the table of hashed programs, as each program may now be found elsewhere, and
+    /// a change of `GLOBIGNORE` sets `dotglob` at the next check, also for the same value.
     ///
     /// # Arguments
     ///
@@ -214,6 +223,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     pub fn note_variable_assignment(&mut self, name: &str) {
         if name == "PATH" {
             self.program_location_cache.reset();
+        }
+        if name == "GLOBIGNORE" {
+            self.globignore_seen = Some("\0".to_owned());
         }
     }
 
@@ -252,6 +264,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         let found_path = self.resolve_command_in_path(&name)?;
+        if let Some((crate::env::EnvironmentScope::Command, _)) = self.env().get("PATH") {
+            return Some(found_path);
+        }
         let origin = self.search_origin(&found_path);
         self.program_location_cache
             .set_with_origin(name.as_str(), found_path, origin);
@@ -372,7 +387,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(open_file);
         }
 
-        Ok(options.open(path_to_open)?.into())
+        let open = || options.open(&path_to_open);
+        let file = if self.is_subshell() {
+            crate::sys::resource::with_more_open_files(open)?
+        } else {
+            open()?
+        };
+        Ok(file.into())
     }
 
     /// Replaces the shell's currently configured open files with the given set.

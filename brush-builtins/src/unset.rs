@@ -70,7 +70,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                 // valid variable name/parameter but could still be a function name.
                 let parsed =
                     brush_parser::word::parse_parameter(name, &context.shell.parser_options());
-                // Like bash, `unset -v` reports a name that is not a variable's.
                 if self.name_interpretation.shell_variables
                     && matches!(
                         parsed,
@@ -92,7 +91,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
-                        // Like bash, the variables of the call stack can't be unset.
                         Parameter::Named(name)
                             if matches!(
                                 name.as_str(),
@@ -110,15 +108,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                             unset_nameref(context.shell, name.as_str())
                         }
                         brush_parser::word::Parameter::Named(name) => {
-                            context.shell.note_variable_assignment(&name);
-                            context
-                                .shell
-                                .env_mut()
-                                .unset(name.as_str())
-                                .map(|v| v.is_some())
+                            unset_variable(context.shell, &context.params, &name).await
+                        }
+                        brush_parser::word::Parameter::NamedWithIndex { .. }
+                            if self.name_interpretation.name_references =>
+                        {
+                            Ok(true)
                         }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                            unset_array_index(context.shell, name.as_str(), index.as_str())
+                            match refuse_readonly(context.shell, &name) {
+                                Ok(()) => {
+                                    unset_element(context.shell, &context.params, &name, &index)
+                                        .await
+                                }
+                                Err(e) => Err(e),
+                            }
                         }
                         brush_parser::word::Parameter::NamedWithAllIndices {
                             name: _,
@@ -152,6 +156,49 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
     }
 }
 
+/// Unsets the variable `name`, or the array element that it refers to as a name reference.
+async fn unset_variable(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    name: &str,
+) -> Result<bool, brush_core::Error> {
+    shell.note_variable_assignment(name);
+    let scalar =
+        |array: &str| (shell.env().get(array)).is_some_and(|(_, var)| !var.value().is_array());
+    match referred_element(shell, name) {
+        Some((array, index)) if scalar(&array) && index != "0" => Ok(true),
+        Some((array, _)) if scalar(&array) => shell.env_mut().unset(&array).map(|v| v.is_some()),
+        Some((array, index)) => unset_element(shell, params, &array, &index).await,
+        None => shell.env_mut().unset(name).map(|v| v.is_some()),
+    }
+}
+
+/// Removes the element of `array` that the subscript `index` names, after the subscript is
+/// expanded, as bash does.
+async fn unset_element(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    array: &str,
+    index: &str,
+) -> Result<bool, brush_core::Error> {
+    let index = shell.basic_expand_string(params, index).await?;
+    unset_array_index(shell, array, &index)
+}
+
+/// Returns the array and the subscript of the element that `name` refers to, when `name` is a
+/// name reference to an array element.
+fn referred_element(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Option<(String, String)> {
+    let target = shell
+        .env()
+        .resolve_nameref(name, brush_core::env::EnvironmentLookup::Anywhere)
+        .ok()??;
+    let (array, index) = target.strip_suffix(']')?.split_once('[')?;
+    Some((array.to_owned(), index.to_owned()))
+}
+
 /// Unsets a name reference itself, and not the variable it refers to. A variable that is
 /// not a name reference stays.
 fn unset_nameref(
@@ -168,20 +215,25 @@ fn unset_nameref(
     Ok(true)
 }
 
+/// Fails for a readonly variable `name`. `unset_index` refuses a readonly array too, but only
+/// after the subscript is expanded and evaluated; bash refuses it first, so that
+/// `unset 'a[i++]'` leaves `i` alone.
+fn refuse_readonly(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Result<(), brush_core::Error> {
+    if (shell.env().get(name)).is_some_and(|(_, var)| var.is_readonly()) {
+        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
+    }
+    Ok(())
+}
+
 fn unset_array_index(
     shell: &mut Shell<impl brush_core::ShellExtensions>,
     name: &str,
     index: &str,
 ) -> Result<bool, brush_core::Error> {
-    // `unset_index` refuses a readonly array too, but only after the subscript is evaluated;
-    // bash refuses it first, so `unset 'a[i++]'` leaves `i` alone.
-    if shell
-        .env()
-        .get(name)
-        .is_some_and(|(_, var)| var.is_readonly())
-    {
-        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
-    }
+    refuse_readonly(shell, name)?;
 
     // First check to see if it's an associative array.
     let is_assoc_array = shell
@@ -193,6 +245,14 @@ fn unset_array_index(
     // the index string as an arithmetic expression first.
     let index_to_use: Cow<'_, str> = if is_assoc_array {
         index.into()
+    } else if matches!(index, "@" | "*") {
+        let keys = (shell.env().get(name))
+            .map(|(_, var)| var.value().element_keys(shell))
+            .unwrap_or_default();
+        for key in keys {
+            shell.env_mut().unset_index(name, &key)?;
+        }
+        return Ok(true);
     } else {
         // First evaluate the index expression.
         let index_as_expr = brush_parser::arithmetic::parse(index)?;

@@ -158,6 +158,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
     /// Last "SECONDS" offset requested.
     last_stopwatch_offset: u32,
 
+    /// The value of `GLOBIGNORE` at its last check, so that a change can set `dotglob`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    globignore_seen: Option<String>,
+
     /// Parser implementation to use.
     #[cfg_attr(feature = "serde", serde(skip))]
     parser_impl: crate::parser::ParserImpl,
@@ -172,13 +176,12 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
 
 impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
     fn clone(&self) -> Self {
-        let mut subshell = Self {
+        Self {
             error_formatter: self.error_formatter.clone(),
             process_launcher: self.process_launcher.clone(),
             task_spawner: self.task_spawner.clone(),
             builtin_states: self.builtin_states.clone(),
             traps: {
-                // A subshell lists the traps that it doesn't inherit, but doesn't run them.
                 let mut traps = self.traps.clone();
                 crate::traps::uninherited_traps(&self.options)
                     .for_each(|signal| traps.deactivate(signal));
@@ -191,7 +194,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             env: self.env.clone(),
             funcs: self.funcs.clone(),
             options: self.options.clone(),
-            jobs: jobs::JobManager::new(),
+            jobs: self.jobs.for_subshell(),
             aliases: self.aliases.clone(),
             last_exit_status: self.last_exit_status,
             last_exit_status_change_count: self.last_exit_status_change_count,
@@ -218,15 +221,14 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             last_stopwatch_time: self.last_stopwatch_time,
             started: self.started,
             last_stopwatch_offset: self.last_stopwatch_offset,
+            globignore_seen: self.globignore_seen.clone(),
             parser_impl: self.parser_impl,
             key_bindings: self.key_bindings.clone(),
             history: self.history.clone(),
             depth: self.depth + 1,
             command_number: self.command_number,
             subshell_process: Some(crate::subshells::SubshellProcess::new()),
-        };
-        subshell.update_bash_pid();
-        subshell
+        }
     }
 }
 
@@ -449,6 +451,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     pub(crate) const fn command_number(&self) -> usize {
         self.command_number
     }
+
+    /// Sets `dotglob` when `GLOBIGNORE` changed since the last check, as bash does: a value
+    /// that is not empty turns it on, and an unset turns it off. Else `dotglob` stays.
+    pub(crate) fn sync_globignore(&mut self) {
+        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
+        if current != self.globignore_seen && current.as_deref() != Some("") {
+            self.options.glob_matches_dotfiles = current.is_some();
+        }
+        self.globignore_seen = current;
+    }
 }
 
 /// Snapshot of the state the last command left behind: `$?`, `PIPESTATUS`, and `$_`.
@@ -656,6 +668,14 @@ impl<SE: extensions::ShellExtensions> ShellState for Shell<SE> {
     /// Returns the product display name for this shell.
     pub fn product_display_str(&self) -> Option<&str> {
         self.product_display_str.as_deref()
+    }
+
+    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
+    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
+        self.subshell_process.as_ref().map_or_else(
+            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
+            crate::subshells::SubshellProcess::pid,
+        )
     }
 }
 

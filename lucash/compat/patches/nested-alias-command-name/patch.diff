@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 94f4e433ce4e14e285df0ca06f56174b237da1be..a7db382ba2d073eef203baf8a3d377d9af0c99a3 100644
+index 5ee23a3090ce560336b7e0645614400c6ebc0feb..7b039d55e3079093af1235ac33a37bb88ffc28ab 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -11,7 +11,7 @@ index 94f4e433ce4e14e285df0ca06f56174b237da1be..a7db382ba2d073eef203baf8a3d377d9
  use std::io::Write;
  use std::path::{Path, PathBuf};
  
-@@ -1597,16 +1597,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1593,16 +1593,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                              // Aliases are only expanded when `expand_aliases` is enabled; it's
                              // enabled by default for interactive shells.
                              if context.shell.options().expand_aliases

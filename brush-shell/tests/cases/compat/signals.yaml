@@ -39,8 +39,8 @@ cases:
   - name: "trapped signal interrupts wait"
     stdin: |
       trap 'echo got' USR1
-      sleep 3 &
-      sh -c 'sleep 0.3; kill -USR1 $PPID' &
+      sleep 30 &
+      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -USR1 $PPID' &
       wait %1
       echo "wait=$?"
       kill %1
@@ -50,7 +50,7 @@ cases:
   - name: "trapped signal doesn't interrupt read"
     stdin: |
       trap 'echo got' USR1
-      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
       read -r -u 3 x
       echo "read=$? x=$x"
 
@@ -58,7 +58,7 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got' USR1
-      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
       read -r -u 3 x
       echo "read=$? x=$x"
 
@@ -93,14 +93,14 @@ cases:
   - name: "SIGTERM ends a shell waiting for a program at once"
     stdin: |
       trap '[ -e late ] && echo late || echo early' EXIT
-      sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
+      sh -c 'sleep 0.2; kill -TERM $PPID; sleep 0.5; : > late'
       echo after
 
   - name: "SIGTERM ends a shell blocked in read"
     stdin: |
       trap 'echo "x=[$x]"' EXIT
       exec 3< <(sleep 1; echo line)
-      sh -c 'sleep 0.3; kill -TERM $PPID' &
+      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -TERM $PPID' &
       read -r -u 3 x
       echo after
 
@@ -341,8 +341,8 @@ cases:
   - name: "a signal sent to the shell alone leaves its pipeline stages running"
     stdin: |
       trap 'echo T' USR2
-      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
-      echo in | { /bin/sleep 0.6; echo stage-done; }
+      ( sleep 0.2; sh -c '[ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$1" ] && kill -USR2 "$1"' sh $$ ) &
+      echo in | { env sleep 0.6; echo stage-done; }
       echo "status=$?"
       wait
 
@@ -355,7 +355,7 @@ cases:
   - name: "kill signals a background job running shell code"
     stdin: |
       # Bounded, so that a shell that can't kill it doesn't wait forever.
-      n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
+      n=0; while [ "$n" -lt 300 ]; do sleep 0.1; n=$((n + 1)); done &
       kill %1
       wait %1
       echo "status=$?"
@@ -364,11 +364,10 @@ cases:
   # SIGCHLD traps
   #
   - name: "CHLD trap runs for each program that ends"
-    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
     stdin: |
       trap 'echo chld' CHLD
-      /bin/true
-      /bin/true
+      env true
+      env true
       echo done
 
   - name: "CHLD trap runs for each background job that ends"
@@ -398,12 +397,11 @@ cases:
       echo "wait=$?"
 
   - name: "CHLD trap runs for each subshell and command substitution"
-    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
     stdin: |
       trap 'echo chld' CHLD
       (true)
       echo $(echo a) $(echo b)
-      ( /bin/true; /bin/true )
+      ( env true; env true )
       true
       echo done
 

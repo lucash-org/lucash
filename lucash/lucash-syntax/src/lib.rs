@@ -5,13 +5,18 @@
 
 pub mod arithmetic;
 pub mod contract;
+pub mod docs;
 pub mod exports;
 pub mod expression;
+pub mod members;
 pub mod needs;
 mod nested_calls;
 pub mod operators;
 pub mod session;
 pub mod types;
+pub mod wasm_declaration;
+#[cfg(test)]
+mod wasm_declaration_tests;
 
 mod assignable;
 mod binary;
@@ -74,6 +79,8 @@ mod contract_tests;
 #[cfg(test)]
 mod do_block_tests;
 #[cfg(test)]
+mod docs_tests;
+#[cfg(test)]
 mod error_tests;
 #[cfg(test)]
 mod exports_tests;
@@ -81,6 +88,8 @@ mod exports_tests;
 mod expression_tests;
 #[cfg(test)]
 mod json_operator_tests;
+#[cfg(test)]
+mod members_tests;
 #[cfg(test)]
 mod module_tests;
 #[cfg(test)]
@@ -113,6 +122,7 @@ pub use functions::{TypedFunction, return_types, typed_functions};
 pub use signature::ParameterRecord;
 use translated::Translated;
 use translator::{Session, Translator};
+pub use typed_local::{Edit as TypedLocalEdit, edits as typed_local_edits};
 pub use types::BLOCK_TYPE;
 
 /// The start of the name of each function that holds the body of a block

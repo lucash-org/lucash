@@ -20,6 +20,7 @@ jobs:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       # required for all workflows
       security-events: write
       # required to fetch internal or private CodeQL packs

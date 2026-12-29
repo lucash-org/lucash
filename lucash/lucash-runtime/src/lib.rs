@@ -28,15 +28,21 @@ mod import;
 mod import_plan;
 mod inferred;
 pub mod json;
+mod local;
 mod methods;
 mod mismatch;
 mod modules;
 mod needs;
 mod operators;
 mod packages;
+pub use ::packed_arena::packed_arena;
+mod packed_command;
+mod packed_term_command;
+pub use ::packed_arena::packed_terms;
 mod place;
 mod quiet_check;
 mod require;
+mod run_body;
 mod shell_names;
 mod shell_run;
 mod signature_define;
@@ -51,6 +57,9 @@ mod type_check;
 mod type_declaration;
 pub mod typed_value;
 pub mod value;
+mod wasm_call;
+mod wasm_extensions;
+mod wasm_run;
 
 #[cfg(test)]
 mod access_tests;
@@ -75,6 +84,8 @@ mod import_tests;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
+mod member_table_tests;
+#[cfg(test)]
 mod method_tests;
 #[cfg(test)]
 mod module_tests;
@@ -96,6 +107,8 @@ mod type_alias_tests;
 mod typed_value_tests;
 #[cfg(test)]
 mod value_tests;
+#[cfg(test)]
+mod wasm_call_tests;
 
 /// Sets the process-wide brush hooks of the runtime: the check of each
 /// assignment to a variable with a type tag, and the JSON text of
@@ -115,7 +128,7 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ),
         ("__lucash_require", hidden::<SE, require::Require>()),
         ("__lucash_condition", hidden::<SE, condition::Condition>()),
-        ("__lucash_capture", hidden::<SE, capture::Capture>()),
+        ("__lucash_run_body", hidden::<SE, run_body::RunBody>()),
         ("__lucash_ensure", hidden::<SE, ensure::Ensure>()),
         (
             "__lucash_type",
@@ -136,14 +149,35 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
             hidden::<SE, signature_define::SignatureDefine>(),
         ),
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
+        ("__lucash_local", hidden::<SE, local::Local>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),
         ("__lucash_needs", hidden::<SE, needs::Needs>()),
     ]
     .into_iter()
+    .chain(wasm_builtins())
     .chain(platform_builtins())
+    .chain(packed_builtins())
     .map(|(name, registration)| (String::from(name), registration))
     .collect()
+}
+
+/// Returns the builtins of the packed arenas, which the shell does not list.
+fn packed_builtins<SE: brush_core::ShellExtensions>()
+-> impl Iterator<Item = (&'static str, Registration<SE>)> {
+    packed_command::builtins()
+        .into_iter()
+        .chain(packed_term_command::builtins())
+        .chain(packed_term_command::deep_builtins())
+        .map(|(name, registration)| (name, registration.hidden()))
+}
+
+/// Returns the builtins that run WebAssembly code.
+const fn wasm_builtins<SE: brush_core::ShellExtensions>() -> [(&'static str, Registration<SE>); 2] {
+    [
+        ("__lucash_wasm_call", hidden::<SE, wasm_call::WasmCall>()),
+        ("__lucash_wasm_run", hidden::<SE, wasm_run::WasmRun>()),
+    ]
 }
 
 /// Returns the builtins that stand in for programs on WASI, where no

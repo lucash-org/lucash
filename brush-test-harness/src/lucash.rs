@@ -4,6 +4,28 @@
 use crate::reporting::TestCaseSetResults;
 use std::io::Write;
 
+#[cfg(unix)]
+mod finished;
+#[cfg(unix)]
+pub(crate) mod output;
+#[cfg(test)]
+#[cfg(unix)]
+mod output_limit_tests;
+#[cfg(test)]
+#[cfg(unix)]
+mod output_tests;
+#[cfg(unix)]
+pub(crate) mod owned;
+#[cfg(test)]
+#[cfg(unix)]
+mod owned_tests;
+#[cfg(unix)]
+mod pipes;
+#[cfg(pty)]
+pub(crate) mod pty;
+#[cfg(unix)]
+pub(crate) mod term;
+
 /// Writes `pass`, `fail`, or `skip`, the set name, and the case name for each case,
 /// then a `total` line. A `known_failure` marker does not change the outcome.
 pub(crate) fn write_outcomes<W: Write>(

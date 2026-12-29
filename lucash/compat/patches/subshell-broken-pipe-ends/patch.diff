@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 933ab92806081ea43b7f21d42bb76fc5013ad83e..802605a24f100017420cb55f2ff62b2e34a5915f 100644
+index dbce6f13fa130d69b4b8e460dda136d38f17a73e..edaa708b38a4872c73e4751f2b20936b42d94db7 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -793,6 +793,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -792,6 +792,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  ) -> Result<ExecutionResult, error::Error> {
      // In POSIX mode, special builtins that return errors are to be treated as fatal.
      let mark_errors_fatal = builtin.is_special() && context.shell.options().posix_mode;
@@ -10,7 +10,7 @@ index 933ab92806081ea43b7f21d42bb76fc5013ad83e..802605a24f100017420cb55f2ff62b2e
  
      match builtin.execute(context, args).await {
          Ok(result) => Ok(result),
-@@ -800,7 +801,12 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -799,7 +800,12 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
              // Broken pipe errors should silently return the appropriate exit code
              if let Some(io_err) = e.as_io_error() {
                  if io_err.kind() == std::io::ErrorKind::BrokenPipe {

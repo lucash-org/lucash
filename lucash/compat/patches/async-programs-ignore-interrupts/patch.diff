@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 6510b54c3784bd80be4b499ec92bd96ba4d8e0b5..768fd513505926072a172c314173806135740d92 100644
+index 675c89135761cdf1c199ec4b91cd818aeadad010..350b38e9b6b8eab0f06eaa7068ed2488fb218c28 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -285,6 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
@@ -11,7 +11,7 @@ index 6510b54c3784bd80be4b499ec92bd96ba4d8e0b5..768fd513505926072a172c3141738061
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 40e8d3ee48640eafc61f4d71e672c4eeee92c552..69a7a51a8d43ab8002fd8b705b831e1e58981098 100644
+index fd6337a42989dc3c5d91bdf41364c62ec3c3c442..999c571f53ba09560756f318029d48b341ea61ce 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,9 +44,24 @@ pub struct ExecutionParameters {
@@ -39,7 +39,7 @@ index 40e8d3ee48640eafc61f4d71e672c4eeee92c552..69a7a51a8d43ab8002fd8b705b831e1e
      /// Uses the given process-group policy even when the shell changes its monitor option.
      #[must_use]
      pub const fn with_process_group_policy(mut self, policy: ProcessGroupPolicy) -> Self {
-@@ -358,6 +373,10 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -356,6 +371,10 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
      // Mark the child shell as not interactive; we don't want it messing with the terminal too much.
      cloned_shell.options_mut().interactive = false;
  
@@ -50,7 +50,7 @@ index 40e8d3ee48640eafc61f4d71e672c4eeee92c552..69a7a51a8d43ab8002fd8b705b831e1e
      // Redirect stdin to null, per spec.
      if let Ok(null) = openfiles::null() {
          cloned_params.set_fd(openfiles::OpenFiles::STDIN_FD, null);
-@@ -1087,6 +1106,9 @@ impl Execute for ast::CoprocessCommand {
+@@ -1086,6 +1105,9 @@ impl Execute for ast::CoprocessCommand {
  
          // Setup redirection for the coprocess's shell's stdin/stdout.
          let mut child_params = params.clone();
@@ -167,10 +167,10 @@ index 5d30a0a9692a77cfc5eb002e3fc3b0abad08c866..8072c10c8dad2cc7a8106b84062ae9fe
  
  fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 3b056ae50cc0df405397cb3e500672ffc18c2ed0..64dfeab65bbb21802e0df9a2099f4b35264deeea 100644
+index ea846164e715b267109635f98f4b2e9eeafc7a86..7f4c619400f075268f7110bc5467a8efb177bd69 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -429,7 +429,6 @@ cases:
+@@ -427,7 +427,6 @@ cases:
        grep SigIgn /proc/self/status > tr.txt; show "$(<tr.txt)" "trap '' USR1"
  
    - name: "programs of async lists ignore SIGINT and SIGQUIT"

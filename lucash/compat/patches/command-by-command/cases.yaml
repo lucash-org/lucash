@@ -63,3 +63,44 @@ cases:
             echo two
           fi fi
           echo three
+
+  - name: "eval runs each command before its syntax error, with the aliases of earlier lines"
+    ignore_stderr: true
+    stdin: |
+      shopt -s expand_aliases
+      eval $'alias say=echo\nsay hi'
+      eval $'echo a\n)'
+      echo "status $?"
+
+  - name: "An alias that a command substitution defines applies to its next command"
+    stdin: |
+      shopt -s expand_aliases
+      echo "$(alias greet='echo hi'
+      greet)"
+
+  - name: "An alias of several lines that defines an alias runs each command once"
+    stdin: |
+      shopt -s expand_aliases
+      alias a=$'echo A\nalias b=echo\necho B'
+      eval a
+      a
+
+  - name: "-v prints no line of a command substitution, also of an eval in it"
+    args: ["-v", "-c", "x=$(echo a; echo b); echo $x\ny=$(eval 'echo hi'); echo $y"]
+
+  - name: "A command that an empty alias hid is parsed again after the alias changes"
+    stdin: |
+      shopt -s expand_aliases
+      alias hi=''
+      alias hi='echo OK'
+      hi
+
+  - name: "The here document of a command that changes parsing is no command"
+    stdin: |
+      shopt -s expand_aliases; alias x='echo X'; cat <<EOF
+      echo IN-BODY
+      EOF
+      x
+      alias y='echo Y'; cat <<EOF
+      echo LAST-BODY
+      EOF

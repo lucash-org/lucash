@@ -14,10 +14,10 @@ index 8456ef51bd3b4dabf0bb935e35e81d14c9c46c85..765f132593e532d19d3b535e4aac2a11
      false
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 4ad2298337ba35903b23f57c798dcc5101c32384..3496a113488b941f7ad170e2a347218d234381c0 100644
+index 35b7662c97c175a4f07f7edddfaf6a07acc1295f..56ab733e5e12e7243d8ba069741235526eb93cac 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -180,6 +180,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  
@@ -88,7 +88,7 @@ index 83756c4384c618ec31dd6f0234df50a2c25c1f98..f3c3ef5f03bc61ffd23a1fb690cde116
          self.handlers.remove(&signal_type);
      }
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 3bc6770237ee2f351b6971473706824dfb488a0f..c1d6ab9bb409f77b60a418c067ebee84184fae8c 100644
+index bcd38536f18802e9974ff732dad1d489160ddb38..c8d14de83560d74501b82b085aa97a1c5a48b2f8 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -432,6 +432,9 @@ async fn instantiate_shell(
@@ -102,7 +102,7 @@ index 3bc6770237ee2f351b6971473706824dfb488a0f..c1d6ab9bb409f77b60a418c067ebee84
      // Register shims for any bundled commands in the installed registry.
      // Done here (not inside the inner instantiators) so both paths are
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index b81edd978f6a6c9ec2e11348416f8665a4d8e622..f4d50b157543302ce96d6c34b20608641edf8d66 100644
+index 5313528a4e42ab13c99dd6b0b80cb4671cb6adec..79263b65709e22241d47e05863e9fc203e302e63 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -151,7 +151,6 @@ cases:
