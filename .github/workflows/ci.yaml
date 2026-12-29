@@ -242,12 +242,7 @@ jobs:
         if: ${{ matrix.required_tools != '' }}
         env:
           REQUIRED_TOOLS: ${{ matrix.required_tools }}
-        run: |
-          for attempt in 1 2 3; do
-            sudo apt-get update -y && sudo apt-get install -y ${REQUIRED_TOOLS} && exit 0
-            sleep $((attempt * 5))
-          done
-          exit 1
+        run: sudo apt-get update -y && sudo apt-get install -y ${REQUIRED_TOOLS}
 
       - name: Install cross-compilation toolchain
         if: ${{ matrix.cross_tool_to_install != '' }}
@@ -441,11 +436,15 @@ jobs:
       - name: Ensure llvm-cov tools
         if: ${{ matrix.coverage }}
         run: |
-          rustup component add llvm-tools-preview
-          sysroot="$(rustc --print sysroot)"
-          host="$(rustc -vV | sed -n 's/^host: //p')"
-          test -x "${sysroot}/lib/rustlib/${host}/bin/llvm-cov"
-          test -x "${sysroot}/lib/rustlib/${host}/bin/llvm-profdata"
+          rustup component add llvm-tools
+          root="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/^host:/{print $2}')/bin"
+          if [[ ! -x "$root/llvm-cov" ]]; then
+            rustup component remove llvm-tools || true
+            rustup component add llvm-tools
+          fi
+          echo "LLVM_COV=$root/llvm-cov" >> "$GITHUB_ENV"
+          echo "LLVM_PROFDATA=$root/llvm-profdata" >> "$GITHUB_ENV"
+          ls -l "$root/llvm-cov" "$root/llvm-profdata"
 
       - name: Test
         env:
