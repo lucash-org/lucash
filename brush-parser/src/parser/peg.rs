@@ -703,7 +703,7 @@ peg::parser! {
         // error is reported at the furthest token reached: past where it is, or even at the end of
         // the input, as though more input could mend it.
         pub(crate) rule assignment_word() -> (ast::Assignment, ast::Word) =
-            non_posix_extensions_enabled() [Token::Word(w, l) if word::parse_array_assignment_name(w, parser_options).is_some()] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
+            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
                 let text = compound_assignment_text(w, &elements) + rest;
                 let mut parsed = word::parse_scalar_assignment(&text, parser_options).map_err(|_| "not assignment word")?;
                 let loc = SourceSpan::within(l, rest_loc);
