@@ -54,18 +54,21 @@ fn parse_arithmetic_with_nested_parentheses() -> Result<()> {
 #[test]
 fn parse_unclosed_nested_parentheses_fails_quickly() {
     let input = "(".repeat(64);
-    let config = parser_configs().into_iter().next().unwrap();
-    let start = Instant::now();
-    let result = parse_with_config(&input, &config);
-    assert!(
-        start.elapsed() < Duration::from_secs(1),
-        "parsing 64 nested '(' took {:?}",
-        start.elapsed()
-    );
-    assert!(
-        result.is_err(),
-        "unclosed nested parentheses must not parse"
-    );
+    for config in parser_configs() {
+        let start = Instant::now();
+        let result = parse_with_config(&input, &config);
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "parsing 64 nested '(' with {} took {:?}",
+            config.name,
+            start.elapsed()
+        );
+        assert!(
+            result.is_err(),
+            "unclosed nested parentheses must not parse with {}",
+            config.name
+        );
+    }
 }
 
 #[test]

@@ -3,19 +3,21 @@ name = "brush-fuzz"
 description = "Fuzz tests for brush"
 publish = false
 version = "0.2.2"
-authors = ["reuben olinsky"]
-categories = ["command-line-utilities", "development-tools"]
-edition = "2024"
-keywords = ["cli", "shell", "sh", "bash", "script"]
-license = "MIT"
-repository = "https://github.com/reubeno/brush"
+authors.workspace = true
+categories.workspace = true
+edition.workspace = true
+keywords.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
 # Application tier; see docs/reference/msrv-policy.md.
 rust-version = "1.95.0"
 
 [package.metadata]
 cargo-fuzz = true
 
-[workspace]
+[lints]
+workspace = true
 
 [dependencies]
 anyhow = "1.0.102"
@@ -74,8 +76,3 @@ path = "fuzz_targets/lsc.rs"
 test = false
 doc = false
 bench = false
-
-[profile.release]
-debug = "line-tables-only"
-lto = false
-panic = "abort"

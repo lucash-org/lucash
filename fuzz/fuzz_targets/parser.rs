@@ -22,8 +22,10 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
 
-    parse_bash(source);
+    // Enable the transform before the first parse: the word parser caches
+    // whether it is enabled for the lifetime of the process.
     brush_parser::lucash::enable_json_transform();
+    parse_bash(source);
     let translated = lucash_syntax::translate(source);
     parse_bash(&translated);
 });

@@ -7,6 +7,7 @@ export RUSTUP_TOOLCHAIN=nightly
 # Fat LTO drops the SanitizerCoverage symbols libFuzzer needs at link time.
 export CARGO_PROFILE_RELEASE_LTO=off
 export CARGO_PROFILE_RELEASE_STRIP=false
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 
 cargo fuzz build -O --debug-assertions
 
