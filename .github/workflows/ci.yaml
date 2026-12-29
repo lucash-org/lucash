@@ -437,6 +437,16 @@ jobs:
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
 
+      # Homebrew on the Intel Mac image can leave rustup without llvm-cov.
+      - name: Ensure llvm-cov tools
+        if: ${{ matrix.coverage }}
+        run: |
+          rustup component add llvm-tools-preview
+          sysroot="$(rustc --print sysroot)"
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          test -x "${sysroot}/lib/rustlib/${host}/bin/llvm-cov"
+          test -x "${sysroot}/lib/rustlib/${host}/bin/llvm-profdata"
+
       - name: Test
         env:
           VARIANT: ${{ matrix.variant }}
