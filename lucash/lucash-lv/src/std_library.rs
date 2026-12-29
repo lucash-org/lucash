@@ -22,6 +22,9 @@ pub(crate) const FILES: &[(&str, &str)] = &[
     ("cli/help.lsh", include_str!("../../std/cli/help.lsh")),
     ("cli/short.lsh", include_str!("../../std/cli/short.lsh")),
     ("cli/state.lsh", include_str!("../../std/cli/state.lsh")),
+    ("prof.lsh", include_str!("../../std/prof.lsh")),
+    ("terms.lsh", include_str!("../../std/terms.lsh")),
+    ("wasm.lsh", include_str!("../../std/wasm.lsh")),
 ];
 
 const SCHEME: &str = "std:";

@@ -1,16 +1,17 @@
 # Agent guide for lucash
 
-Lucash is **Provably Safe Bash for Agents**: a bash shell with gradual typing and contracts. Plain bash is valid lucash. A user or an agent adds type annotations step by step, the same way TypeScript adds types to JavaScript.
+Lucash is **a regular old Bash shell with modern gradual typing**. Start with a Bash script and add types one function at a time, the same way TypeScript adds types to JavaScript.
 
 This file adds to the root `AGENTS.md`, which comes from brush. Where the two files disagree, this file wins.
 
 ## Product rules
 
-- Lead with "Lucash: Provably Safe Bash for Agents": automated guardrails against AI hallucinations in the bash that agents run, the same role that `tsc` has for TypeScript. Back each safety claim with the check that makes it true: the gate of `lucash`, which runs the `lsc` checks before a strict or strong file runs; `lsc --verify`; or the runtime. Name the limits too, such as `# lsc-expect-error` and the clauses that Z3 cannot model. Never claim that lucash makes a command safe: a contract limits values, not the effects of a command. Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
+- Lead with "Gradual typing for Bash". Show how to add types to an existing function before introducing contracts or agent-written scripts.
+- Back each safety claim with the check that enforces it. The shell runs `lsc` before a strict or strong file runs. `lsc --verify` uses Z3 to check supported contracts. The runtime checks incoming values. Name the limits too, such as `# lsc-expect-error` and the clauses that Z3 cannot model. A contract limits values. It cannot make a command safe. Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
 - Gradual typing comes first. The new data syntax (arrays, records, iteration) comes after it.
 - Syntax mode: lucash syntax starts only after a lucash keyword (`var`, `const`, `type`, a typed `function`, `for (… of …)`), on a name that `var` or `const` declared, or on a call with a block (`name … do` or `name … {`) where `import` bound `name` or `name` is a typed function of the file with a `block` parameter last. All other text is bash. The `--posix-bash` flag turns the keywords off.
 - Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.
-- The language spec is `docs/lucash/language.md`. The README shows the keywords at the top.
+- The language spec is `docs/lucash/language.md`. The README shows the typing steps before the keyword table.
 
 ## How lucash works
 
@@ -84,10 +85,13 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 
 1. Set the same `version` in the `Cargo.toml` of the six lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, `lucash-runtime`, `lucash-lv`, and `lucash-wasm`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
 2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
-3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R lucash-org/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
+3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R lucash-org/lucash --latest=false --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
    - The workflow also builds `lucash.wasm` and `lsc.wasm` for WASI (`wasm32-wasip2`), and uploads `lucash-wasm32-wasip2.tar.gz` and `lucash-wasm32-wasip2.sha256`. The playground at play.lucash.org uses this archive. The Homebrew formula does not.
+   - `--latest=false` keeps the older release as the latest one while the archives build. The install script reads the latest release. The `mark-latest` job marks the new release as the latest when all ten files are there. It never marks a prerelease, a draft, or an older version.
+   - Both Mac archives build on Intel runners, because GitHub often has no free Apple Silicon runner. Do not use a self-hosted runner: the install script refuses its archives.
+   - If GitHub has no runner for a job, start it again: `gh run rerun <run> --failed -R lucash-org/lucash`.
    - If a build fails, fix the workflow on `main`, then build the tag again: `gh workflow run "lucash release" -R lucash-org/lucash --ref main -f tag=vX.Y.Z`. That run uses the workflow of `main` and the code of the tag, so the tag does not move.
-   - The workflow attests the build provenance of each archive with `actions/attest`. The install script at https://lucash.org/install.sh (in `lucash-org/lucash-docs`) checks the attestation of each release after v0.4.0 with `gh attestation verify` when `gh` is logged in. It accepts an attestation from a run on the tag or, for a rebuild, on `main`.
+   - The workflow attests the build provenance of each archive with `actions/attest-build-provenance` and uploads `lucash-<target>.sigstore.json`. The install script at https://lucash.org/install.sh (in `lucash-org/lucash-docs`) checks the attestation of each release after v0.4.0 with `gh attestation verify` when `gh` is logged in. It accepts an attestation from a run on the tag or, for a rebuild, on `main`.
    - When the secret `LUCASH_DOCS_DEPLOY_HOOK` is set, the `rebuild-site` job posts to that Workers Builds deploy hook after the uploads. lucash.org then builds again and shows the new release and its bash compatibility score. Without the secret, the job prints a warning, and the site changes only at its next deploy.
 4. Update `Formula/lucash.rb` in the tap. Its local clone is `~/Sites/personal/homebrew-tap`.
    - Change the version in each of the four `url` lines.

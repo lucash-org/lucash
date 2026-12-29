@@ -380,6 +380,26 @@ function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, ar
 
 Save the example as `bracket.lsh` and run `lsc --verify bracket.lsh`. Change just the last comparison to `area - left <= h * (y1 - y0)` to get a counterexample at line 5. For example, with width 1, heights 0, 0 and 1, and area 1, the shorter bound is zero and the error is one.
 
+#### 2.6.6 Checking decimal validators in plain Bash
+
+Run `lsc --verify tool.sh` at the default level with Z3 on `PATH`. For a supported numeric validator, the checker asks whether prepending one zero to a rejected decimal string can make the function succeed. The checker reads the function without executing the script. No type annotations are needed.
+
+```bash
+valid_count() {
+  case "$1" in
+    0) return 1 ;;
+    *[!0-9]*) return 2 ;;
+    *) [ "$1" -eq "$1" ] ;;
+  esac
+}
+```
+
+Here the literal arm rejects `0`. The numeric self-comparison accepts `00`. The diagnostic shows both spellings and the command that accepts the second one. If the intent is to accept positive counts, replace the comparison with `[ "$1" -gt 0 ]` and remove the literal arm.
+
+The check covers decimal strings of one to eight ASCII digits and their padded forms, so both fit in a signed 32-bit integer. It assumes ordinary Bash builtin behavior. The checker skips these validators if a local or imported function replaces `[`, `test` or `return`. The function must use a quoted positional parameter (`"$1"` through `"$9"`) in a final `case`, optionally preceded by an empty-input rejection. The earlier arms must return nonzero, reject non-digits and use supported literal or sign patterns. The final `*` arm must run one numeric `[` or `test` comparison of that parameter with itself or a decimal literal. A trailing `2>/dev/null` is allowed.
+
+This is an inferred consistency check. A counterexample demonstrates a difference in behavior. Decide whether that difference is intentional for the input format. A proof covers only the stated property and input range. Unsupported functions receive no proof. The usual strong-level rules still apply to explicit contracts.
+
 ## 3. Keywords and entry points
 
 Lucash syntax starts only at these points. All other text is bash.
@@ -860,6 +880,7 @@ export const port: number = 80
 - `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
 - `export type Name = T` exports a type alias (section 6.1). An import binds it as a type, so a type annotation of the importing file can use it.
 - `export NAME=value` keeps its bash meaning.
+- The `#` lines directly above a module-export line are its doc comment. A blank line ends the doc comment. A shebang and the lines that give an instruction to a tool, such as `# typed: strong`, `# lsc-expect-error`, and `# shellcheck …`, are not part of it. The runtime and `lsc` ignore a doc comment. The API pages of pkg.lucash.org show it.
 
 ### 9.2 Import
 
@@ -1482,3 +1503,187 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
+
+### 12.2 std:prof
+
+Use `time` for the elapsed time of a command or pipeline. Use `hyperfine` to compare repeated command runs. `std:prof` measures named blocks in the current shell during one run. It uses only Lucash and shell builtins.
+
+```bash
+# typed: strong
+import { profile, measure } from "std:prof"
+
+profile do
+  measure build do
+    measure compile { sleep 0.02 }
+    measure compile { sleep 0.01 }
+    echo ready
+  done
+done
+```
+
+- `profile` runs its block once with a fresh set of measurements. When the block returns, `profile` writes a tab-separated table to stderr if it recorded any calls. A nested `profile` has its own table.
+- `measure NAME` runs its block once and adds the duration to the row for `NAME`, even if the block fails. Outside a profile, or with an empty name or one containing a tab, carriage return or newline, it reports an error and returns 2 without running the block.
+- Both functions leave the block's output on its original streams and return its exit status. A block runs in the current shell and takes no arguments. Save script arguments before entering it. A subshell has a separate copy of the measurements. If `exit` or `set -e` ends the shell before the block returns, there is no final report.
+
+Rows are ordered by decreasing self time. Equal times keep the order in which the names first finished.
+
+| Column | Meaning |
+|---|---|
+| `name` | The label passed to `measure` |
+| `calls` | Number of completed calls with that name |
+| `total_ms` | Sum of elapsed milliseconds across those calls, including children |
+| `self_ms` | Sum after subtracting each call's directly measured children |
+
+In this example, `compile` has two calls. If `build` takes 35 ms and the two calls take 30 ms together, `build` has 5 ms of self time. A recursive call with the same label contributes to both call totals. Adding total times across calls can count the same interval twice.
+
+Only explicit `measure` blocks get rows. The clock is `EPOCHREALTIME`, so waits and time in external commands count. A backward clock adjustment cannot reduce a call's total below the sum of its children. Values show three decimal places in milliseconds. Clock resolution and the overhead of profiling can affect short measurements.
+
+### 12.3 std:terms (experimental)
+
+`std:terms` is a bounded structural expression arena for tools that build or
+rewrite terms with de Bruijn variables. It uses the built-in packed term store,
+not an external process. The public module hides the numeric representation
+and the experimental raw `packed_terms_*` commands. It does not implement type
+checking, evaluation, or a proof verdict.
+
+```bash
+# typed: strong
+import * as terms from "std:terms"
+
+terms.open 10000
+const free: terms.TermId = terms.variable(1)
+const bound = terms.variable(0)
+const fn = terms.lambda(free, bound)
+const result: terms.RewriteResult = terms.lift(fn, 2, 100, 50)
+const row: terms.TermRow = terms.read(result.term)
+const domain = terms.read(row.left)
+const body = terms.read(row.right)
+const report = "${row.kind} ${domain.left} ${body.left} ${result.remainingFuel}"
+echo "$report" # lambda 3 0 97
+terms.close
+```
+
+Compact storage is explicitly selected with `terms.open 10000 true`. Common rows use a compact representation and rows requiring any wider field use a lossless escape representation. Both layouts give the same IDs and rows, and use the same rewrite and fuel limits. The fixed layout remains the default.
+
+Both layouts limit row storage to 2 GiB on a 64-bit target and 64 MiB on a 32-bit target, but they apply the limit at different times:
+
+| Layout | Bytes per row | Largest `maxTerms`, 64-bit | When the memory limit applies |
+|---|---|---:|---|
+| Fixed | 28 | 76,695,844 | `open` rejects a larger `maxTerms`. |
+| Compact | 16, or 44 when the third field is nonzero, tag is at least 256, or free depth is at least 65,536 | 100,000,000 | An addition fails when storage would exceed the limit. This can occur before `maxTerms` rows. |
+
+Neither layout allocates `maxTerms` rows up front. The limit covers rows only. The memo tables are extra, and hold at most 65,536 nodes and 32,768 rewrites.
+
+The module exports the following functions and types. A `TermId` is an exact
+integer, not a portable handle or a type-checking certificate. The public
+functions check declared argument types at their runtime boundary. Currently
+`lsc` catches literal type mismatches in command-style calls, but not all
+argument or return-type errors in expression calls. Such mismatches can be
+rejected at runtime instead of before the script starts.
+
+| Function | Effect |
+|---|---|
+| `open(maxTerms, compact=false)` | Open a fresh arena with a maximum row count, including generated terms. Optional compact storage keeps the same exact term IDs and rows. |
+| `close()` | Release the arena and invalidate all its IDs. |
+| `count()` | Return the number of rows currently retained. |
+| `variable(index)` | Add a variable with de Bruijn index (0 is the innermost binder). |
+| `opaque(value)` | Add an uninterpreted leaf carrying an unsigned integer payload. |
+| `lambda(domain, body)` | Add a binder; the body is under one new binder, the domain is not. |
+| `application(callee, argument)` | Add a two-child node without binding a variable. |
+| `lift(term, amount, fuel, maxDepth=100, cutoff=0)` | Raise free indices at or above the cutoff by a nonnegative amount, preserving binders. |
+| `substitute(term, replacement, fuel, maxDepth=100)` | Replace index 0, adjusting under binders and lowering higher free indices. |
+| `read(term)` | Return a `TermRow` with `kind`, `left`, `right`, and `freeDepth`. |
+
+`lift` and `substitute` return `RewriteResult`, a record whose `term` is a
+new or reused ID and whose `remainingFuel` is the unused budget. The caller
+chooses the fuel budget and can impose a stricter depth bound. The native
+ceiling is 100, and a larger `maxDepth` is clamped to it without an error.
+Both are separate from the maximum row count. The host also
+applies integer and platform allocation limits; exhaustion or invalid inputs
+fail with status 2. Errors from the native arena commands invalidate the
+open arena rather than giving a partial result. A zero-amount lift validates
+the ID and returns it unchanged without spending fuel.
+
+A variable row's `left` is its index; an opaque row's `left` is its payload.
+Their `right` is zero. For a lambda, `left` is the domain and `right` the body;
+for an application they are the callee and argument. `freeDepth` is one plus
+the largest free de Bruijn index, or zero if there are none. It is structural
+metadata, not a judgment about a term's type or validity as a proof.
+
+There is only one terms arena in a shell. Open it before using the other
+functions, close it when finished, and do not mix the module with raw packed
+term commands. Do not reuse numeric IDs after reopening. In particular,
+Lucash expression calls (`const value = terms.variable(1)`) execute in the
+current shell; command substitutions (`$(…)`), pipelines and subshells are
+not a way to call back into the original arena. Use the module namespace
+for commands such as `terms.open 10000` and `terms.close`.
+
+#### 12.3.1 Raw commands
+
+The raw commands are experimental, and can change without notice. Each `OUT` is the name of a variable. If a command fails, it closes the arena, sets no output variable, and stops a script with status 2.
+
+| Command | Effect |
+|---|---|
+| `packed_terms_open MAX`, `packed_terms_open_compact MAX` | Open a fixed or a compact arena. Fail if an arena is open. |
+| `packed_terms_reset MAX`, `packed_terms_reset_compact MAX` | Replace any open arena with an empty one. |
+| `packed_terms_append OUT TAG KIND EDGES BINDERS F1 F2 F3 FLAGS` | Add one row. `KIND` is 0 for a variable, 1 for an opaque leaf, and 2 for a composite. |
+| `packed_terms_append_app_batch KIND LEFT RIGHT DEPTH FLAGS NEXT TAG START RECORDS` | Add a batch of applications and fill shell arrays. See below. |
+| `packed_terms_lift OUT FUEL_OUT ID CUTOFF AMOUNT FUEL [LIMIT]` | Lift, with at most 100 levels. |
+| `packed_terms_substitute OUT FUEL_OUT ID 0 REPLACEMENT FUEL [LIMIT]` | Substitute, with at most 100 levels. |
+| `packed_terms_lift_deep`, `packed_terms_substitute_deep` | The same arguments, with at most 512 levels. |
+| `packed_terms_row ID TAG_OUT F1_OUT F2_OUT F3_OUT DEPTH_OUT FLAGS_OUT` | Read one row. |
+| `packed_terms_count OUT` | Get the number of rows. |
+| `packed_terms_generated OUT TAG KIND EDGES BINDERS F1 F2 F3 FLAGS CACHE` | Add one row that the caller made. If `CACHE` is 1, count it in the node memo table. If it is 0, do not. A variable or composite key already present in the node memo table is rejected and closes the arena when `CACHE` is 1. |
+| `packed_terms_external_rewrite NEW` | Count a rewrite that the caller keeps. `NEW` is 1 for a new key and 0 for a known key. |
+| `packed_terms_counts NODES_OUT REWRITES_OUT NODE_EPOCH_OUT REWRITE_EPOCH_OUT` | Get the memo entry counts, and the number of times that each table was cleared. |
+| `packed_terms_refresh` | Clear each memo table that is at least half full. The rows stay. |
+| `packed_terms_close` | Release the arena. |
+
+`LIMIT` is optional. Without it, a command uses its own ceiling: 100, or 512 for a deep command. A smaller `LIMIT` is kept, and a larger one is clamped to the ceiling without an error. Only the deep commands go past 100 levels.
+
+`packed_terms_append_app_batch` takes 1 to 256 records in at most 32,768 bytes. Each record is one line with exactly this form, and the last line also ends with a newline:
+
+```text
+{"app":{"arg":0,"fn":0},"ie":1}
+```
+
+`ie` is the ID of the new row. The IDs start at `START`, which must equal both the number of rows and the value of `NEXT`, and increase by one. `fn` and `arg` must be earlier IDs. The command sets one element per record in each of the five arrays, and then sets `NEXT` to the next free ID. It checks all records and variables before it changes anything:
+
+- The five arrays must be declared indexed arrays. `declare -a NAME` with no value is enough. The elements for the new IDs must not exist.
+- `NEXT` must be a scalar that has a value.
+- No target can be readonly, a name reference, or a variable with a lucash type.
+- `KIND` gets the text `app`, so it cannot have the integer, uppercase, or capitalize attribute. These attributes do not change a number, so the other targets can have them.
+
+If the arena reaches its row or memory limit during a batch, the command sets no shell variable.
+
+### 12.4 std:wasm
+
+`std:wasm` runs a numeric WebAssembly program as machine code. Use it for a program that is too large or too slow for the shell, such as a check of a file of several gigabytes. A WebAssembly extension package (section 10.7.2) is better for a small function that comes from another person, because it has strict limits.
+
+```bash
+# typed: strong
+import { wasm-run } from "std:wasm"
+
+wasm-run ./count.wasm 8 1000 --file ./large.txt
+```
+
+- Each word is a signed 64-bit whole number, or a file after `--file`. The exit status is the status of the program.
+- A module exports `memory`, `main` with no parameter, and `worker` with one `i64` parameter. Each function returns an `i64` status.
+- A program can import only the functions below and shared memories, all from the module `lucash`. It has no other access to files, and no access to the network, the environment, or other programs.
+
+| Function | Effect |
+|---|---|
+| `read(file, position, start, length)` | Reads bytes of a file into `memory`. Gives the count of the bytes, 0 at the end, or -1 if there is no file with this number. |
+| `write(stream, start, length)` | Writes bytes of `memory` to stream 1 or 2. |
+| `parameter(number)` | Gives a whole number of the command, or -1 after the last one. |
+| `run(count)` | Runs `worker` in 1 to 256 threads. Gives the greatest status of the workers. |
+| `claim()` | Gives the next whole number, from 0. Two workers never get the same number. |
+| `finish(status)` | Stops the program or the worker. |
+
+- Each worker has its own private memories. Only the shared memories are common.
+- A worker that fails starts again while the workers still claim numbers. Its status stays in the result.
+- A worker that ends with a negative status starts again with new private memories. This also needs a claim since its start. This status is not a failure.
+- A trap, such as a bad address or a full stack, gives the status 2, and the reason goes to standard error. If a worker traps, no worker starts after that, and the status of the program is 2. A status that is too large for 32 bits also becomes 2.
+- Each thread has a stack of 4 GiB of address space. Linux refuses it if the memory and the swap space together are smaller.
+- There is no time limit and no fuel limit. Run only a program that you trust, as you do with a script.
+- `wasm-run` operates on Linux, macOS and Windows, on 64-bit ARM and x86 processors. It is an error on other platforms and in a WASI build.

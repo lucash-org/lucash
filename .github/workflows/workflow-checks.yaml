@@ -31,6 +31,7 @@ jobs:
     name: zizmor latest via zizmor-action
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       security-events: write # needed for SARIF uploads
     steps:
       - name: Checkout repository
