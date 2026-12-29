@@ -433,10 +433,13 @@ jobs:
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
 
-      # Homebrew bash can put a Cellar rustc ahead of the rustup toolchain.
       - name: Prefer rustup after Homebrew
         if: ${{ matrix.homebrew_supported }}
-        run: echo "$(dirname "$(command -v rustup)")" >> "$GITHUB_PATH"
+        run: |
+          rustup_bin="$(command -v rustup)"
+          [[ -x /usr/local/opt/rustup/bin/rustup ]] && rustup_bin=/usr/local/opt/rustup/bin/rustup
+          [[ -x /opt/homebrew/opt/rustup/bin/rustup ]] && rustup_bin=/opt/homebrew/opt/rustup/bin/rustup
+          echo "$(dirname "$("$rustup_bin" which rustc)")" >> "$GITHUB_PATH"
 
       - name: Ensure llvm-cov tools
         if: ${{ matrix.coverage }}
