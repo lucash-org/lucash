@@ -136,7 +136,11 @@ peg::parser! {
             // unexpected mismatched closing parenthesis. In the latter case, it may be that this really was never an
             // arithmetic expression in the first place and we need to backtrack and instead try parsing as a subshell
             // command instead.
-            !arithmetic_end() !specific_operator(")") [_] {}
+            //
+            // An opening parenthesis is never consumed here. If the parenthesized form above
+            // fails, treating `(` as an ordinary token would retry every unmatched prefix and
+            // take time exponential in the nesting depth.
+            !arithmetic_end() !specific_operator(")") !specific_operator("(") [_] {}
 
         // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
         // loop, an expression must also stop in front of `;;`.

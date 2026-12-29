@@ -597,6 +597,8 @@ dependencies = [
  "brush-interactive",
  "brush-parser",
  "libfuzzer-sys",
+ "lsc",
+ "lucash-syntax",
  "tokio",
 ]
 
