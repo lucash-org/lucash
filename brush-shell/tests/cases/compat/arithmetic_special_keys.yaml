@@ -1,0 +1,37 @@
+name: "Special keys and arrays in arithmetic"
+cases:
+  - name: "Brackets in associative array keys in arithmetic"
+    stdin: |
+      declare -A t; t['a[b]']=5; t['t[red]']=9
+      echo "$(( t[a[b]] )) $(( t[t[red]] ))"
+      (( t[a[b]] += 1 )); echo "${t['a[b]']} ${#t[@]}"
+
+  - name: "Associative array keys that are also names of all elements"
+    ignore_stderr: true
+    stdin: |
+      declare -A t; all="@"; star="*"; empty=""
+      (( t[$all] = 1 )); (( t[$star] = 2 )); echo "$(( t[$all] + t[$star] )) ${#t[@]}"
+      (( t[$empty] = 1 ))
+      echo "${#t[@]} $(( t[@] )) $(( t["*"] ))"
+
+  - name: "A fatal error in the subscript of an assignment ends the shell"
+    ignore_stderr: true
+    stdin: |
+      a=(1 2); declare -A t=([red]=1)
+      (a[${none:?message}]=9
+      echo "not reached"); echo "$?"
+      (a[t[${none:?message}]]=9
+      echo "not reached"); echo "$?"
+      set -u; a[$none]=9
+      echo "not reached"
+
+  - name: "The trace of an assignment is before its subscript"
+    ignore_whitespace: true
+    stdin: |
+      PS4='+$i '; i=1; a=(1 2 3); declare -A t
+      set -x
+      a[$((i++))]=9; t[$((i++))]=8
+
+  - name: "Associative arrays that the shell provides in arithmetic"
+    stdin: |
+      alias red=5; echo "$(( BASH_ALIASES[red] ))"

@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::arithmetic::{self, ExpandAndEvaluate};
+use crate::arithmetic::{self, Evaluatable as _, ExpandAndEvaluate};
 use crate::commands::{self, CommandArg};
 use crate::env::{EnvironmentLookup, EnvironmentScope, valid_variable_name};
 use crate::extensions::TaskSpawner as _;
@@ -1582,8 +1582,7 @@ async fn apply_assignment(
             name
         }
         ast::AssignmentName::ArrayElementName(name, index) => {
-            let expanded = expansion::basic_expand_word(shell, params, index).await?;
-            array_index = Some(expanded);
+            array_index = Some(index.clone());
             name
         }
     };
@@ -1649,13 +1648,13 @@ async fn apply_assignment(
                 true
             };
 
-        if will_be_indexed_array {
-            array_index = Some(
-                arithmetic::expand_and_eval(shell, params, idx.as_str(), false)
-                    .await?
-                    .to_string(),
-            );
-        }
+        array_index = if will_be_indexed_array {
+            let index = arithmetic::expand(shell, params, idx).await?;
+            let index = arithmetic::parse_expanded(shell, &index)?.eval(shell)?;
+            Some(index.to_string())
+        } else {
+            Some(expansion::basic_expand_word(shell, params, idx).await?)
+        };
     }
 
     // Read option before taking mutable borrow on env.
