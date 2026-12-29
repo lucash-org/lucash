@@ -122,7 +122,7 @@ no_holder_within_5_seconds() {
 test_with_limit_stops_a_command_and_its_children_after_the_limit() {
   write_holder 30
   local start=${SECONDS}
-  run measure with-limit 1 bash -c '"$1" & "$1"' with-limit "${work}/holder.sh"
+  run measure with-limit 1 bash -c "\"\$1\" & \"\$1\"" with-limit "${work}/holder.sh"
   assert_status 1
   assert_contains "${output}" "1 seconds"
   if ((SECONDS - start > 15)); then
@@ -151,7 +151,7 @@ test_with_limit_ends_the_shells_that_the_harness_started() {
 
 test_with_limit_sends_no_signal_when_the_command_ends_in_time() {
   write_holder 3
-  run measure with-limit 5 bash -c '"$1" >/dev/null 2>&1 & exit 0' with-limit "${work}/holder.sh"
+  run measure with-limit 5 bash -c "\"\$1\" >/dev/null 2>&1 & exit 0" with-limit "${work}/holder.sh"
   assert_status 0
   assert_eq 1 "$(holders)" "a child of a command that ends in time keeps its run"
 }
