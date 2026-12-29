@@ -118,6 +118,7 @@ jobs:
     name: ${{ matrix.build.target }}
 
     permissions:
+      actions: read # Uploads dry-run archives as workflow artifacts.
       attestations: write # Stores the build provenance of each archive.
       contents: write # Uploads the archives to the release.
       id-token: write # Signs the build provenance with the OIDC token of the run.
@@ -209,6 +210,7 @@ jobs:
     name: wasm32-wasip2
 
     permissions:
+      actions: read # Uploads the dry-run archive as a workflow artifact.
       attestations: write # Stores the build provenance of the WASI archive.
       contents: write # Uploads the archive to the release.
       id-token: write # Signs the build provenance with the OIDC token of the run.

@@ -1,5 +1,10 @@
 # Lucash: Gradual typing for Bash
 
+[![CI](https://github.com/lucash-org/lucash/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/lucash-org/lucash/actions/workflows/ci.yaml?query=branch%3Amain)
+[![Downloads](https://img.shields.io/github/downloads/lucash-org/lucash/total)](https://github.com/lucash-org/lucash/releases)
+[![License](https://img.shields.io/github/license/lucash-org/lucash)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/lucash-org/lucash/badge)](https://scorecard.dev/viewer/?uri=github.com/lucash-org/lucash)
+
 A Bash script can fail in production because a variable was left unquoted, a function got the wrong number of arguments, or a port was the word `http` instead of a number. An agent can write a script that you want checked before the first line runs. Lucash is a Bash shell with gradual typing: start with a Bash script, check it, then add types one function at a time.
 
 `lsc` checks scripts before they run. You can start without changing shells: `lsc --audit script.sh` reads an existing Bash script and does not execute it. After you add types, `lsc` reports a bad number or a wrong argument count. At runtime, the Lucash shell checks values that come from user input and command output. For typed functions, `lsc --verify` uses Z3 to prove supported contracts or show a counterexample. It does not prove arbitrary Bash scripts.
