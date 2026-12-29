@@ -329,7 +329,7 @@ index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301
        handler() {
          echo "handler called"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index c0bdfb7353b9630a78decb36fda716cf0a491bab..021e931d5087187bfd7dfcac6ed5e5409a11c347 100644
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..28f2eb2bfc74867d3c94e35668d16bce3d9a6211 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -8,14 +8,12 @@ cases:

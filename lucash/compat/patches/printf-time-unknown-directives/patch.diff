@@ -1,0 +1,209 @@
+diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
+index 52f7b6045315a55169f8c89b9129a9211cc7128b..c27cd1168e6885f101d88f8341beca2c82ba770f 100644
+--- a/brush-core/src/timing.rs
++++ b/brush-core/src/timing.rs
+@@ -112,7 +112,8 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
+ pub fn format_epoch(seconds: i64, tz: Option<&str>, format: &str) -> Option<String> {
+     let timestamp = jiff::Timestamp::from_second(seconds).ok()?;
+     let format = if format.is_empty() { "%X" } else { format };
+-    Some(strftime(&to_local(timestamp, tz), format))
++    let format = with_posix_directives(format);
++    Some(strftime(&to_local(timestamp, tz), format.as_ref()))
+ }
+ 
+ /// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
+@@ -181,6 +182,144 @@ fn with_zone_abbreviation<'a>(
+     std::borrow::Cow::Owned(replaced)
+ }
+ 
++/// Returns `format` with the directives jiff extends strftime with written as the C library
++/// writes an unknown directive.
++fn with_posix_directives(format: &str) -> std::borrow::Cow<'_, str> {
++    rewrite_posix_directives(format, std::env::consts::OS == "macos")
++}
++
++/// Rewrites `format` as `with_posix_directives` does for macOS or for the other C libraries.
++/// Those directives are `%f`, `%N`, `%Q`, `%q`, the colon forms of `%z`, and on macOS `%P`:
++/// macOS drops the `%` and one leading `-`, `_`, or `0` flag, while other systems keep the
++/// directive and pad it to its width, not counting any precision digits.
++fn rewrite_posix_directives(format: &str, macos: bool) -> std::borrow::Cow<'_, str> {
++    let bytes = format.as_bytes();
++    let mut out: Option<String> = None;
++    let mut copied = 0;
++    let mut i = 0;
++    while i < bytes.len() {
++        if bytes[i] != b'%' {
++            i += 1;
++            continue;
++        }
++        if bytes.get(i + 1) == Some(&b'%') {
++            i += 2;
++            continue;
++        }
++        let spec = i + 1;
++        let mut end = spec;
++        while end < bytes.len()
++            && matches!(
++                bytes[end],
++                b'-' | b'_' | b'0' | b'1'..=b'9' | b'.' | b'#' | b'^' | b':'
++            )
++        {
++            end += 1;
++        }
++        let extension = end < bytes.len()
++            && match bytes[end] {
++                b'N' | b'f' | b'Q' | b'q' => true,
++                b'P' => macos,
++                b'z' => bytes
++                    .get(spec..end)
++                    .is_some_and(|modifiers| modifiers.contains(&b':')),
++                _ => false,
++            };
++        if !extension {
++            i = end.max(spec);
++            continue;
++        }
++        let text = out.get_or_insert_with(String::new);
++        if let Some(part) = format.get(copied..i) {
++            text.push_str(part);
++        }
++        append_posix_directive(text, format, i, spec, end, macos);
++        i = end + 1;
++        copied = i;
++    }
++    out.map_or(std::borrow::Cow::Borrowed(format), |mut text| {
++        if let Some(part) = format.get(copied..) {
++            text.push_str(part);
++        }
++        std::borrow::Cow::Owned(text)
++    })
++}
++
++/// Appends the replacement for the non-POSIX directive that starts at `start`, with its
++/// modifiers between `spec` and `end`.
++fn append_posix_directive(
++    text: &mut String,
++    format: &str,
++    start: usize,
++    spec: usize,
++    end: usize,
++    macos: bool,
++) {
++    let bytes = format.as_bytes();
++    if macos {
++        let strip = bytes
++            .get(spec)
++            .is_some_and(|byte| matches!(byte, b'-' | b'_' | b'0'));
++        let kept = if strip { spec + 1 } else { spec };
++        if let Some(part) = format.get(kept..=end) {
++            text.push_str(part);
++        }
++        return;
++    }
++    let modifiers = bytes.get(spec..end).unwrap_or_default();
++    let mut at = 0;
++    let mut zero_flag = false;
++    while let Some(&byte) = modifiers.get(at) {
++        match byte {
++            b'0' if modifiers
++                .get(at + 1)
++                .is_some_and(|next| next.is_ascii_digit()) =>
++            {
++                zero_flag = true;
++                at += 1;
++            }
++            b'-' | b'_' | b'0' | b'#' | b'^' => at += 1,
++            _ => break,
++        }
++    }
++    let mut width = 0usize;
++    let mut digits = 0usize;
++    while let Some(&byte) = modifiers.get(at + digits) {
++        if !byte.is_ascii_digit() {
++            break;
++        }
++        width = width
++            .saturating_mul(10)
++            .saturating_add(usize::from(byte - b'0'));
++        digits += 1;
++    }
++    if digits > 0 {
++        let precision_len = modifiers
++            .iter()
++            .position(|&byte| byte == b'.')
++            .and_then(|dot| {
++                let precision_digits = modifiers
++                    .get(dot + 1..)
++                    .unwrap_or_default()
++                    .iter()
++                    .take_while(|byte| byte.is_ascii_digit())
++                    .count();
++                (precision_digits > 0).then_some(1 + precision_digits)
++            })
++            .unwrap_or(0);
++        let literal_len = (end - start + 1).saturating_sub(precision_len);
++        let pad = width.saturating_sub(literal_len);
++        let pad_char = if zero_flag { '0' } else { ' ' };
++        for _ in 0..pad {
++            text.push(pad_char);
++        }
++    }
++    text.push_str("%%");
++    if let Some(part) = format.get(spec..=end) {
++        text.push_str(part);
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -199,6 +338,49 @@ mod tests {
+         assert_eq!(format_epoch(i64::MAX, Some("UTC"), "%Y"), None);
+     }
+ 
++    #[test]
++    fn format_epoch_writes_non_posix_directives_as_bash_does() {
++        let datetime = to_local(jiff::Timestamp::UNIX_EPOCH, Some("UTC"));
++        let format = |format: &str, macos: bool| {
++            strftime(&datetime, rewrite_posix_directives(format, macos).as_ref())
++        };
++        assert_eq!(format("[%N|%f|%P|%Q|%q]", true), "[N|f|P|Q|q]");
++        assert_eq!(
++            format("[%-N|%_N|%0N|%5N|%05N|%_5N|%5.2N|%#N|%^N]", true),
++            "[N|N|N|5N|5N|5N|5.2N|#N|^N]"
++        );
++        assert_eq!(
++            format("[%_05N|%0_5N|%00N|%--N|%0-N|%_10.2N]", true),
++            "[05N|_5N|0N|-N|-N|10.2N]"
++        );
++        assert_eq!(format("[%:z|%::z|%:::z|%-:z]", true), "[:z|::z|:::z|:z]");
++        assert_eq!(format("[%%N|%%%N|%%%%N]", true), "[%N|%N|%%N]");
++
++        assert_eq!(format("[%N|%f|%P|%Q|%q]", false), "[%N|%f|am|%Q|%q]");
++        assert_eq!(
++            format("[%-N|%_N|%0N|%5N|%05N|%_5N|%#5N|%#N|%^N]", false),
++            "[%-N|%_N|%0N|  %5N|0%05N| %_5N| %#5N|%#N|%^N]"
++        );
++        assert_eq!(
++            format("[%5.2N|%10.2N|%_10.2N|%05.2N]", false),
++            "[  %5.2N|      %10.2N|     %_10.2N|0%05.2N]"
++        );
++        assert_eq!(
++            format("[%:z|%::z|%:::z|%-:z]", false),
++            "[%:z|%::z|%:::z|%-:z]"
++        );
++        assert_eq!(format("[%%N|%%%N|%%%%N]", false), "[%N|%%N|%%N]");
++
++        assert_eq!(
++            format_epoch(0, Some("UTC"), "[%N|%P]").unwrap_or_default(),
++            if std::env::consts::OS == "macos" {
++                "[N|P]"
++            } else {
++                "[%N|am]"
++            }
++        );
++    }
++
+     #[test]
+     fn a_named_zone_has_offset_0_and_its_name() {
+         let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
