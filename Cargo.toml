@@ -13,7 +13,6 @@ members = [
     "brush-interactive",
     "brush-test-harness",
     "brush-bundled-tests",
-    "fuzz",
     "xtask",
     "lucash/lucash-runtime",
     "lucash/lucash-shell",
@@ -23,6 +22,7 @@ members = [
     "lucash/lucash-wasm",
 ]
 default-members = ["brush-shell", "lucash/lucash-shell"]
+exclude = ["fuzz"]
 
 [workspace.package]
 authors = ["reuben olinsky"]

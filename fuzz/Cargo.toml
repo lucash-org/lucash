@@ -3,21 +3,19 @@ name = "brush-fuzz"
 description = "Fuzz tests for brush"
 publish = false
 version = "0.2.2"
-authors.workspace = true
-categories.workspace = true
-edition.workspace = true
-keywords.workspace = true
-license.workspace = true
-readme.workspace = true
-repository.workspace = true
+authors = ["reuben olinsky"]
+categories = ["command-line-utilities", "development-tools"]
+edition = "2024"
+keywords = ["cli", "shell", "sh", "bash", "script"]
+license = "MIT"
+repository = "https://github.com/reubeno/brush"
 # Application tier; see docs/reference/msrv-policy.md.
 rust-version = "1.95.0"
 
 [package.metadata]
 cargo-fuzz = true
 
-[lints]
-workspace = true
+[workspace]
 
 [dependencies]
 anyhow = "1.0.102"
@@ -35,6 +33,12 @@ features = ["arbitrary"]
 [dependencies.brush-interactive]
 path = "../brush-interactive"
 features = ["highlighting"]
+
+[dependencies.lsc]
+path = "../lucash/lsc"
+
+[dependencies.lucash-syntax]
+path = "../lucash/lucash-syntax"
 
 [[bin]]
 name = "fuzz_parse"
@@ -56,3 +60,22 @@ path = "fuzz_targets/fuzz_highlight.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsc"
+path = "fuzz_targets/lsc.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = "line-tables-only"
+lto = false
+panic = "abort"
