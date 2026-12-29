@@ -10,7 +10,7 @@ use crate::expression::{Expression, ParseError, Parser};
 pub enum TemplatePart {
     /// Text that stays as it is.
     Text(String),
-    /// The name of a variable whose value goes in its place.
+    /// A variable name or decimal positional parameter whose value goes in its place.
     Name(String),
     /// The text of a command substitution, `$( … )`, whose output goes in
     /// its place.
@@ -20,16 +20,17 @@ pub enum TemplatePart {
 }
 
 /// Reads a string after its opening `"`, up to and including its closing
-/// `"`. A string without a variable is text.
-pub fn string(characters: &mut Peekable<Chars<'_>>) -> Result<Expression, ParseError> {
+/// `"`. A string without a variable is text. The parser reads each
+/// expression in `${ … }` on the same characters.
+pub fn string(parser: &mut Parser<'_>) -> Result<Expression, ParseError> {
     let mut template = Template::default();
     loop {
-        match characters.next() {
+        match parser.characters.next() {
             Some('"') => return Ok(template.into_expression()),
             Some('\\') => template
                 .text
-                .push(characters.next().ok_or_else(ParseError::end)?),
-            Some('$') => template.dollar(characters)?,
+                .push(parser.characters.next().ok_or_else(ParseError::end)?),
+            Some('$') => template.dollar(parser)?,
             Some(character) => template.text.push(character),
             None => return Err(ParseError::end()),
         }
@@ -43,18 +44,18 @@ struct Template {
 }
 
 impl Template {
-    fn dollar(&mut self, characters: &mut Peekable<Chars<'_>>) -> Result<(), ParseError> {
-        if characters.next_if_eq(&'(').is_some() {
-            let command = crate::substitution::command(characters)?;
+    fn dollar(&mut self, parser: &mut Parser<'_>) -> Result<(), ParseError> {
+        if parser.characters.next_if_eq(&'(').is_some() {
+            let command = crate::substitution::command(&mut parser.characters)?;
             self.push_part(TemplatePart::Command(command));
             return Ok(());
         }
-        if characters.next_if_eq(&'{').is_some() {
-            let part = braced(characters)?;
+        if parser.characters.next_if_eq(&'{').is_some() {
+            let part = braced(parser)?;
             self.push_part(part);
             return Ok(());
         }
-        match variable(characters) {
+        match variable(&mut parser.characters) {
             Some(name) => self.push_part(TemplatePart::Name(name)),
             None => self.text.push('$'),
         }
@@ -81,16 +82,18 @@ impl Template {
 }
 
 /// Reads the expression after `${`, up to and including its `}`. An
-/// expression that is only a name gives that name, so that it keeps the
-/// rules of `$name`.
-fn braced(characters: &mut Peekable<Chars<'_>>) -> Result<TemplatePart, ParseError> {
-    let mut parser = Parser {
-        characters: characters.clone(),
-    };
+/// expression that is only a name gives that name. An exact sequence of
+/// digits followed by `}` gives a positional parameter as in bash.
+fn braced(parser: &mut Parser<'_>) -> Result<TemplatePart, ParseError> {
+    let mut positional = parser.characters.clone();
+    let digits: String = std::iter::from_fn(|| positional.next_if(char::is_ascii_digit)).collect();
+    if !digits.is_empty() && positional.next_if_eq(&'}').is_some() {
+        parser.characters = positional;
+        return Ok(TemplatePart::Name(digits));
+    }
     let expression = parser.expression()?;
     parser.skip_space();
     parser.expect('}')?;
-    *characters = parser.characters;
     if let Expression::Name(name) = &expression {
         return Ok(TemplatePart::Name(name.clone()));
     }
@@ -100,6 +103,9 @@ fn braced(characters: &mut Peekable<Chars<'_>>) -> Result<TemplatePart, ParseErr
 /// Reads the variable name after a `$`. Returns `None` if no name follows,
 /// so that the `$` stays text.
 fn variable(characters: &mut Peekable<Chars<'_>>) -> Option<String> {
+    if let Some(digit) = characters.next_if(char::is_ascii_digit) {
+        return Some(digit.to_string());
+    }
     let starts = characters
         .peek()
         .is_some_and(|character| *character == '_' || character.is_ascii_alphabetic());

@@ -35,7 +35,7 @@ const METHOD_TYPES: [(&str, ResultType); 11] = [
 ];
 
 /// The methods whose result has the type of the receiver.
-const SAME_TYPE_METHODS: [&str; 3] = ["filter", "slice", "sort"];
+const SAME_TYPE_METHODS: [&str; 4] = ["filter", "slice", "sort", "each"];
 
 /// The types of the names that `const` and `var` declare.
 pub type Names = BTreeMap<String, Type>;
@@ -133,9 +133,17 @@ fn object_type(entries: &[(String, Expression)], names: &Names) -> Type {
     )
 }
 
+/// Returns the type of the result of a method. A method that the receiver
+/// does not have gives no type.
 fn method_type(receiver: &Type, method: &str) -> Option<Type> {
+    if crate::missing_members::kind_of(receiver).is_some_and(|kind| !kind.has_method(method)) {
+        return None;
+    }
     if SAME_TYPE_METHODS.contains(&method) && matches!(receiver, Type::Array(_)) {
         return Some(receiver.clone());
+    }
+    if method == "map" && matches!(receiver, Type::Array(_)) {
+        return Some(Type::Array(Box::new(Type::Any)));
     }
     METHOD_TYPES
         .iter()
@@ -164,6 +172,7 @@ pub fn widen(found: &Type) -> Type {
         }
         Type::String
         | Type::Number
+        | Type::Integer
         | Type::Boolean
         | Type::Null
         | Type::Any
@@ -207,7 +216,7 @@ pub fn errors(
             ));
         }
         let converts = matches!(parsed, Some(Expression::Template(_)));
-        let value = parsed.and_then(|parsed| type_of(&parsed, &visible));
+        let value = parsed.as_ref().and_then(|parsed| type_of(parsed, &visible));
         if declaration.type_text.is_empty() {
             let kept = value.map(|value_type| declaration.untyped(&value_type));
             update(&mut names, declaration.name, kept);
@@ -217,6 +226,9 @@ pub fn errors(
         if let (Some(value), Some(declared)) = (&value, &declared)
             && !converts
             && !assignable(value, declared)
+            && !parsed.as_ref().is_some_and(|expr| {
+                crate::integer_types::structured_literal_fits(expr, declared, &visible)
+            })
         {
             diagnostics.push(declaration.error(file, value, declared));
         }
@@ -234,17 +246,19 @@ fn update(names: &mut Names, name: &str, found: Option<Type>) {
 
 /// The words of a translated `const` or `var`:
 /// `__lucash_declare KIND NAME TYPE EXPRESSION FILE LINE`.
-struct Declaration<'program> {
-    kind: String,
-    name: &'program str,
-    type_text: String,
-    expression: String,
-    line: usize,
+pub struct Declaration<'program> {
+    pub kind: String,
+    pub name: &'program str,
+    pub type_text: String,
+    pub expression: String,
+    pub line: usize,
     column: usize,
 }
 
 impl<'program> Declaration<'program> {
-    fn of(command: &'program brush_parser::ast::SimpleCommand) -> Option<Self> {
+    /// Returns the declaration of a `__lucash_declare` command, or `None`
+    /// for another command.
+    pub fn of(command: &'program brush_parser::ast::SimpleCommand) -> Option<Self> {
         let command_name = command.word_or_name.as_ref()?;
         if command_name.value != "__lucash_declare" {
             return None;
@@ -269,7 +283,7 @@ impl<'program> Declaration<'program> {
     /// literal type, and a `var` widens it.
     fn untyped(&self, found: &Type) -> Type {
         if self.kind == "var" {
-            return widen(found);
+            return crate::integer_types::widen_mutable(found);
         }
         found.clone()
     }

@@ -1,8 +1,9 @@
 //! Tests for compound command parsing.
 
-use super::{ParseResult, test_with_snapshot};
+use super::{ParseResult, parse_with_config, parser_configs, test_with_snapshot};
 use crate::assert_snapshot_redacted;
 use anyhow::Result;
+use std::time::{Duration, Instant};
 
 // Arithmetic commands
 
@@ -37,6 +38,37 @@ fn parse_arithmetic_complex() -> Result<()> {
         result: &result
     });
     Ok(())
+}
+
+#[test]
+fn parse_arithmetic_with_nested_parentheses() -> Result<()> {
+    let input = "(( (1 + 2) * 3 ))";
+    let result = test_with_snapshot(input)?;
+    assert_snapshot_redacted!(ParseResult {
+        input,
+        result: &result
+    });
+    Ok(())
+}
+
+#[test]
+fn parse_unclosed_nested_parentheses_fails_quickly() {
+    let input = "(".repeat(64);
+    for config in parser_configs() {
+        let start = Instant::now();
+        let result = parse_with_config(&input, &config);
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "parsing 64 nested '(' with {} took {:?}",
+            config.name,
+            start.elapsed()
+        );
+        assert!(
+            result.is_err(),
+            "unclosed nested parentheses must not parse with {}",
+            config.name
+        );
+    }
 }
 
 #[test]

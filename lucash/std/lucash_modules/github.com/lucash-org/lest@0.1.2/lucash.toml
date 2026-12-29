@@ -1,8 +1,0 @@
-[package]
-main = "mod.lsh"
-
-[bin]
-lest = "bin/lest.lsh"
-
-[types]
-level = "strong"

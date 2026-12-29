@@ -1,4 +1,4 @@
-use crate::expression::{Expression, parse};
+use crate::expression::{Expression, member_offsets, parse};
 
 #[test]
 fn an_array_of_strings_parses_to_an_array_of_text() {
@@ -81,5 +81,63 @@ fn children_gives_the_direct_parts_of_an_expression_in_source_order() {
     assert_eq!(
         parse("\"$x\"").unwrap().children(),
         Vec::<&Expression>::new()
+    );
+}
+
+#[test]
+fn a_standalone_bare_command_substitution_uses_the_existing_template_effect() {
+    assert_eq!(parse("$(add 2 3)"), parse("\"$(add 2 3)\""));
+    assert_eq!(parse("$(echo 'a)')"), parse("\"$(echo 'a)')\""));
+    assert!(parse("$(add 2 3) + 1").is_err());
+    assert!(parse("$(add 2 3").is_err());
+    assert!(parse("$((1 + 2))").is_err());
+}
+
+#[test]
+fn a_parenthesis_inside_parameter_expansion_does_not_close_a_command() {
+    for command in [
+        "printf %s ${value:-)}",
+        "printf %s ${value:-${other:-)}}",
+        "printf %s ${value:-$(echo ')')}",
+    ] {
+        assert_eq!(
+            parse(&format!("$({command})")),
+            Ok(Expression::Template(vec![
+                crate::expression::TemplatePart::Command(command.to_owned())
+            ]))
+        );
+    }
+}
+
+#[test]
+fn backquoted_commands_inside_parameter_expansions_keep_their_delimiters() {
+    for command in [
+        "printf %s ${value:-`printf '%s' '} )'`}",
+        r"printf %s ${value:-`printf %s \`printf '%s' '} )'\``}",
+        r"printf %s ${value:-`printf '%s' '\`} )'`}",
+    ] {
+        assert_eq!(
+            parse(&format!("$({command})")),
+            Ok(Expression::Template(vec![
+                crate::expression::TemplatePart::Command(command.to_owned())
+            ]))
+        );
+    }
+    assert!(parse("$(printf %s ${value:-`printf '} )'})").is_err());
+}
+
+#[test]
+fn member_offsets_gives_the_place_of_each_member_name_in_source_order() {
+    assert_eq!(member_offsets("a.b.c(d.e)"), Ok(vec![2, 4, 8]));
+    assert_eq!(member_offsets("a?.b ?? c?.[0]"), Ok(vec![3]));
+    assert_eq!(member_offsets("1.5 + x.y"), Ok(vec![8]));
+    assert_eq!(member_offsets("$(cat x.json)"), Ok(Vec::new()));
+}
+
+#[test]
+fn member_offsets_reads_quotes_and_commands_as_the_parser_does() {
+    assert_eq!(
+        member_offsets("'a.b' + \"c.d ${ {k: a.b}.k } $(echo ${v%)} ${v%.z} `echo )`)\" + e.f"),
+        Ok(vec![22, 25, 66])
     );
 }

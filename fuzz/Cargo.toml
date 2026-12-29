@@ -36,6 +36,12 @@ features = ["arbitrary"]
 path = "../brush-interactive"
 features = ["highlighting"]
 
+[dependencies.lsc]
+path = "../lucash/lsc"
+
+[dependencies.lucash-syntax]
+path = "../lucash/lucash-syntax"
+
 [[bin]]
 name = "fuzz_parse"
 path = "fuzz_targets/fuzz_parse.rs"
@@ -53,6 +59,20 @@ bench = false
 [[bin]]
 name = "fuzz_highlight"
 path = "fuzz_targets/fuzz_highlight.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsc"
+path = "fuzz_targets/lsc.rs"
 test = false
 doc = false
 bench = false

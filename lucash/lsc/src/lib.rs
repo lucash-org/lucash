@@ -5,9 +5,10 @@ use std::{
     path::Path,
 };
 
-use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
+
+use words::arguments;
 
 pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
@@ -16,9 +17,14 @@ pub use project::project_level;
 
 mod aliases;
 mod annotations;
+mod argument_count;
+mod audit;
 mod basic;
 mod block_calls;
+mod block_columns;
 mod calls;
+mod check_files;
+mod clause_comparison;
 mod commands;
 mod conditions;
 mod contract_calls;
@@ -33,8 +39,13 @@ mod forms;
 mod generated;
 mod imports;
 mod inference;
+mod integer_types;
 mod level;
 mod literals;
+mod located_contract;
+mod missing_exports;
+mod missing_members;
+mod module_resolution;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -51,6 +62,21 @@ mod strict_reads;
 mod strong;
 mod substitutions;
 mod typed_names;
+mod verify;
+mod verify_bash;
+mod verify_calls;
+mod verify_domain;
+mod verify_encode;
+mod verify_model;
+mod verify_numbers;
+mod verify_paths;
+mod verify_solver;
+mod verify_strings;
+mod verify_subset;
+#[cfg(test)]
+mod wasm_import_tests;
+mod wasm_imports;
+mod word_count;
 mod words;
 
 #[cfg(test)]
@@ -61,6 +87,8 @@ mod command_tests;
 mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod declaration_contract_tests;
 #[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
@@ -73,6 +101,8 @@ mod expression_type_tests;
 mod fold_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod imported_contract_tests;
 #[cfg(test)]
 mod inference_tests;
 #[cfg(test)]
@@ -132,6 +162,13 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
 /// Returns the type errors in a script. The check reads `${name@J}` as an
 /// expansion, as the lucash runtime does.
 pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
+    check_with_solver(script, None)
+}
+
+fn check_with_solver(
+    script: &Script<'_>,
+    solver: Option<&mut verify_solver::Solver>,
+) -> Vec<Diagnostic> {
     brush_parser::lucash::enable_json_transform();
     let Script {
         name: file, source, ..
@@ -142,33 +179,53 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     };
     let level = level::level(source).max(script.floor).max(project);
     if level == Level::Off {
-        return Vec::new();
+        return verify::below_strong(file, solver);
     }
     if declaration_file::is_declaration_file(script.path) {
         return declaration_file::check(script);
     }
     let functions = lucash_syntax::typed_functions(source);
     let contract_errors = contract_names::check(file, source);
-    let program = match parse(&lucash_syntax::translate(source)) {
+    let translated = lucash_syntax::translate(source);
+    let program = match parse(&translated) {
         Ok(program) => program,
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let commands = commands::load(script, &found);
-    let mut diagnostics = basic::basic_errors(script, &found, &functions, &commands);
-    diagnostics.extend(commands.diagnostics);
+    let checked = normal_checks(script, &found, &functions, level);
+    let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
-    diagnostics.extend(needs::check(file, source));
-    diagnostics.extend(conditions::check(file, source));
-    diagnostics.extend(packages::check(script, &found));
-    if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, &found, &functions));
-    }
-    if level >= Level::Strong {
-        diagnostics.extend(strong_errors(script, &found, &functions));
+    if let Some(solver) = solver
+        && !expect::has_unexpected(source, &diagnostics)
+    {
+        diagnostics.extend(verify::check(script, (&found, &program), level, solver));
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
+    diagnostics
+}
+
+fn normal_checks(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    functions: &[TypedFunction],
+    level: Level,
+) -> Vec<Diagnostic> {
+    let file = script.name;
+    let source = script.source;
+    let commands = commands::load(script, found);
+    let mut diagnostics = basic::basic_errors(script, found, functions, &commands);
+    diagnostics.extend(commands.diagnostics);
+    diagnostics.extend(needs::check(file, source));
+    diagnostics.extend(conditions::check(file, source));
+    diagnostics.extend(packages::check(script, found));
+    diagnostics.extend(missing_exports::check(script, found));
+    if level >= Level::Strict {
+        diagnostics.extend(strict::check(script, found, functions));
+    }
+    if level >= Level::Strong {
+        diagnostics.extend(strong_errors(script, found, functions));
+    }
     diagnostics
 }
 
@@ -179,7 +236,7 @@ fn strong_errors(
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
     let names = strong::Names {
-        numbers: numbers::number_names(found, functions),
+        numbers: numbers::number_names(found, functions, &aliases::collect(script, found).0),
         blocks: numbers::block_names(found, functions),
     };
     let mut diagnostics = strong::check(script.name, found, &names);
@@ -213,8 +270,8 @@ fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseEr
 
 /// Runs the command line of `lsc`.
 ///
-/// Writes each type error to `output`, and returns the exit status: 0
-/// when there are no errors, 1 when a file has type errors or cannot be
+/// Writes each diagnostic to `output`, and returns the exit status: 0
+/// when there are no errors, 1 when a file has errors or cannot be
 /// read, and 2 when the command line is not valid. `environment_level` is
 /// the value of `LUCASH_LEVEL`.
 pub fn run(
@@ -224,7 +281,7 @@ pub fn run(
     errors: &mut dyn Write,
 ) -> u8 {
     match options::parse(arguments, environment_level) {
-        Ok(options::Action::Check(parsed)) => check_files(&parsed, output, errors),
+        Ok(options::Action::Check(parsed)) => check_files::check_files(&parsed, output, errors),
         Ok(options::Action::Help) => {
             let _ = writeln!(output, "{}", options::USAGE);
             0
@@ -238,44 +295,4 @@ pub fn run(
             2
         }
     }
-}
-
-/// Checks each file of the options. Returns the exit status: 0 without
-/// errors, 1 when a file has type errors or cannot be read.
-fn check_files(options: &options::Options, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
-    let mut status = 0;
-    for path in &options.paths {
-        match std::fs::read_to_string(path) {
-            Ok(source) => {
-                let script = Script {
-                    name: path,
-                    path: Path::new(path),
-                    source: &source,
-                    floor: options.floor,
-                    packages: Mode::ReadOnly,
-                };
-                for diagnostic in check_script(&script) {
-                    let _ = writeln!(output, "{diagnostic}");
-                    status = 1;
-                }
-            }
-            Err(error) => {
-                let _ = writeln!(errors, "lsc: cannot read {path}: {error}");
-                status = 1;
-            }
-        }
-    }
-    status
-}
-
-/// Returns the plain words after the name of a command.
-fn arguments(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
-    command.suffix.iter().flat_map(|suffix| {
-        suffix.0.iter().filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::Word(word) => Some(word),
-            CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::AssignmentWord(..)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        })
-    })
 }
