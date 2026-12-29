@@ -84,7 +84,6 @@ jobs:
             arch: "x86_64"
             binary_name: "brush"
             extra_build_args: ""
-          # Intel Mac host: GitHub often has no free Apple Silicon runner.
           - host: "macos-26-intel"
             target: ""
             cross_command: ""
@@ -232,6 +231,9 @@ jobs:
           if [[ -n "${TARGET}" ]]; then rustup target add "${TARGET}"; fi
           if [[ -n "${COMPONENTS}" ]]; then rustup component add "${COMPONENTS}"; fi
 
+      - name: Prefer rustup rustc
+        if: matrix.os == 'macos'
+        run: scripts/lucash/prefer-rustup-rustc.sh
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -314,7 +316,6 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
-          # Intel Mac host: GitHub often has no free Apple Silicon runner.
           - host: "macos-26-intel"
             variant: "macos"
             artifact_suffix: "-macos"
@@ -433,13 +434,9 @@ jobs:
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
 
-      - name: Prefer rustup after Homebrew
+      - name: Prefer rustup rustc
         if: ${{ matrix.homebrew_supported }}
-        run: |
-          rustup_bin="$(command -v rustup)"
-          [[ -x /usr/local/opt/rustup/bin/rustup ]] && rustup_bin=/usr/local/opt/rustup/bin/rustup
-          [[ -x /opt/homebrew/opt/rustup/bin/rustup ]] && rustup_bin=/opt/homebrew/opt/rustup/bin/rustup
-          echo "$(dirname "$("$rustup_bin" which rustc)")" >> "$GITHUB_PATH"
+        run: scripts/lucash/prefer-rustup-rustc.sh
 
       - name: Ensure llvm-cov tools
         if: ${{ matrix.coverage }}
@@ -448,7 +445,6 @@ jobs:
           root="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/^host:/{print $2}')/bin"
           echo "LLVM_COV=$root/llvm-cov" >> "$GITHUB_ENV"
           echo "LLVM_PROFDATA=$root/llvm-profdata" >> "$GITHUB_ENV"
-          ls -l "$root/llvm-cov" "$root/llvm-profdata"
 
       - name: Test
         env:
@@ -531,6 +527,10 @@ jobs:
           else
             rustup toolchain install --profile minimal
           fi
+
+      - name: Prefer rustup rustc
+        if: matrix.os == 'macos-26-intel'
+        run: scripts/lucash/prefer-rustup-rustc.sh
 
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

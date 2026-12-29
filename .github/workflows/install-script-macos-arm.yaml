@@ -1,0 +1,45 @@
+# Apple Silicon install coverage. This workflow is separate from Install script
+# so a queued job that GitHub cancels cannot turn a pull request red.
+# `continue-on-error` does not cover that cancellation, and `timeout-minutes`
+# starts only after a runner is assigned.
+name: "Install script macOS ARM"
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/install/**"
+      - ".github/workflows/install-script.yaml"
+      - ".github/workflows/install-script-macos-arm.yaml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch: null
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-macos-aarch64:
+    name: "Test (macos-aarch64)"
+    permissions:
+      contents: read
+      attestations: read
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Install uv"
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: "Run tests"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uvx 'pytest==8.*' -p no:cacheprovider -v scripts/install/tests

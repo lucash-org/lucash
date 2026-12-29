@@ -49,6 +49,10 @@ jobs:
           - name: "almalinux-8"
             os: ubuntu-26.04
             container: "almalinux:8"
+          # Apple Silicon is not in this matrix. A queued macos-26 job that
+          # GitHub cancels concludes cancelled, and continue-on-error does not
+          # keep the run green. That test lives in install-script-macos-arm.yaml,
+          # which does not run on pull requests.
 
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
@@ -60,32 +64,6 @@ jobs:
         shell: sh # bash may not be installed yet
         run: ${{ matrix.prepare }}
 
-      - name: "Checkout repository"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: "Install uv"
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: "Run tests"
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: uvx 'pytest==8.*' -p no:cacheprovider -v scripts/install/tests
-
-  # Apple Silicon install coverage needs an ARM Mac. GitHub often has no free
-  # ARM runner, so this job does not decide workflow success. The Intel Mac
-  # job above still has to pass.
-  test-macos-aarch64:
-    name: "Test (macos-aarch64)"
-    continue-on-error: true
-    permissions:
-      contents: read
-      attestations: read
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
       - name: "Checkout repository"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
