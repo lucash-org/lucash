@@ -34,6 +34,7 @@ cases:
     stdin: |
       declare -A t=([red]=5) x0; k='$v'; x0[$k]=6; t[$k]=7
       true; echo "$(( x$?[$k] ))"
+      [[ x\0[$k] -eq 6 ]]; echo "$?"
       set -- t; echo "$(( $*[$k] )) $(( $@[$k] ))"
       t['a[0]']=8; t[' t[red] ']=9; p='t[a'; q='t['
       echo "$(( $p[0]] )) $(( $q t[red] ] ))"

@@ -23,7 +23,7 @@ pub(crate) fn can_hold_key(shell: &Shell<impl ShellExtensions>, text: &str) -> b
         let start = before(head, head.len() - name.len());
         let special = start.trim_end_matches(['?', '#', '*', '@', '!', '-']);
         special.ends_with('$')
-            || start.ends_with(['}', ')', ']', '"', '\'', '`'])
+            || start.ends_with(['}', ')', ']', '"', '\'', '`', '\\'])
             || is_associative(shell, name)
     })
 }

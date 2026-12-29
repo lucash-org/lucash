@@ -10,8 +10,21 @@ cases:
       echo "text $(( $stored ))"
       let 't[$(echo ran >&3; echo red)] = 1'
       let 't["red"] = 1'
+      stored='t[`echo ran >&3; echo red`]'
+      echo "ticks $(( stored ))"
+      list=(10 20); unset 'list[t[$(echo ran >&3; echo red)]]'
+      list[$stored]=30
+      echo "list ${list[@]}"
       echo "red ${t[red]} keys ${#t[@]}"
-    expected_stdout: "red 5 keys 1\n"
+    expected_stdout: "list 10 20\nred 5 keys 1\n"
+
+  - name: "A parse error shows an unusual key as the script has it"
+    stdin: |
+      declare -A t=([red]=5); stored='t[__lucash_key_a$]'
+      (( t[red] + $stored ))
+    expected_stdout: ""
+    expected_stderr: "error: arithmetic evaluation error: failed to parse expression: t[red] + t[__lucash_key_a$]\n"
+    expected_exit_code: 1
 
   - name: "A parse error shows a key as the script has it"
     stdin: |
