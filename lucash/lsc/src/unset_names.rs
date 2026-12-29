@@ -10,11 +10,10 @@ use std::collections::BTreeSet;
 use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
 
 use brush_parser::ast::Program;
-use expression_uses::expression_uses;
 pub use input_commands::sets_mapfile;
 pub use lastpipe::Modes;
 pub use module_names::{Imported, import_names};
-use name_uses::{Place, Read, program_uses};
+use name_uses::{Place, Read, program_uses_with_expressions};
 use near_names::near_name;
 use read_places::{Lines, locate};
 
@@ -52,7 +51,7 @@ mod word_uses;
 /// cannot see them.
 pub fn check(
     script: &Script<'_>,
-    (program, found, translated): (&Program, &Found<'_>, &str),
+    (program, _found, translated): (&Program, &Found<'_>, &str),
     level: Level,
     imported: Option<&Imported>,
 ) -> Vec<Diagnostic> {
@@ -63,8 +62,7 @@ pub fn check(
         return Vec::new();
     };
     let modes = Modes::of(program, imported.modes);
-    let mut uses = program_uses(program, Place::START, modes);
-    uses.extend(expression_uses(found, script.source, modes));
+    let uses = program_uses_with_expressions(program, Place::START, modes, script.source);
     if uses.unreadable || (level == Level::Strict && uses.unseen) {
         return Vec::new();
     }

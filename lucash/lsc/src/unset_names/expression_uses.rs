@@ -14,11 +14,12 @@ use super::{
 };
 use crate::{calls::Found, contract_names::free_names, strict_reads::is_environment_name};
 
-/// Returns the reads in the lucash expressions of a script, each at the
-/// place of its name in the source. The value of a `const` or `var` with a
-/// type declares each environment variable that it reads, as the value of
-/// a typed `local` does. A value or a condition that lsc cannot parse makes
-/// the uses unreadable.
+/// Returns the reads in the lucash expressions of the parts of a program
+/// that `found` holds, each at the place of its name in the source. The
+/// value of a `const` or `var` with a type declares each environment
+/// variable that it reads, as the value of a typed `local` does. A value
+/// or a condition that lsc cannot parse makes the uses unreadable. When
+/// `found` is one scope, the reads are those conditions of the scope.
 pub fn expression_uses(found: &Found<'_>, source: &str, modes: Modes) -> Uses {
     let lines: Vec<&str> = source.lines().collect();
     let mut uses = Uses::with(modes);
@@ -38,7 +39,7 @@ pub fn expression_uses(found: &Found<'_>, source: &str, modes: Modes) -> Uses {
             }
         }
     }
-    for site in lucash_syntax::conditions(source) {
+    for site in condition_sites(found, source) {
         let Ok(parsed) = expression::parse(&site.expression) else {
             uses.unreadable = true;
             continue;
@@ -87,6 +88,38 @@ struct Value {
     text: String,
     /// `true` if the declaration has a type.
     typed: bool,
+}
+
+/// Returns the conditions of `source` whose call is a command of `found`:
+/// when `found` is one scope, the conditions of that scope. The translator
+/// puts each call `__lucash_condition EXPRESSION …` on the line of its
+/// condition, so the line and the expression identify the site of the
+/// call.
+fn condition_sites(found: &Found<'_>, source: &str) -> Vec<lucash_syntax::ConditionSite> {
+    let calls: Vec<(usize, String)> = found
+        .commands
+        .iter()
+        .filter_map(|command| {
+            let name = command.word_or_name.as_ref()?;
+            if name.value != "__lucash_condition" {
+                return None;
+            }
+            let line = name.loc.as_ref()?.start.line;
+            let expression = crate::arguments(command).next()?;
+            Some((line, brush_parser::unquote_str(&expression.value)))
+        })
+        .collect();
+    let mut remaining = lucash_syntax::conditions(source);
+    let mut in_scope = Vec::new();
+    for (line, expression) in calls {
+        let matched = remaining
+            .iter()
+            .position(|site| site.line == line && site.expression == expression);
+        if let Some(index) = matched {
+            in_scope.push(remaining.remove(index));
+        }
+    }
+    in_scope
 }
 
 /// Returns the value of each `const` and `var`:

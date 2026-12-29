@@ -11,6 +11,7 @@ use brush_parser::{
 };
 
 use super::{
+    expression_uses::expression_uses,
     lastpipe::Modes,
     word_uses::{TextKind, text_uses},
 };
@@ -167,15 +168,37 @@ pub fn program_uses(program: &Program, origin: Place, modes: Modes) -> Uses {
     scoped_uses(
         &calls::walk_scoped(program, modes.placement()),
         (origin, modes),
+        None,
+    )
+}
+
+/// Returns the uses of a program whose text starts at `origin`, with the
+/// shell settings starting from `modes`, and the lucash expressions in
+/// `source`. A set in a subshell counts for the expression reads of that
+/// subshell too.
+pub fn program_uses_with_expressions(
+    program: &Program,
+    origin: Place,
+    modes: Modes,
+    source: &str,
+) -> Uses {
+    scoped_uses(
+        &calls::walk_scoped(program, modes.placement()),
+        (origin, modes),
+        Some(source),
     )
 }
 
 /// Returns the uses of the parts of a program without its subshells, and
 /// the closed uses of each subshell. A subshell starts from the settings
 /// of the shell around it, and the `shopt` and `set` commands of the
-/// subshell can change them.
-fn scoped_uses(found: &Found<'_>, (origin, modes): (Place, Modes)) -> Uses {
+/// subshell can change them. `source` is the text of the script, for the
+/// lucash expressions that the parts hold.
+fn scoped_uses(found: &Found<'_>, (origin, modes): (Place, Modes), source: Option<&str>) -> Uses {
     let mut uses = found_uses(found, origin, modes);
+    if let Some(source) = source {
+        uses.extend(expression_uses(found, source, modes));
+    }
     let inherited = modes.subshell();
     for subshell in &found.subshells {
         let probe = calls::walk_subshell(subshell, LastPipe::Subshell);
@@ -183,6 +206,7 @@ fn scoped_uses(found: &Found<'_>, (origin, modes): (Place, Modes)) -> Uses {
         let inner = scoped_uses(
             &calls::walk_subshell(subshell, inner_modes.placement()),
             (origin, inner_modes),
+            source,
         );
         uses.extend(inner.closed());
     }

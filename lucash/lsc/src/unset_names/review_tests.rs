@@ -1,4 +1,6 @@
-use crate::check;
+use std::{fs, path::Path};
+
+use crate::{Level, Mode, Script, check, check_script};
 
 fn at(level: &str, body: &str) -> Vec<String> {
     check("deploy.lsh", &format!("# typed: {level}\n{body}"))
@@ -9,8 +11,13 @@ fn at(level: &str, body: &str) -> Vec<String> {
 }
 
 fn advice(line: usize, column: usize, read: &str, name: &str) -> String {
+    advice_in("deploy.lsh", (line, column), read, name)
+}
+
+fn advice_in(file: &str, place: (usize, usize), read: &str, name: &str) -> String {
+    let (line, column) = place;
     format!(
-        "deploy.lsh:{line}:{column}: error: `{read}` is not set in this file; read an input from the environment with `${{{name}:?}}` or `${{{name}:-default}}`"
+        "{file}:{line}:{column}: error: `{read}` is not set in this file; read an input from the environment with `${{{name}:?}}` or `${{{name}:-default}}`"
     )
 }
 
@@ -124,5 +131,128 @@ fn the_names_of_the_modules_of_a_standard_module_are_set() {
             "import \"std:cli\"\necho \"${__cli_names[@]} $width\"\n"
         ),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_const_value_in_a_subshell_reads_its_names_in_the_subshell() {
+    let source = "const hosts: string = \"web1\"\n(\n  read -r host\n  const url: string = \"http://$host\"\n  echo \"$url\"\n)\n";
+
+    for level in ["strict", "strong"] {
+        assert_eq!(at(level, source), Vec::<String>::new(), "{level}");
+    }
+}
+
+#[test]
+fn a_condition_in_a_subshell_reads_its_names_in_the_subshell() {
+    let source = "const names: string = \"web1\"\n(\n  read -r name\n  if (name == \"x\") {\n    echo \"$name\"\n  }\n)\n";
+
+    for level in ["strict", "strong"] {
+        assert_eq!(at(level, source), Vec::<String>::new(), "{level}");
+    }
+}
+
+#[test]
+fn a_const_value_in_a_piped_while_read_loop_reads_its_names_in_the_subshell() {
+    let source = "const hosts: string = \"web1\"\nprintf '%s\\n' web1 | while read -r host; do\n  const url: string = \"http://$host\"\n  echo \"$url\"\ndone\n";
+
+    for level in ["strict", "strong"] {
+        assert_eq!(at(level, source), Vec::<String>::new(), "{level}");
+    }
+}
+
+#[test]
+fn a_condition_in_a_piped_while_read_loop_reads_its_names_in_the_subshell() {
+    let source = "const names: string = \"web1\"\nprintf '%s\\n' web1 | while read -r name; do\n  if (name == \"web1\") {\n    echo \"$name\"\n  }\ndone\n";
+
+    for level in ["strict", "strong"] {
+        assert_eq!(at(level, source), Vec::<String>::new(), "{level}");
+    }
+}
+
+#[test]
+fn an_unset_name_in_an_expression_of_a_subshell_is_still_an_error() {
+    let value = "const host: string = \"web1\"\n(\n  read -r url\n  const link: string = \"http://$missing\"\n  echo \"$link\"\n)\n";
+    assert_eq!(at("strong", value), [advice(5, 32, "$missing", "missing")]);
+
+    let condition = "const host: string = \"web1\"\n(\n  read -r name\n  if (missing == \"web1\") {\n    echo \"$name\"\n  }\n)\n";
+    assert_eq!(
+        at("strong", condition),
+        [advice(5, 7, "missing", "missing")]
+    );
+}
+
+fn strong_in(directory: &Path, source: &str) -> Vec<String> {
+    let path = directory.join("main.lsh");
+    let text = format!("# typed: strong\n{source}");
+    check_script(&Script {
+        name: "main.lsh",
+        path: &path,
+        source: &text,
+        floor: Level::Off,
+        packages: Mode::ReadOnly,
+    })
+    .iter()
+    .map(ToString::to_string)
+    .collect()
+}
+
+#[test]
+fn a_typed_read_of_an_environment_variable_in_a_subshell_of_a_module_declares_it_only_for_its_subshell()
+ {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strong\n(\n  const token: string = \"$API_TOKEN\"\n)\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        strong_in(
+            directory.path(),
+            "import \"./lib.lsh\"\necho \"$API_TOKEN\"\n"
+        )
+        .into_iter()
+        .filter(|message| message.contains("is not set"))
+        .collect::<Vec<_>>(),
+        [advice_in("main.lsh", (3, 7), "$API_TOKEN", "API_TOKEN")]
+    );
+}
+
+#[test]
+fn an_import_in_a_subshell_of_a_module_does_not_set_names_for_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strong\n(\n  import \"./state.lsh\"\n)\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("state.lsh"),
+        "# typed: strong\nvar output: string = \"\"\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        strong_in(directory.path(), "import \"./lib.lsh\"\necho \"$output\"\n"),
+        [advice_in("main.lsh", (3, 7), "$output", "output")]
+    );
+}
+
+#[test]
+fn an_import_in_a_subshell_does_not_set_names_for_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("state.lsh"),
+        "# typed: strong\nvar secret: string = \"\"\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        strong_in(
+            directory.path(),
+            "(\n  import \"./state.lsh\"\n)\necho \"$secret\"\n"
+        ),
+        [advice_in("main.lsh", (5, 7), "$secret", "secret")]
     );
 }

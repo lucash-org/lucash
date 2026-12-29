@@ -194,7 +194,7 @@ fn check_with_solver(
     };
     let found = calls::walk(&program);
     let imported = (level >= Level::Strict)
-        .then(|| unset_names::import_names(script, &found))
+        .then(|| unset_names::import_names(script, &program))
         .flatten();
     let parts = (&program, &found, functions.as_slice(), translated.as_str());
     let checked = normal_checks(script, parts, level, imported.as_ref());

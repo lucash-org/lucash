@@ -14,12 +14,11 @@ use lucash_lv::{resolve::ResolvedModule, std_library};
 
 use super::{
     Modes,
-    expression_uses::expression_uses,
-    name_uses::{Place, program_uses},
+    name_uses::{Place, program_uses_with_expressions},
 };
 use crate::{
     Script,
-    calls::{self, Found},
+    calls::{self, Found, LastPipe},
     commands::is_declaration_file,
     modules::{Import, imports, resolved_module},
 };
@@ -29,9 +28,19 @@ use crate::{
 /// of a module: it cannot read the module, it cannot parse the module or a
 /// word, a command substitution, or an arithmetic expression of it, or the
 /// module runs `source`, `.`, or `eval`.
-pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<Imported> {
+pub fn import_names(script: &Script<'_>, program: &Program) -> Option<Imported> {
+    let default = Modes::of(program, Modes::default()).placement();
     let mut walk = ModuleWalk::default();
-    walk.imports(script, found)?;
+    walk.imports(script, &calls::walk_scoped(program, default))?;
+    let placement = Modes::of(program, walk.modes).placement();
+    if placement != default {
+        let mut full = ModuleWalk::default();
+        full.imports(script, &calls::walk_scoped(program, placement))?;
+        return Some(Imported {
+            names: full.names,
+            modes: full.modes,
+        });
+    }
     Some(Imported {
         names: walk.names,
         modes: walk.modes,
@@ -89,7 +98,7 @@ impl ModuleWalk {
         }
         let text = std::fs::read_to_string(&path).ok()?;
         let program = parse_module(&text)?;
-        let found = calls::walk(&program);
+        let found = calls::walk_scoped(&program, LastPipe::Shell);
         self.add((&program, &found), &text)?;
         let module = Script {
             name: script.name,
@@ -111,7 +120,7 @@ impl ModuleWalk {
         }
         let text = std_library::text(file.strip_suffix(".lsh")?)?;
         let program = parse_module(text)?;
-        let found = calls::walk(&program);
+        let found = calls::walk_scoped(&program, LastPipe::Shell);
         self.add((&program, &found), text)?;
         for import in imports(&found) {
             self.std_module(&std_file(file, &import.specifier)?)?;
@@ -120,15 +129,14 @@ impl ModuleWalk {
     }
 
     /// Adds the names that the parts of a module set, the environment
-    /// variables that its typed values read, and the names that its
-    /// imports bind. `source` is the text of the module. The last command
-    /// of each pipeline of a module counts as a command of the module,
-    /// because the module can set `lastpipe`, and an extra name gives no
-    /// false error.
+    /// variables that its typed values read in the same scope, and the
+    /// names that its imports bind. `source` is the text of the module.
+    /// The last command of each pipeline of a module counts as a command
+    /// of the module, because the module can set `lastpipe`, and an extra
+    /// name gives no false error.
     fn add(&mut self, (program, found): (&Program, &Found<'_>), source: &str) -> Option<()> {
         self.modes.include(Modes::of(program, Modes::default()));
-        let mut uses = program_uses(program, Place::START, Modes::shell());
-        uses.extend(expression_uses(found, source, Modes::shell()));
+        let uses = program_uses_with_expressions(program, Place::START, Modes::shell(), source);
         if uses.unreadable || uses.unseen {
             return None;
         }
