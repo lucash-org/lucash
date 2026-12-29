@@ -107,8 +107,8 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
 
 /// Formats a time in seconds since the epoch, as `printf '%(format)T'` does.
 ///
-/// The format is a `strftime`-style format string, and the zone is the zone of `tz` (see
-/// [`to_local`]). An empty format is `%X`. A time outside the range of dates gives `None`.
+/// The format is a `strftime`-style format string, and `tz` names the zone as the shell's
+/// `TZ` does; an empty format is `%X` and a time outside the range of dates gives `None`.
 pub fn format_epoch(seconds: i64, tz: Option<&str>, format: &str) -> Option<String> {
     let timestamp = jiff::Timestamp::from_second(seconds).ok()?;
     let format = if format.is_empty() { "%X" } else { format };

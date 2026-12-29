@@ -148,7 +148,7 @@ index 2e9b51f7eb3e401a067cc3b0e7cd94e2e4a94deb..6e3d19c8057c859efca343b004ca95f0
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 288dbfe603e7fb5691ab642a92279bdbb24d05dd..150ea06a01e04a48cdc448b29b0bb683855bf9c1 100644
+index 386494032a0ac3c45e1d664f711d9c240ae63dc1..781aa72b5b91d4856a3f8875ae12d12704503653 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -377,15 +377,13 @@ cases:

@@ -245,15 +245,13 @@ struct BadTime {
     stars: usize,
 }
 
-/// A `%(format)T` spec: a time in seconds since the epoch, with a `strftime`-style format.
-/// It takes the flags, the width, and the precision of a `%b` spec.
+/// A `%(format)T` spec: a `strftime`-style format, with the flags, width, and precision of `%b`.
 struct TimeSpec {
     modifiers: TextSpec,
     format: String,
 }
 
-/// What a `%(format)T` spec needs from the shell: its `TZ`, and the time that it started,
-/// for the argument `-2`.
+/// What a `%(format)T` spec needs from the shell: its exported `TZ` and its start time for `-2`.
 #[derive(Default)]
 struct Clock {
     tz: Option<String>,
@@ -262,8 +260,9 @@ struct Clock {
 
 impl Clock {
     fn of(shell: &brush_core::Shell<impl brush_core::ShellExtensions>) -> Self {
+        let tz = shell.env_var("TZ").filter(|var| var.is_exported());
         Self {
-            tz: shell.env_str("TZ").map(std::borrow::Cow::into_owned),
+            tz: tz.map(|var| var.value().to_cow_str(shell).into_owned()),
             started: epoch_seconds(shell.started()),
         }
     }
@@ -300,8 +299,7 @@ fn parse_format_string(format_string: &str) -> Vec<Item> {
     items
 }
 
-/// Finds the first `%[flags][width][.precision](format)T` of a format. Returns the text
-/// before it, its item, and the text after it. A `%%` is plain text.
+/// Splits a format at its first `%[flags][width][.precision](format)T`, a `%%` being plain text.
 fn split_time_spec(text: &str) -> Option<(&str, Item, &str)> {
     let mut start = 0;
     while let Some(offset) = text.get(start..)?.find('%') {
@@ -319,9 +317,8 @@ fn split_time_spec(text: &str) -> Option<(&str, Item, &str)> {
     None
 }
 
-/// Parses `[flags][width][.precision](format)T`, the text after a `%`. Returns the item and
-/// the length of the text that it takes. The format ends at the first `)`. A format with a
-/// `(`, a format with no `)`, and a `)` with no `T` after it give a `BadTime`.
+/// Parses `[flags][width][.precision](format)T` after a `%`, returning the item and its length.
+/// The format ends at the first `)`; a stray `(`, missing `)`, or `)` without `T` gives a `BadTime`.
 fn time_spec(text: &str) -> Option<(Item, usize)> {
     let (modifiers, rest) = text.split_at(text.find('(')?);
     let Some(Item::Text(spec)) = text_spec(&[modifiers.as_bytes(), b"b"].concat()) else {
@@ -444,19 +441,21 @@ fn write_text(
     Ok(flow)
 }
 
-/// Writes `text` in a field of `width` characters: on the left for `-` or a negative width.
-fn pad(mut writer: impl Write, text: &str, width: i64, left: bool) -> std::io::Result<()> {
+/// Writes `text` in a field of `width` bytes: on the left for `-` or a negative width.
+fn pad(mut writer: impl Write, text: &[u8], width: i64, left: bool) -> std::io::Result<()> {
     let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
+    let padding = " ".repeat(fill);
     if left || width < 0 {
-        write!(writer, "{text}{}", " ".repeat(fill))
+        writer.write_all(text)?;
+        writer.write_all(padding.as_bytes())
     } else {
-        write!(writer, "{}{text}", " ".repeat(fill))
+        writer.write_all(padding.as_bytes())?;
+        writer.write_all(text)
     }
 }
 
-/// Writes the time of a `%(format)T` spec, as bash does. No argument and `-1` are now, and
-/// `-2` is the time that the shell started. A time outside the range of dates writes
-/// nothing.
+/// Writes the time of a `%(format)T` spec, as bash does. No argument and `-1` mean now, and
+/// `-2` the shell start; a time outside the range of dates writes nothing.
 fn write_time(
     spec: &TimeSpec,
     args: &mut format::FormatArguments<'_>,
@@ -480,8 +479,9 @@ fn write_time(
     let text = brush_core::timing::format_epoch(seconds, clock.tz.as_deref(), &spec.format)
         .unwrap_or_default();
     let limit = usize::try_from(precision).unwrap_or(usize::MAX);
-    let text: String = text.chars().take(limit).collect();
-    pad(&mut writer, &text, width, spec.modifiers.left)?;
+    let text = text.as_bytes();
+    let text = text.get(..limit).unwrap_or(text);
+    pad(&mut writer, text, width, spec.modifiers.left)?;
     Ok(())
 }
 

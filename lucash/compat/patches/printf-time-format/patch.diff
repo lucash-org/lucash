@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
-index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a017e6fdf 100644
+index a3e027d8e9276926213d8b4def865f4692fc164d..f43f0c64dfb8e28e21df4573d181b16dc4a35a93 100644
 --- a/brush-builtins/src/printf.rs
 +++ b/brush-builtins/src/printf.rs
 @@ -44,11 +44,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
@@ -102,7 +102,7 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
                  Item::Invalid => {
                      return Err(ErrorKind::PrintfInvalidUsage("invalid format".into()).into());
                  }
-@@ -187,14 +226,56 @@ fn quote_printf_q(s: &str) -> String {
+@@ -187,14 +226,55 @@ fn quote_printf_q(s: &str) -> String {
      escape::quote(s, &options).into_owned()
  }
  
@@ -127,15 +127,13 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
 +    stars: usize,
 +}
 +
-+/// A `%(format)T` spec: a time in seconds since the epoch, with a `strftime`-style format.
-+/// It takes the flags, the width, and the precision of a `%b` spec.
++/// A `%(format)T` spec: a `strftime`-style format, with the flags, width, and precision of `%b`.
 +struct TimeSpec {
 +    modifiers: TextSpec,
 +    format: String,
 +}
 +
-+/// What a `%(format)T` spec needs from the shell: its `TZ`, and the time that it started,
-+/// for the argument `-2`.
++/// What a `%(format)T` spec needs from the shell: its exported `TZ` and its start time for `-2`.
 +#[derive(Default)]
 +struct Clock {
 +    tz: Option<String>,
@@ -144,8 +142,9 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
 +
 +impl Clock {
 +    fn of(shell: &brush_core::Shell<impl brush_core::ShellExtensions>) -> Self {
++        let tz = shell.env_var("TZ").filter(|var| var.is_exported());
 +        Self {
-+            tz: shell.env_str("TZ").map(std::borrow::Cow::into_owned),
++            tz: tz.map(|var| var.value().to_cow_str(shell).into_owned()),
 +            started: epoch_seconds(shell.started()),
 +        }
 +    }
@@ -161,7 +160,7 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
  /// A `%b`, `%q`, or `%Q` spec. A count of `None` is a `*`, taken from the arguments.
  struct TextSpec {
      conversion: u8,
-@@ -205,6 +286,74 @@ struct TextSpec {
+@@ -205,6 +285,72 @@ struct TextSpec {
  }
  
  fn parse_format_string(format_string: &str) -> Vec<Item> {
@@ -179,8 +178,7 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
 +    items
 +}
 +
-+/// Finds the first `%[flags][width][.precision](format)T` of a format. Returns the text
-+/// before it, its item, and the text after it. A `%%` is plain text.
++/// Splits a format at its first `%[flags][width][.precision](format)T`, a `%%` being plain text.
 +fn split_time_spec(text: &str) -> Option<(&str, Item, &str)> {
 +    let mut start = 0;
 +    while let Some(offset) = text.get(start..)?.find('%') {
@@ -198,9 +196,8 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
 +    None
 +}
 +
-+/// Parses `[flags][width][.precision](format)T`, the text after a `%`. Returns the item and
-+/// the length of the text that it takes. The format ends at the first `)`. A format with a
-+/// `(`, a format with no `)`, and a `)` with no `T` after it give a `BadTime`.
++/// Parses `[flags][width][.precision](format)T` after a `%`, returning the item and its length.
++/// The format ends at the first `)`; a stray `(`, missing `)`, or `)` without `T` gives a `BadTime`.
 +fn time_spec(text: &str) -> Option<(Item, usize)> {
 +    let (modifiers, rest) = text.split_at(text.find('(')?);
 +    let Some(Item::Text(spec)) = text_spec(&[modifiers.as_bytes(), b"b"].concat()) else {
@@ -236,23 +233,25 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
      use format::{EscapedChar, FormatItem::Char, FormatItem::Spec, Spec::EscapedString};
      let mut items = vec![];
      for result in format::parse_spec_and_escape(format_string.as_bytes()) {
-@@ -295,6 +444,47 @@ fn write_text(
+@@ -295,6 +441,50 @@ fn write_text(
      Ok(flow)
  }
  
-+/// Writes `text` in a field of `width` characters: on the left for `-` or a negative width.
-+fn pad(mut writer: impl Write, text: &str, width: i64, left: bool) -> std::io::Result<()> {
++/// Writes `text` in a field of `width` bytes: on the left for `-` or a negative width.
++fn pad(mut writer: impl Write, text: &[u8], width: i64, left: bool) -> std::io::Result<()> {
 +    let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
++    let padding = " ".repeat(fill);
 +    if left || width < 0 {
-+        write!(writer, "{text}{}", " ".repeat(fill))
++        writer.write_all(text)?;
++        writer.write_all(padding.as_bytes())
 +    } else {
-+        write!(writer, "{}{text}", " ".repeat(fill))
++        writer.write_all(padding.as_bytes())?;
++        writer.write_all(text)
 +    }
 +}
 +
-+/// Writes the time of a `%(format)T` spec, as bash does. No argument and `-1` are now, and
-+/// `-2` is the time that the shell started. A time outside the range of dates writes
-+/// nothing.
++/// Writes the time of a `%(format)T` spec, as bash does. No argument and `-1` mean now, and
++/// `-2` the shell start; a time outside the range of dates writes nothing.
 +fn write_time(
 +    spec: &TimeSpec,
 +    args: &mut format::FormatArguments<'_>,
@@ -276,8 +275,9 @@ index a3e027d8e9276926213d8b4def865f4692fc164d..52045084b5b73440dece22aeae29da9a
 +    let text = brush_core::timing::format_epoch(seconds, clock.tz.as_deref(), &spec.format)
 +        .unwrap_or_default();
 +    let limit = usize::try_from(precision).unwrap_or(usize::MAX);
-+    let text: String = text.chars().take(limit).collect();
-+    pad(&mut writer, &text, width, spec.modifiers.left)?;
++    let text = text.as_bytes();
++    let text = text.get(..limit).unwrap_or(text);
++    pad(&mut writer, text, width, spec.modifiers.left)?;
 +    Ok(())
 +}
 +
@@ -414,7 +414,7 @@ index 3f1a7f6c4f10b4300bea1ca91b37c5752f786d54..b5d38669d3ad331136d6ed0cdce1bab6
              globignore_seen: None,
              parser_impl: crate::parser::ParserImpl::default(),
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index 7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76..e7283053fe42ab43303fca12cc7ffedff0091ad2 100644
+index 7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76..52f7b6045315a55169f8c89b9129a9211cc7128b 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -105,6 +105,16 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
@@ -423,8 +423,8 @@ index 7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76..e7283053fe42ab43303fca12cc7ffedf
  
 +/// Formats a time in seconds since the epoch, as `printf '%(format)T'` does.
 +///
-+/// The format is a `strftime`-style format string, and the zone is the zone of `tz` (see
-+/// [`to_local`]). An empty format is `%X`. A time outside the range of dates gives `None`.
++/// The format is a `strftime`-style format string, and `tz` names the zone as the shell's
++/// `TZ` does; an empty format is `%X` and a time outside the range of dates gives `None`.
 +pub fn format_epoch(seconds: i64, tz: Option<&str>, format: &str) -> Option<String> {
 +    let timestamp = jiff::Timestamp::from_second(seconds).ok()?;
 +    let format = if format.is_empty() { "%X" } else { format };
