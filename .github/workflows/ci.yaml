@@ -433,15 +433,16 @@ jobs:
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
 
+      # Homebrew bash can put a Cellar rustc ahead of the rustup toolchain.
+      - name: Prefer rustup after Homebrew
+        if: ${{ matrix.homebrew_supported }}
+        run: echo "$(dirname "$(command -v rustup)")" >> "$GITHUB_PATH"
+
       - name: Ensure llvm-cov tools
         if: ${{ matrix.coverage }}
         run: |
           rustup component add llvm-tools
           root="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/^host:/{print $2}')/bin"
-          if [[ ! -x "$root/llvm-cov" ]]; then
-            rustup component remove llvm-tools || true
-            rustup component add llvm-tools
-          fi
           echo "LLVM_COV=$root/llvm-cov" >> "$GITHUB_ENV"
           echo "LLVM_PROFDATA=$root/llvm-profdata" >> "$GITHUB_ENV"
           ls -l "$root/llvm-cov" "$root/llvm-profdata"
