@@ -9,7 +9,6 @@ on:
       - "scripts/lucash/**"
       - "justfile"
       - "CLAUDE.md"
-      - "Cargo.lock"
       - ".github/workflows/lucash.yml"
       - ".github/workflows/upstream-sync.yml"
       - ".github/workflows/lucash-release.yml"
