@@ -90,23 +90,12 @@ pub(crate) async fn expand_and_eval(
     trace_if_needed: bool,
 ) -> Result<i64, EvalError> {
     // Per documentation, first shell-expand it.
-    let options = expansion::ExpanderOptions {
-        kind: expansion::WordKind::ArithmeticExpression,
-        ..Default::default()
-    };
-    let expanded_self = if lucash::can_hold_key(shell, expr) {
-        Box::pin(lucash::expand(shell, params, expr, &options)).await
-    } else {
-        let expanded = expansion::basic_expand_word_with_options(shell, params, expr, &options);
-        let expanded = expanded.await;
-        expanded.map(|text| lucash::encode_keys(shell, &text).into_owned())
-    }
-    .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
+    let expanded_self = expand(shell, params, expr)
+        .await
+        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
 
     // Now parse.
-    let expr = brush_parser::arithmetic::parse(&expanded_self).map_err(|_e| {
-        EvalError::ParseError(lucash::plain_text(shell, &expanded_self).into_owned())
-    })?;
+    let expr = parse_expanded(shell, &expanded_self)?;
 
     // Trace if applicable.
     if trace_if_needed && shell.options().print_commands_and_arguments {
@@ -117,6 +106,32 @@ pub(crate) async fn expand_and_eval(
 
     // Now evaluate.
     expr.eval(shell)
+}
+
+/// Expands an arithmetic expression. A fatal error of the expansion stays fatal.
+pub(crate) async fn expand(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+) -> Result<String, crate::error::Error> {
+    let options = expansion::ExpanderOptions {
+        kind: expansion::WordKind::ArithmeticExpression,
+        ..Default::default()
+    };
+    if lucash::can_hold_key(shell, expr) {
+        return Box::pin(lucash::expand(shell, params, expr, &options)).await;
+    }
+    let text = expansion::basic_expand_word_with_options(shell, params, expr, &options).await?;
+    Ok(lucash::encode_keys(shell, &text).into_owned())
+}
+
+/// Parses the text that `expand` gave.
+pub(crate) fn parse_expanded(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    text: &str,
+) -> Result<ast::ArithmeticExpr, EvalError> {
+    brush_parser::arithmetic::parse(text)
+        .map_err(|_e| EvalError::ParseError(lucash::plain_text(shell, text).into_owned()))
 }
 
 /// Trait implemented by evaluatable arithmetic expressions.

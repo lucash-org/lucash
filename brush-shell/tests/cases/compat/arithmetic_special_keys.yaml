@@ -14,6 +14,24 @@ cases:
       (( t[$empty] = 1 ))
       echo "${#t[@]} $(( t[@] )) $(( t["*"] ))"
 
+  - name: "A fatal error in the subscript of an assignment ends the shell"
+    ignore_stderr: true
+    stdin: |
+      a=(1 2); declare -A t=([red]=1)
+      (a[${none:?message}]=9
+      echo "not reached"); echo "$?"
+      (a[t[${none:?message}]]=9
+      echo "not reached"); echo "$?"
+      set -u; a[$none]=9
+      echo "not reached"
+
+  - name: "The trace of an assignment is before its subscript"
+    ignore_whitespace: true
+    stdin: |
+      PS4='+$i '; i=1; a=(1 2 3); declare -A t
+      set -x
+      a[$((i++))]=9; t[$((i++))]=8
+
   - name: "Associative arrays that the shell provides in arithmetic"
     stdin: |
       alias red=5; echo "$(( BASH_ALIASES[red] ))"
