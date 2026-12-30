@@ -594,7 +594,6 @@ cases:
   # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
   # loop fails at once rather than when the harness gives up waiting.
   - name: "Ctrl+C ends a loop running a program"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     pty: true
     ignore_stdout: true
     ignore_whitespace: true

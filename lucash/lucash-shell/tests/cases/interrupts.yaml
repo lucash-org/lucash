@@ -1,0 +1,357 @@
+name: "Interrupts"
+incompatible_platforms: ["windows", "wasi"]
+cases:
+  - name: "Ctrl+C ends the line: a list"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: an or list"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1' || exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: an if command"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      if sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; then :; else exit 7; fi
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a negated command"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      ! sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a while loop"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      while :; do sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7; done
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a function in a loop"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      f() { sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7; }; for i in 1 2; do f; done; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: eval"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      eval 'sh -c '\''echo "L[$((1 + 1))]"; exec sleep 1'\''; exit 7'; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a sourced file"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      printf '%s\n' 'sh -c '\''echo "L[$((1 + 1))]"; exec sleep 1'\''' 'exit 7' > s.sh; . ./s.sh; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a subshell in a loop"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      for i in 1 2; do (sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'); done; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: the first program of a pipeline"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1' | sh -c 'trap "" INT; cat; exit 5'; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a command substitution"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      x=$(sh -c 'echo "L[$((1 + 1))]" >&2; exec sleep 1'); exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a command substitution in a subshell"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      (x=$(sh -c 'echo "L[$((1 + 1))]" >&2; exec sleep 1'); exit 7); exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a typed function"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      function f(n: integer): void {
+      #send:Enter
+      #expect:> 
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
+      #send:Enter
+      #expect:> 
+      }
+      #send:Enter
+      #expect-prompt
+      f 1; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a function with a contract"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      function f(n: integer): void
+      #send:Enter
+      #expect:> 
+      ensures status == 0
+      #send:Enter
+      #expect:> 
+      {
+      #send:Enter
+      #expect:> 
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
+      #send:Enter
+      #expect:> 
+      }
+      #send:Enter
+      #expect-prompt
+      f 1; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a function with a contract for its result"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      function f(n: integer): integer
+      #send:Enter
+      #expect:> 
+      ensures result == 5
+      #send:Enter
+      #expect:> 
+      {
+      #send:Enter
+      #expect:> 
+      sh -c 'echo "L[$((1 + 1))]" >&2; exec sleep 1'; exit 7
+      #send:Enter
+      #expect:> 
+      }
+      #send:Enter
+      #expect-prompt
+      f 1; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends the line: a value from a command"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      x() { sh -c 'echo "L[$((1 + 1))]" >&2; exec sleep 1'; }
+      #send:Enter
+      #expect-prompt
+      const y = "$(x)"
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C starts a new line"
+    pty: true
+    expected_exit_code: 130
+    expected_stdout: "test$ sh -c 'echo \"L[$((1 + 1))]\"; exec sleep 1'\nL[2]\n\ntest$ \nexit\n"
+    stdin: |
+      #expect-prompt
+      sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C does not end the line: a program that handles it"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      sh -c 'trap "exit 130" INT; echo "L[$((1 + 1))]"; sleep 1; exit 130'; echo "D[$((2 + 2))]"
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect:D[4]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C does not end the line: an INT trap outside a loop"
+    pty: true
+    expected_exit_code: 0
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      trap : INT; sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; echo "D[$((2 + 2))]"
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect:D[4]
+      #expect-prompt
+      #send:Ctrl+D

@@ -86,6 +86,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
             error::ErrorKind::LucashTypeError(message) => {
                 crate::lucash::located_message(self, message)
             }
+            error::ErrorKind::Interrupted => String::new(),
             _ => self.error_formatter.format_error(err, self),
         };
         write!(file, "{str}")?;
@@ -95,7 +96,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
 
     /// Ends a subshell (a `( … )` command, or a pipeline stage that runs in a
     /// shell of its own) with its body's result, returning what leaves it:
-    /// its exit status, and nothing else. An error is reported on the
+    /// its exit status, and the end of the line after Ctrl+C. An error is reported on the
     /// standard error `stderr` returns, if it's open, and its exit code is the
     /// status. Whatever else the result would do to a shell (exit it, return
     /// from a function, break a loop) ends the subshell alone.
@@ -104,6 +105,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         result: Result<crate::ExecutionResult, error::Error>,
         stderr: impl FnOnce() -> Option<W>,
     ) -> crate::ExecutionResult {
+        let next_control_flow = crate::lucash::interrupts::subshell_flow(&result);
         let exit_code = match result {
             Ok(result) => result.exit_code,
             Err(error) => {
@@ -113,6 +115,9 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
                 crate::ExecutionExitCode::from(&error)
             }
         };
-        crate::ExecutionResult::from(exit_code)
+        crate::ExecutionResult {
+            next_control_flow,
+            exit_code,
+        }
     }
 }
