@@ -194,9 +194,8 @@ fn parse_expanded(
         return Ok(ast::ArithmeticExpr::Literal(number));
     }
 
-    brush_parser::arithmetic::parse(expanded_expr).map_err(|_e| {
-        EvalError::ParseError(lucash::plain_text(shell, expanded_expr).into_owned())
-    })
+    brush_parser::arithmetic::parse(expanded_expr)
+        .map_err(|_e| EvalError::ParseError(lucash::plain_text(shell, expanded_expr).into_owned()))
 }
 
 /// Trait implemented by evaluatable arithmetic expressions.
