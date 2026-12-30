@@ -133,8 +133,8 @@ brush-winnow-args-adapter = { package = "lucash-brush-winnow-args-adapter", vers
 brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
 brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
 cfg-if = "1.0.4"
-fancy-regex = "0.20.0"
-itertools = "0.15.0"
+fancy-regex = "0.21.0"
+itertools = "0.16.0"
 strum = "0.28.0"
 thiserror = "2.0.18"
 tracing = "0.1.44"
