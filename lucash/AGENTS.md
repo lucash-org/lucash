@@ -37,7 +37,7 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, retracted versions, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands, with `lv search` and `lv lucash install`. The runtime import, lsc, and the gate call its `Resolver`. Its two origins are the module proxy for `gh:` packages and the `git` command. It checks each new `gh:` version against the checksum log, with Ed25519 from `ed25519-dalek` and its own SHA-256 and JSON reader, and it gets URLs with `curl`. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories and run a local proxy, log, and release server on `std::net::TcpListener`, so no test uses the network.
 6. `lucash/std` holds the standard library: lucash modules that a script imports with `std:NAME`, such as `std:cli`. `lucash-lv/src/std_library.rs` embeds each file with `include_str!` from `lucash/lucash-lv/std`, so a new file of `lucash/std` needs a matching copy there and a line in its `FILES` list (a unit test checks both). The runtime writes the modules once into `std/sha256-<hex>` of the cache. `lsc` reads them from the binary and never writes. Only the standard library calls `__lucash_signature` and `__lucash_check`.
 
-The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
+The brush glue, all process-wide or opt-in, except where the table says "built in", so the `brush` binary stays pure bash:
 
 | Hook | File | Set by |
 |---|---|---|
@@ -48,6 +48,8 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 | `set_value_check`: the check of each assignment to a variable with a type tag | `brush-core/src/lucash/types.rs` | `lucash-runtime` (`set_hooks`) |
 | `set_json_text`: the text of `${name@J}` | `brush-core/src/lucash/json.rs` | `lucash-runtime` (`set_hooks`) |
 | `exported_json`: an exported variable with a lucash array or record gives its JSON text to a child process | `brush-core/src/lucash/export.rs` | built in, only for a variable with a type tag |
+| `encode_keys`: a key of an associative array in arithmetic, such as `red` in `(( t[red] ))`, reaches the parser as a name | `brush-core/src/lucash/subscripts.rs` | built in, a correction of bash behavior. A key that still has a quote, a backslash, or an expansion in stored text, in `let`, or in `unset` is an error |
+| `apply_assignment` expands the subscript of an element one time, after the value. A second expansion runs a command that is only data | `brush-core/src/interp.rs` | built in, a correction of bash behavior. Keep it after a merge |
 | `report_in_frame`: a type error in a function prints with the line of the function | `brush-core/src/lucash/frames.rs` | built in, only for a lucash type error |
 | `enable_json_transform`: the parser reads `${name@J}` | `brush-parser/src/lucash.rs` | `set_json_text`, and `lsc` |
 | `lucash::enable`: the builtins, and `lucash_runtime::set_hooks` | `brush-shell/src/lucash.rs` | `lucash-shell` |
