@@ -6,9 +6,7 @@ use super::names::is_associative;
 use super::text::{after, before, last_word};
 use crate::{ExecutionParameters, Shell, error, expansion, extensions::ShellExtensions};
 
-/// Expands arithmetic text, and encodes its keys after their expansion. An
-/// expansion can give a part of the name of an array, so each name is complete
-/// only after the text before its `[` is expanded.
+/// Expands arithmetic text, and encodes its keys after their expansion.
 pub(crate) async fn expand(
     shell: &mut Shell<impl ShellExtensions>,
     params: &ExecutionParameters,

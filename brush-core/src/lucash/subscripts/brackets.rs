@@ -22,7 +22,6 @@ pub(super) fn pairs<'a>(brackets: impl Iterator<Item = (usize, &'a str)>) -> Vec
 }
 
 /// Returns the pairs of brackets that are not in quotes or in an expansion.
-/// Text that the parser of words refuses has none.
 pub(super) fn unquoted_pairs(text: &str, options: &ParserOptions) -> Vec<(usize, usize)> {
     let pieces = word::parse(text, options).unwrap_or_default();
     let plain = pieces

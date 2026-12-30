@@ -2,8 +2,7 @@
 
 use super::text::{after, before, last_word};
 
-/// Replaces each key of a name that `is_associative` accepts. `pairs` has the
-/// brackets of the text, and `replace` gets the position of a `[` and the key.
+/// Replaces each key of a name that `is_associative` accepts.
 pub(super) fn replace_keys(
     text: &str,
     pairs: Vec<(usize, usize)>,

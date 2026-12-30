@@ -1,23 +1,14 @@
 [package]
 name = "lucash-brush-parser"
-description = "POSIX/bash tokenizer and parsers used by the lucash shell"
+description = "POSIX/bash shell tokenizer and parsers (used by brush-shell)"
 version = "0.5.0"
 authors.workspace = true
-categories = ["command-line-utilities", "development-tools"]
+categories.workspace = true
 edition.workspace = true
-keywords = ["bash", "shell", "cli", "types", "script"]
+keywords.workspace = true
 license.workspace = true
-readme = "README.md"
-repository = "https://github.com/lucash-org/lucash"
-homepage = "https://lucash.org"
-include = [
-    "Cargo.toml",
-    "LICENSE",
-    "README.md",
-    "MIGRATIONS.md",
-    "migrations/**",
-    "src/**/*.rs",
-]
+readme.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lints]

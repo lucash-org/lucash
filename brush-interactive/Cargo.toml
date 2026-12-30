@@ -1,23 +1,15 @@
 [package]
 name = "lucash-brush-interactive"
-description = "Interactive layer of the bash-compatible engine used by lucash"
+description = "Interactive layer of brush-shell"
 version = "0.5.0"
 authors.workspace = true
-categories = ["command-line-utilities", "development-tools"]
+categories.workspace = true
 edition.workspace = true
-keywords = ["bash", "shell", "cli", "types", "script"]
+keywords.workspace = true
 license.workspace = true
-readme = "README.md"
-repository = "https://github.com/lucash-org/lucash"
-homepage = "https://lucash.org"
+readme.workspace = true
+repository.workspace = true
 # Application tier; see docs/reference/msrv-policy.md.
-include = [
-    "Cargo.toml",
-    "LICENSE",
-    "README.md",
-    "src/**/*.rs",
-    "build.rs",
-]
 rust-version = "1.95.0"
 
 [lib]

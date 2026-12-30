@@ -1,22 +1,13 @@
 [package]
 name = "lucash-brush-core"
-description = "Reusable core of the bash-compatible engine used by lucash"
+description = "Reusable core of a POSIX/bash shell (used by brush-shell)"
 version = "0.6.0"
-categories = ["command-line-utilities", "development-tools"]
+categories.workspace = true
 edition.workspace = true
-keywords = ["bash", "shell", "cli", "types", "script"]
+keywords.workspace = true
 license.workspace = true
-readme = "README.md"
-repository = "https://github.com/lucash-org/lucash"
-homepage = "https://lucash.org"
-include = [
-    "Cargo.toml",
-    "LICENSE",
-    "README.md",
-    "MIGRATIONS.md",
-    "migrations/**",
-    "src/**/*.rs",
-]
+readme.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lib]

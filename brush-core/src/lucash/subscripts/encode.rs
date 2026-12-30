@@ -8,8 +8,7 @@ use super::names::{can_hold_key, is_associative};
 use super::split::replace_keys;
 use crate::{Shell, extensions::ShellExtensions};
 
-/// Encodes each key in arithmetic text that gets no more expansion. A key with
-/// a quote, a backslash, or an expansion stays, so the parser refuses it.
+/// Encodes each key in arithmetic text that gets no more expansion.
 pub fn encode_keys<'a>(shell: &Shell<impl ShellExtensions>, text: &'a str) -> Cow<'a, str> {
     if !can_hold_key(shell, text) {
         return Cow::Borrowed(text);
@@ -17,8 +16,7 @@ pub fn encode_keys<'a>(shell: &Shell<impl ShellExtensions>, text: &'a str) -> Co
     Cow::Owned(encode_expanded(shell, text, &[]))
 }
 
-/// Encodes each key in text that an expansion gave. `keys` has the brackets of
-/// the keys that are complete, so a quote in them is a part of the key.
+/// Encodes each key in text that an expansion gave.
 pub(super) fn encode_expanded(
     shell: &Shell<impl ShellExtensions>,
     text: &str,

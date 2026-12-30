@@ -1,20 +1,13 @@
 [package]
 name = "lucash-brush-builtins"
-description = "Builtins for the bash-compatible engine used by lucash"
+description = "Builtins for a POSIX/bash shell (used by brush-shell)"
 version = "0.3.0"
-categories = ["command-line-utilities", "development-tools"]
+categories.workspace = true
 edition.workspace = true
-keywords = ["bash", "shell", "cli", "types", "script"]
+keywords.workspace = true
 license.workspace = true
-readme = "README.md"
-repository = "https://github.com/lucash-org/lucash"
-homepage = "https://lucash.org"
-include = [
-    "Cargo.toml",
-    "LICENSE",
-    "README.md",
-    "src/**/*.rs",
-]
+readme.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lib]
