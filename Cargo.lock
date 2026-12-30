@@ -123,7 +123,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -134,7 +134,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -399,31 +399,7 @@ dependencies = [
 name = "brush"
 version = "0.5.0"
 dependencies = [
- "brush-shell",
-]
-
-[[package]]
-name = "brush-builtins"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "brush-core",
- "brush-parser",
- "brush-winnow-args-adapter",
- "cfg-if",
- "fancy-regex 0.21.0",
- "itertools 0.16.0",
- "nix 0.32.0",
- "pretty_assertions",
- "procfs",
- "rlimit",
- "strum",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "utf8-chars",
- "uucore",
- "winnow-args",
+ "lucash-brush-shell",
 ]
 
 [[package]]
@@ -431,7 +407,7 @@ name = "brush-bundled-tests"
 version = "0.1.0"
 dependencies = [
  "assert_cmd",
- "brush-shell",
+ "lucash-brush-shell",
  "tempfile",
 ]
 
@@ -440,52 +416,10 @@ name = "brush-clap-adapter"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "brush-core",
  "clap",
+ "lucash-brush-core",
  "thiserror 2.0.21",
  "tokio",
-]
-
-[[package]]
-name = "brush-core"
-version = "0.6.0"
-dependencies = [
- "anyhow",
- "async-recursion",
- "async-trait",
- "bon",
- "brush-parser",
- "cached",
- "cfg-if",
- "check_elevation",
- "color-print",
- "command-fds",
- "fancy-regex 0.21.0",
- "futures",
- "getrandom 0.4.4",
- "hostname",
- "inherent",
- "itertools 0.16.0",
- "jiff 1.1.1",
- "libc",
- "nix 0.32.0",
- "normalize-path",
- "pretty_assertions",
- "rand 0.10.5",
- "rpds",
- "rustix",
- "serde",
- "strum",
- "strum_macros",
- "tempfile",
- "terminal_size",
- "terminfo",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
- "uzers",
- "whoami",
 ]
 
 [[package]]
@@ -581,8 +515,8 @@ dependencies = [
 name = "brush-experimental-builtins"
 version = "0.2.0"
 dependencies = [
- "brush-core",
- "brush-winnow-args-adapter",
+ "lucash-brush-core",
+ "lucash-brush-winnow-args-adapter",
  "serde_json",
  "winnow-args",
 ]
@@ -593,114 +527,13 @@ version = "0.2.2"
 dependencies = [
  "anyhow",
  "assert_cmd",
- "brush-core",
- "brush-interactive",
- "brush-parser",
  "libfuzzer-sys",
  "lsc",
+ "lucash-brush-core",
+ "lucash-brush-interactive",
+ "lucash-brush-parser",
  "lucash-syntax",
  "tokio",
-]
-
-[[package]]
-name = "brush-interactive"
-version = "0.5.0"
-dependencies = [
- "bon",
- "brush-core",
- "brush-parser",
- "indexmap",
- "nu-ansi-term",
- "pretty_assertions",
- "radix_trie",
- "reedline",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "unicode-width 0.2.3",
- "vt100",
-]
-
-[[package]]
-name = "brush-parser"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "arbitrary",
- "bon",
- "cached",
- "criterion",
- "getrandom 0.4.4",
- "indenter",
- "insta",
- "miette",
- "peg",
- "pretty_assertions",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "utf8-chars",
- "uuid",
- "winnow",
- "yaml_serde",
-]
-
-[[package]]
-name = "brush-shell"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "assert_fs",
- "brush-builtins",
- "brush-core",
- "brush-coreutils-builtins",
- "brush-experimental-builtins",
- "brush-interactive",
- "brush-parser",
- "brush-test-harness",
- "brush-winnow-args-adapter",
- "clap",
- "color-print",
- "colored",
- "const_format",
- "criterion",
- "crossterm",
- "descape",
- "diff",
- "etcetera",
- "expectrl",
- "getrandom 0.4.4",
- "git-version",
- "glob",
- "human-panic",
- "indent",
- "indexmap",
- "junit-report",
- "lucash-runtime",
- "nix 0.32.0",
- "os-release",
- "predicates",
- "pretty_assertions",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "strip-ansi-escapes",
- "tempfile",
- "test-with",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "version-compare",
- "walkdir 3.1.1",
- "which",
- "winnow-args",
- "yaml_serde",
 ]
 
 [[package]]
@@ -729,14 +562,6 @@ dependencies = [
  "version-compare",
  "walkdir 3.1.1",
  "yaml_serde",
-]
-
-[[package]]
-name = "brush-winnow-args-adapter"
-version = "0.1.0"
-dependencies = [
- "brush-core",
- "winnow-args",
 ]
 
 [[package]]
@@ -985,7 +810,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1551,7 +1376,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1759,7 +1584,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1820,7 +1645,7 @@ checksum = "0ce92ff622d6dadf7349484f42c93271a0d49b7cc4d466a936405bacbe10aa78"
 dependencies = [
  "cfg-if",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3064,7 +2889,7 @@ name = "lsc"
 version = "0.10.0"
 dependencies = [
  "assert_cmd",
- "brush-parser",
+ "lucash-brush-parser",
  "lucash-lv",
  "lucash-syntax",
  "lucash-wasm",
@@ -3083,6 +2908,198 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucash"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "brush-test-harness",
+ "clap",
+ "lsc",
+ "lucash-brush-core",
+ "lucash-brush-shell",
+ "lucash-lv",
+ "lucash-syntax",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "lucash-brush-builtins"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "cfg-if",
+ "fancy-regex 0.21.0",
+ "itertools 0.16.0",
+ "lucash-brush-core",
+ "lucash-brush-parser",
+ "lucash-brush-winnow-args-adapter",
+ "nix 0.32.0",
+ "pretty_assertions",
+ "procfs",
+ "rlimit",
+ "strum",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "utf8-chars",
+ "uucore",
+ "winnow-args",
+]
+
+[[package]]
+name = "lucash-brush-core"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "async-recursion",
+ "async-trait",
+ "bon",
+ "cached",
+ "cfg-if",
+ "check_elevation",
+ "color-print",
+ "command-fds",
+ "fancy-regex 0.21.0",
+ "futures",
+ "getrandom 0.4.4",
+ "hostname",
+ "inherent",
+ "itertools 0.16.0",
+ "jiff 1.1.1",
+ "libc",
+ "lucash-brush-parser",
+ "nix 0.32.0",
+ "normalize-path",
+ "pretty_assertions",
+ "rand 0.10.5",
+ "rpds",
+ "rustix",
+ "serde",
+ "strum",
+ "strum_macros",
+ "tempfile",
+ "terminal_size",
+ "terminfo",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "uzers",
+ "whoami",
+]
+
+[[package]]
+name = "lucash-brush-interactive"
+version = "0.5.0"
+dependencies = [
+ "bon",
+ "indexmap",
+ "lucash-brush-core",
+ "lucash-brush-parser",
+ "nu-ansi-term",
+ "pretty_assertions",
+ "radix_trie",
+ "reedline",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "unicode-width 0.2.3",
+ "vt100",
+]
+
+[[package]]
+name = "lucash-brush-parser"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "arbitrary",
+ "bon",
+ "cached",
+ "criterion",
+ "getrandom 0.4.4",
+ "indenter",
+ "insta",
+ "miette",
+ "peg",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "utf8-chars",
+ "uuid",
+ "winnow",
+ "yaml_serde",
+]
+
+[[package]]
+name = "lucash-brush-shell"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "assert_fs",
+ "brush-coreutils-builtins",
+ "brush-experimental-builtins",
+ "brush-test-harness",
+ "clap",
+ "color-print",
+ "colored",
+ "const_format",
+ "criterion",
+ "crossterm",
+ "descape",
+ "diff",
+ "etcetera",
+ "expectrl",
+ "getrandom 0.4.4",
+ "git-version",
+ "glob",
+ "human-panic",
+ "indent",
+ "indexmap",
+ "junit-report",
+ "lucash-brush-builtins",
+ "lucash-brush-core",
+ "lucash-brush-interactive",
+ "lucash-brush-parser",
+ "lucash-brush-winnow-args-adapter",
+ "lucash-runtime",
+ "nix 0.32.0",
+ "os-release",
+ "predicates",
+ "pretty_assertions",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "strip-ansi-escapes",
+ "tempfile",
+ "test-with",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "version-compare",
+ "walkdir 3.1.1",
+ "which",
+ "winnow-args",
+ "yaml_serde",
+]
+
+[[package]]
+name = "lucash-brush-winnow-args-adapter"
+version = "0.1.0"
+dependencies = [
+ "lucash-brush-core",
+ "winnow-args",
+]
+
+[[package]]
 name = "lucash-lv"
 version = "0.10.0"
 dependencies = [
@@ -3095,8 +3112,8 @@ dependencies = [
 name = "lucash-runtime"
 version = "0.10.0"
 dependencies = [
- "brush-core",
- "brush-interactive",
+ "lucash-brush-core",
+ "lucash-brush-interactive",
  "lucash-lv",
  "lucash-syntax",
  "lucash-wasm",
@@ -3104,27 +3121,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "lucash-shell"
-version = "0.10.0"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "brush-core",
- "brush-shell",
- "brush-test-harness",
- "clap",
- "lsc",
- "lucash-lv",
- "lucash-syntax",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "lucash-syntax"
 version = "0.10.0"
 dependencies = [
- "brush-parser",
+ "lucash-brush-parser",
 ]
 
 [[package]]
@@ -4252,7 +4252,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4724,7 +4724,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6428,7 +6428,7 @@ dependencies = [
  "cc",
  "libc",
  "same-file",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6879,7 +6879,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7015,29 +7015,11 @@ dependencies = [
 
 [[package]]
 name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
-dependencies = [
- "windows-targets 0.52.6",
-]
-
-[[package]]
-name = "windows-sys"
 version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
-dependencies = [
- "windows-link 0.101.0",
 ]
 
 [[package]]

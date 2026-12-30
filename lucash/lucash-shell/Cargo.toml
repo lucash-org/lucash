@@ -1,16 +1,22 @@
 [package]
-name = "lucash-shell"
-description = "Provably Safe Bash for Agents"
+name = "lucash"
+description = "Gradual typing for Bash: a bash-compatible shell with types and contracts"
 version = "0.10.0"
 authors = ["Lucas Carlson"]
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
+readme = "README.md"
 repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+]
 rust-version = "1.95.0"
-publish = false
 
 [[bin]]
 name = "lucash"
@@ -23,11 +29,11 @@ path = "tests/lucash_cases.rs"
 harness = false
 
 [dependencies]
-brush-core = { path = "../../brush-core" }
-brush-shell = { path = "../../brush-shell" }
-lsc = { path = "../lsc" }
-lucash-lv = { path = "../lucash-lv" }
-lucash-syntax = { path = "../lucash-syntax" }
+brush-core = { version = "0.6.0", package = "lucash-brush-core", path = "../../brush-core" }
+brush-shell = { version = "0.5.0", package = "lucash-brush-shell", path = "../../brush-shell" }
+lsc = { version = "0.10.0", path = "../lsc" }
+lucash-lv = { version = "0.10.0", path = "../lucash-lv" }
+lucash-syntax = { version = "0.10.0", path = "../lucash-syntax" }
 
 [dev-dependencies]
 anyhow = "1.0.102"

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use crate::{ExecutionParameters, Shell, env, expansion, extensions, variables};
+use crate::{ExecutionParameters, Shell, env, expansion, extensions, lucash, variables};
 use brush_parser::ast;
 
 /// Maximum recursion depth for arithmetic variable dereference chains
@@ -97,9 +97,9 @@ pub(crate) async fn expand_and_eval(
 
     // Trace if applicable.
     if trace_if_needed && shell.options().print_commands_and_arguments {
-        shell
-            .trace_command(params, std::format!("(( {expr} ))"))
-            .await;
+        let trace = std::format!("(( {expr} ))");
+        let trace = lucash::plain_text(shell, &trace).into_owned();
+        shell.trace_command(params, trace).await;
     }
 
     // Now evaluate.
@@ -136,7 +136,7 @@ async fn expand_and_parse(
     let expanded = expand_with_options(shell, params, expr, options).await?;
 
     // Now parse.
-    parse_expanded(&expanded)
+    parse_expanded(shell, &expanded)
 }
 
 /// Expands an arithmetic expression, without evaluating it.
@@ -157,9 +157,15 @@ pub(crate) async fn expand_with_options(
         kind: expansion::WordKind::ArithmeticExpression,
         ..*options
     };
-    expansion::basic_expand_word_with_options(shell, params, expr, &options)
+    if lucash::can_hold_key(shell, expr) {
+        return Box::pin(lucash::expand(shell, params, expr, &options))
+            .await
+            .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()));
+    }
+    let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await
-        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))
+        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
+    Ok(lucash::encode_keys(shell, &text).into_owned())
 }
 
 /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
@@ -173,10 +179,13 @@ pub(crate) fn eval_expanded(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     expanded_expr: &str,
 ) -> Result<i64, EvalError> {
-    parse_expanded(expanded_expr)?.eval(shell)
+    parse_expanded(shell, expanded_expr)?.eval(shell)
 }
 
-fn parse_expanded(expanded_expr: &str) -> Result<ast::ArithmeticExpr, EvalError> {
+fn parse_expanded(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    expanded_expr: &str,
+) -> Result<ast::ArithmeticExpr, EvalError> {
     // Often it's just a decimal number, which needs no parser. (A leading 0 makes it octal.)
     if !expanded_expr.starts_with('0')
         && expanded_expr.bytes().all(|b| b.is_ascii_digit())
@@ -185,8 +194,9 @@ fn parse_expanded(expanded_expr: &str) -> Result<ast::ArithmeticExpr, EvalError>
         return Ok(ast::ArithmeticExpr::Literal(number));
     }
 
-    brush_parser::arithmetic::parse(expanded_expr)
-        .map_err(|_e| EvalError::ParseError(expanded_expr.to_owned()))
+    brush_parser::arithmetic::parse(expanded_expr).map_err(|_e| {
+        EvalError::ParseError(lucash::plain_text(shell, expanded_expr).into_owned())
+    })
 }
 
 /// Trait implemented by evaluatable arithmetic expressions.
@@ -268,6 +278,18 @@ fn get_var_value<'a>(
     Ok("".into())
 }
 
+fn subscript(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    name: &str,
+    index: &ast::ArithmeticExpr,
+    depth: u32,
+) -> Result<String, EvalError> {
+    lucash::decode(shell, name, index).map_or_else(
+        || eval_expr_impl(index, shell, depth).map(|value| value.to_string()),
+        Ok,
+    )
+}
+
 fn deref_lvalue(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     lvalue: &ast::ArithmeticTarget,
@@ -276,7 +298,7 @@ fn deref_lvalue(
     let value_str: Cow<'_, str> = match lvalue {
         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+            let index_str = subscript(shell, name, index_expr, depth)?;
 
             shell
                 .env()
@@ -290,7 +312,8 @@ fn deref_lvalue(
         }
     };
 
-    let parsed_value = parse_expanded(value_str.as_ref())?;
+    let encoded = lucash::encode_keys(shell, value_str.as_ref());
+    let parsed_value = parse_expanded(shell, encoded.as_ref())?;
 
     // Literals don't need depth tracking — they can't cause recursion.
     // Only increment depth when the parsed value requires further evaluation
@@ -453,8 +476,9 @@ fn assign(
         }
         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
             // It's evaluated here, to count towards the depth; a number is then its own value.
-            let index = eval_expr_impl(index_expr, shell, depth)?;
-            (name, Some(index.to_string()))
+            // An associative key is decoded from the name that expansion encoded.
+            let index_str = subscript(shell, name, index_expr, depth)?;
+            (name, Some(index_str))
         }
     };
 

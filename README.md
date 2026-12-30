@@ -27,7 +27,7 @@ Without Homebrew, run the install script:
 curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
 ```
 
-Each [GitHub release](https://github.com/lucash-org/lucash/releases) also publishes checksummed archives. Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. Cargo and Vim are on [Get started](https://lucash.org/docs/getting-started/).
+Each [GitHub release](https://github.com/lucash-org/lucash/releases) also publishes checksummed archives. Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. With a Rust toolchain, `cargo install lucash` installs the shell, and `cargo install lsc` installs the type checker. Cargo and Vim are on [Get started](https://lucash.org/docs/getting-started/).
 
 ## Check a script you already have
 
@@ -230,7 +230,7 @@ The goal is that 95% of the bash test cases pass. Not all cases pass yet. [lucas
 just setup                      # git hooks and cargo tools
 just check                      # the fast gate: format, lint, tests, guardrails
 just compat                     # the bash compatibility score
-cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashrc
+cargo run -p lucash             # the shell; it reads ~/.bashrc, then ~/.lucashrc
 cargo run -p lsc -- check-hosts # the type checker
 ```
 

@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::arithmetic::ExpandAndEvaluate;
+use crate::arithmetic::{self, ExpandAndEvaluate};
 use crate::commands::{self, CommandArg};
 use crate::env::{AssignmentOptions, EnvironmentLookup, EnvironmentScope, valid_variable_name};
 use crate::extensions::TaskSpawner as _;
@@ -1561,7 +1561,12 @@ async fn expand_element_subscript(
         kind,
         ..Default::default()
     };
-    expansion::basic_expand_word_with_options(shell, params, subscript, &options).await
+    if is_associative {
+        return expansion::basic_expand_word_with_options(shell, params, subscript, &options).await;
+    }
+    arithmetic::expand_with_options(shell, params, subscript, &options)
+        .await
+        .map_err(Into::into)
 }
 
 /// Applies an assignment, either on its own or for a single command (e.g. `FOO=1 cmd`), whose scope
