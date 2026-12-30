@@ -354,7 +354,10 @@ mod tests {
         let manual = manual().unwrap();
         assert_eq!(
             manual.source,
-            format!("brush {}", find_package_version("lucash-brush-shell").unwrap())
+            format!(
+                "brush {}",
+                find_package_version("lucash-brush-shell").unwrap()
+            )
         );
         assert_eq!(manual.manual, "General Commands Manual");
     }
