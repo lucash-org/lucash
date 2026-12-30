@@ -26,13 +26,16 @@ libfuzzer-sys = "0.4"
 tokio = { version = "1.52.3", features = ["rt"] }
 
 [dependencies.brush-core]
+package = "lucash-brush-core"
 path = "../brush-core"
 
 [dependencies.brush-parser]
+package = "lucash-brush-parser"
 path = "../brush-parser"
 features = ["arbitrary"]
 
 [dependencies.brush-interactive]
+package = "lucash-brush-interactive"
 path = "../brush-interactive"
 features = ["highlighting"]
 

@@ -1,5 +1,4 @@
-//! Keys of associative arrays in arithmetic, such as `red` in `(( t[red] ))`.
-//! The parser reads each key as a name that holds its bytes.
+//! Keys of associative arrays in arithmetic.
 
 mod brackets;
 mod encode;

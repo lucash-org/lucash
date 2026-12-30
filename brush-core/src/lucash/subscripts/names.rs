@@ -14,8 +14,7 @@ pub(super) fn is_associative(shell: &Shell<impl ShellExtensions>, name: &str) ->
     }
 }
 
-/// Returns whether arithmetic text can hold a key of an associative array. An
-/// expansion or quotes before a `[` can give any name.
+/// Returns whether arithmetic text can hold a key of an associative array.
 pub(crate) fn can_hold_key(shell: &Shell<impl ShellExtensions>, text: &str) -> bool {
     text.match_indices('[').any(|(at, _)| {
         let head = before(text, at);

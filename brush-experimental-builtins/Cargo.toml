@@ -9,6 +9,7 @@ license.workspace = true
 readme.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+publish = false
 
 [lib]
 bench = false
@@ -21,7 +22,7 @@ default = ['builtin.save']
 workspace = true
 
 [dependencies]
-brush-core = { version = "^0.6.0", path = "../brush-core" }
-brush-winnow-args-adapter = { version = "^0.1.0", path = "../brush-winnow-args-adapter" }
+brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
+brush-winnow-args-adapter = { package = "lucash-brush-winnow-args-adapter", version = "^0.1.0", path = "../brush-winnow-args-adapter" }
 winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text"] }
 serde_json = { version = "1.0.149", optional = true }
