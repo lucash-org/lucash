@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::arithmetic::{self, ExpandAndEvaluate};
+use crate::arithmetic::ExpandAndEvaluate;
 use crate::commands::{self, CommandArg};
 use crate::env::{AssignmentOptions, EnvironmentLookup, EnvironmentScope, valid_variable_name};
 use crate::extensions::TaskSpawner as _;
@@ -1564,9 +1564,12 @@ async fn expand_element_subscript(
     if is_associative {
         return expansion::basic_expand_word_with_options(shell, params, subscript, &options).await;
     }
-    arithmetic::expand_with_options(shell, params, subscript, &options)
-        .await
-        .map_err(Into::into)
+    if crate::lucash::can_hold_key(shell, subscript) {
+        return Box::pin(crate::lucash::expand(shell, params, subscript, &options)).await;
+    }
+    let text =
+        expansion::basic_expand_word_with_options(shell, params, subscript, &options).await?;
+    Ok(crate::lucash::encode_keys(shell, &text).into_owned())
 }
 
 /// Applies an assignment, either on its own or for a single command (e.g. `FOO=1 cmd`), whose scope
@@ -1603,16 +1606,6 @@ async fn apply_assignment(
     let is_associative = shell
         .env_var(assignment.name.base_name())
         .is_some_and(|var| var.value().is_associative_array());
-
-    // Figure out if we are trying to assign to a variable or assign to an element of an existing
-    // array.
-    let (variable_name, expanded_subscript) = match &assignment.name {
-        ast::AssignmentName::VariableName(name) => (name, None),
-        ast::AssignmentName::ArrayElementName(name, index) => {
-            let expanded = expand_element_subscript(shell, params, index, is_associative).await?;
-            (name, Some(expanded))
-        }
-    };
 
     // Expand the values.
     let new_value = match &assignment.value {
@@ -1662,6 +1655,14 @@ async fn apply_assignment(
             .trace_command(params, std::format!("{}{op}{new_value}", assignment.name))
             .await;
     }
+
+    let (variable_name, expanded_subscript) = match &assignment.name {
+        ast::AssignmentName::VariableName(name) => (name, None),
+        ast::AssignmentName::ArrayElementName(name, index) => {
+            let expanded = expand_element_subscript(shell, params, index, is_associative).await?;
+            (name, Some(expanded))
+        }
+    };
 
     // A plain assignment.
     if !for_command {

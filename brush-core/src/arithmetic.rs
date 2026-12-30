@@ -475,7 +475,6 @@ fn assign(
         }
         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
             // It's evaluated here, to count towards the depth; a number is then its own value.
-            // An associative key is decoded from the name that expansion encoded.
             let index_str = subscript(shell, name, index_expr, depth)?;
             (name, Some(index_str))
         }

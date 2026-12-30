@@ -149,10 +149,6 @@ peg::parser! {
             // unexpected mismatched closing parenthesis. In the latter case, it may be that this really was never an
             // arithmetic expression in the first place and we need to backtrack and instead try parsing as a subshell
             // command instead.
-            //
-            // An opening parenthesis is never consumed here. If the parenthesized form above
-            // fails, treating `(` as an ordinary token would retry every unmatched prefix and
-            // take time exponential in the nesting depth.
             !arithmetic_end() !specific_operator(")") !specific_operator("(") [_] {}
 
         // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
@@ -809,10 +805,9 @@ fn compound_assignment_text(name: &str, elements: &[&String]) -> String {
 fn may_join_after_paren(word: &str, options: &ParserOptions) -> bool {
     word::parse_array_assignment_name(word, options).is_some()
         || word.split_once('[').is_some_and(|(name, _)| {
-            !name.is_empty()
-                && !word.starts_with("[[")
-                && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !word.starts_with("[[")
         })
 }
 
