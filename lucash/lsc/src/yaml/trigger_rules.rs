@@ -32,6 +32,9 @@ fn is_untrusted_env_value(value: &str) -> bool {
     let Some(inner) = expr_inner(&lower) else {
         return false;
     };
+    if inner.rsplit('.').next() == Some("token") || inner.ends_with("_token") {
+        return false;
+    }
     inner.starts_with("inputs.") || inner.starts_with("steps.") || inner.starts_with("needs.")
 }
 
@@ -65,38 +68,56 @@ pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<Stri
     if lower.contains("gh pr checkout") {
         return true;
     }
-    let has_git_fetch = has_git_subcommand(&lower, &["fetch", "pull"]);
-    if has_git_fetch && lower.contains("pull/") {
-        return true;
-    }
-    if !has_git_subcommand(&lower, &["checkout", "switch", "pull", "clone", "reset"]) {
-        return false;
-    }
-    lower.contains("pull_request.head")
-        || lower.contains("head_ref")
-        || lower.contains("workflow_run.head")
-        || lower.contains("fetch_head")
-        || lower.contains("refs/pull/")
-        || untrusted_env
-            .iter()
-            .any(|var| mentions_env_var(&lower, var))
+    split_shell_segments(&lower)
+        .into_iter()
+        .any(|segment| segment_checks_out_untrusted(segment, untrusted_env))
 }
 
-fn has_git_subcommand(lower: &str, subcommands: &[&str]) -> bool {
-    let tokens: Vec<&str> = lower.split_whitespace().collect();
+fn split_shell_segments(lower: &str) -> Vec<&str> {
+    lower
+        .split(['\n', ';', '|'])
+        .flat_map(|part| part.split("&&"))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {
+    let tokens: Vec<&str> = segment.split_whitespace().collect();
+    let Some((sub, args)) = find_git_command(&tokens) else {
+        return false;
+    };
+    let joined_args = args.join(" ");
+    if matches!(sub, "fetch" | "pull") && joined_args.contains("pull/") {
+        return true;
+    }
+    if !matches!(sub, "checkout" | "switch" | "pull" | "clone" | "reset") {
+        return false;
+    }
+    joined_args.contains("pull_request.head")
+        || joined_args.contains("head_ref")
+        || joined_args.contains("workflow_run.head")
+        || joined_args.contains("fetch_head")
+        || joined_args.contains("refs/pull/")
+        || untrusted_env
+            .iter()
+            .any(|var| mentions_env_var(&joined_args, var))
+}
+
+fn find_git_command<'tok>(tokens: &'tok [&'tok str]) -> Option<(&'tok str, &'tok [&'tok str])> {
     for (idx, token) in tokens.iter().enumerate() {
-        let cmd = token.trim_start_matches(['(', ';', '&', '|']);
+        let cmd = token.trim_start_matches(['(', '!']);
         if cmd != "git" {
             continue;
         }
-        if git_subcommand_after(&tokens, idx + 1).is_some_and(|sub| subcommands.contains(&sub)) {
-            return true;
+        if let Some((sub, rest_idx)) = git_subcommand_after(tokens, idx + 1) {
+            return Some((sub, tokens.get(rest_idx..).unwrap_or_default()));
         }
     }
-    false
+    None
 }
 
-fn git_subcommand_after<'tok>(tokens: &[&'tok str], mut pos: usize) -> Option<&'tok str> {
+fn git_subcommand_after<'tok>(tokens: &[&'tok str], mut pos: usize) -> Option<(&'tok str, usize)> {
     while let Some(&word) = tokens.get(pos) {
         if matches!(word, "-c" | "--git-dir" | "--work-tree" | "--namespace") {
             pos = pos.saturating_add(2);
@@ -106,7 +127,7 @@ fn git_subcommand_after<'tok>(tokens: &[&'tok str], mut pos: usize) -> Option<&'
             pos = pos.saturating_add(1);
             continue;
         }
-        return Some(word);
+        return Some((word, pos.saturating_add(1)));
     }
     None
 }

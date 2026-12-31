@@ -65,7 +65,7 @@ pub(super) fn empty_document(file: &str) -> super::context::Extraction {
     }
 }
 
-/// Returns `true` if a step `if:` expression restricts execution to Windows.
+/// Returns `true` if a step `if:` expression unambiguously restricts execution to Windows.
 pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
     let Some(raw) = condition else {
         return false;
@@ -75,14 +75,37 @@ pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
         .chars()
         .filter(|ch| !ch.is_whitespace())
         .collect();
-    if compact.contains("!=") || compact.contains("||") {
+    let body = compact
+        .strip_prefix("${{")
+        .and_then(|rest| rest.strip_suffix("}}"))
+        .unwrap_or(compact.as_str());
+    if body.contains('!')
+        || body.contains("||")
+        || body.contains("==false")
+        || body.contains("false==")
+    {
         return false;
     }
-    compact.contains("runner.os=='windows'")
-        || compact.contains("matrix.os=='windows")
-        || compact.contains("startswith(matrix.os,'windows'")
-        || compact.contains("contains(matrix.os,'windows'")
-        || compact.contains("startswith(runner.os,'windows'")
+    body.split("&&").any(is_windows_term)
+}
+
+fn is_windows_term(term: &str) -> bool {
+    let inner = term.trim_matches(|ch| ch == '(' || ch == ')');
+    matches!(
+        inner,
+        "runner.os=='windows'"
+            | "startswith(runner.os,'windows')"
+            | "startswith(matrix.os,'windows')"
+            | "contains(matrix.os,'windows')"
+            | "startswith(matrix.platform,'windows')"
+            | "contains(matrix.platform,'windows')"
+            | "startswith(matrix.target.os,'windows')"
+            | "contains(matrix.target.os,'windows')"
+    ) || inner
+        .strip_prefix("matrix.os=='windows")
+        .or_else(|| inner.strip_prefix("matrix.platform=='windows"))
+        .or_else(|| inner.strip_prefix("matrix.target.os=='windows"))
+        .is_some_and(|rest| rest.ends_with('\'') && !rest.contains("=="))
 }
 
 /// Infers the default GitHub Actions shell when `shell:` is omitted in a workflow job.

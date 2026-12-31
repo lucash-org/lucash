@@ -213,4 +213,74 @@ mod tests {
         assert!(!text.contains("syntax error"), "{text}");
         assert!(text.contains(":11:") && text.contains(":13:"), "{text}");
     }
+
+    #[test]
+    fn negated_windows_conditions_are_still_audited_as_bash() {
+        let dir = tempfile::tempdir().unwrap();
+        for (idx, cond) in [
+            "${{ !startsWith(matrix.os, 'windows') }}",
+            "!contains(matrix.os, 'windows')",
+            "${{ !(runner.os == 'Windows') }}",
+            "contains(matrix.os, 'windows') == false",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let wf = write_workflow(
+                &dir,
+                &format!("neg{idx}.yml"),
+                &format!(
+                    "on: push\njobs:\n  m:\n    runs-on: ${{{{ matrix.os }}}}\n    steps:\n      - if: \"{cond}\"\n        run: cp $a /tmp\n"
+                ),
+            );
+            let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+            assert!(
+                String::from_utf8_lossy(&out.get_output().stdout).contains("[unsafe-split]"),
+                "{cond}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_scoped_triggers_and_app_token_outputs_avoid_false_positives() {
+        let dir = tempfile::tempdir().unwrap();
+        let safe = write_workflow(
+            &dir,
+            "safe-app-token.yml",
+            "on: workflow_run\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n          GH_TOKEN: ${{ steps.app.outputs.token }}\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: |\n          git checkout gh-pages\n          echo \"$GH_TOKEN\" \"$HEAD_SHA\"\n          git pull\n          echo \"https://github.com/o/r/pull/1\"\n",
+        );
+        lsc(&dir)
+            .args(["--ci", &safe])
+            .assert()
+            .success()
+            .stdout("");
+    }
+
+    #[test]
+    fn sudo_clustered_flags_chroot_and_nice_resolve_to_bash() {
+        let dir = tempfile::tempdir().unwrap();
+        let wf = write_workflow(
+            &dir,
+            "wrappers.yml",
+            concat!(
+                "on: push\n",
+                "jobs:\n",
+                "  j:\n",
+                "    runs-on: ubuntu-latest\n",
+                "    steps:\n",
+                "      - shell: sudo -R /srv bash {0}\n",
+                "        run: cp $a /tmp\n",
+                "      - shell: sudo -nu root bash {0}\n",
+                "        run: cp $b /tmp\n",
+                "      - shell: nice -n 5 bash {0}\n",
+                "        run: cp $c /tmp\n",
+            ),
+        );
+        let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+        let text = String::from_utf8_lossy(&out.get_output().stdout);
+        assert!(
+            text.contains(":7:") && text.contains(":9:") && text.contains(":11:"),
+            "{text}"
+        );
+    }
 }

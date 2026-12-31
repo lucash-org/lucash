@@ -170,9 +170,10 @@ fn build_approximate(
     };
     let end_line = span.end.line().max(base_line);
     let mut cursor = base_line;
+    let mut budget = MAX_APPROX_SCAN_BYTES;
     let mut lines = Vec::with_capacity(script_lines.len());
     for script_line in script_lines {
-        let matched = find_matching_line(yaml_lines, cursor, end_line, script_line);
+        let matched = find_matching_line(yaml_lines, (cursor, end_line), script_line, &mut budget);
         let chosen = matched.unwrap_or(cursor);
         cursor = if matched.is_some() {
             chosen.saturating_add(1).min(end_line)
@@ -189,22 +190,35 @@ fn build_approximate(
 }
 
 const MAX_MATCH_LOOKAHEAD: usize = 64;
+const MAX_APPROX_SCAN_BYTES: usize = 262_144;
 
 fn find_matching_line(
     yaml_lines: &[&str],
-    start: usize,
-    end: usize,
+    (start, end): (usize, usize),
     script_line: &str,
+    budget: &mut usize,
 ) -> Option<usize> {
+    if *budget == 0 {
+        return None;
+    }
     let needle = script_line.trim();
     if needle.is_empty() {
         return None;
     }
     let prefix: String = needle.chars().take(24).collect();
     let limit = end.min(start.saturating_add(MAX_MATCH_LOOKAHEAD));
-    (start..=limit).find(|&line_no| {
-        yaml_lines
-            .get(line_no.saturating_sub(1))
-            .is_some_and(|raw| raw.contains(prefix.as_str()))
-    })
+    for line_no in start..=limit {
+        let Some(raw) = yaml_lines.get(line_no.saturating_sub(1)) else {
+            continue;
+        };
+        if raw.len() > *budget {
+            *budget = 0;
+            return None;
+        }
+        *budget = budget.saturating_sub(raw.len());
+        if raw.contains(prefix.as_str()) {
+            return Some(line_no);
+        }
+    }
+    None
 }

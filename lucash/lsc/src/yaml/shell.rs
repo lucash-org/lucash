@@ -161,6 +161,8 @@ const SUDO_VALUE_FLAGS: &[&str] = &[
     "-C",
     "-D",
     "--chdir",
+    "-R",
+    "--chroot",
     "-h",
     "--host",
     "-p",
@@ -173,12 +175,30 @@ const SUDO_VALUE_FLAGS: &[&str] = &[
     "--command-timeout",
 ];
 
+fn sudo_takes_value(word: &str) -> bool {
+    if SUDO_VALUE_FLAGS.contains(&word) {
+        return true;
+    }
+    let Some(short) = word.strip_prefix('-') else {
+        return false;
+    };
+    !short.starts_with('-')
+        && short.len() > 1
+        && short.chars().all(|ch| ch.is_ascii_alphabetic())
+        && short.chars().last().is_some_and(|ch| {
+            matches!(
+                ch,
+                'u' | 'g' | 'C' | 'D' | 'R' | 'h' | 'p' | 'r' | 't' | 'T'
+            )
+        })
+}
+
 fn skip_sudo_flags(mut words: &[String]) -> &[String] {
     while let Some(word) = words.first() {
         if word == "--" {
             return words.get(1..).unwrap_or_default();
         }
-        if SUDO_VALUE_FLAGS.contains(&word.as_str()) {
+        if sudo_takes_value(word) {
             words = words.get(2..).unwrap_or_default();
             continue;
         }
