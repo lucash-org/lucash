@@ -345,6 +345,24 @@ become JSON exports. External commands must resolve to files, not shell
 builtins or functions. These are deliberately limited optimizations, not a
 general runtime implementation of JSON transforms or collection export.
 
+A separate sealed scalar-function subset supports in-process expression
+calls in erasure mode. Functions must have known required string parameters,
+scalar return types, proved ordinary scalar updates, and a single final
+echo (possibly selected by a literal case) or boolean glob test. Only the
+final echo is captured in a subshell; the function itself runs directly so
+global mutations are retained. Ordered scalar-array joins, literal-format
+printf calls, conditional and short-circuit boolean operands preserve their
+evaluation order and execute only the selected effects. Bounded decimal
+successors use character operations, never stored arithmetic text.
+Unproved commands, dynamic function targets, nonliteral printf formats,
+unsupported return values and unrestricted function bodies are rejected.
+
+For a direct top-level erased `type` command with exactly one literal
+non-option name, a genuine builtin lookup miss uses Lucash's missing-name
+diagnostic and status. The actual Bash builtin still resolves the name and
+handles success; flags, redirections, pipelines, dynamic operands and
+overridden dispatch are not rewritten. Strict Bash output is unchanged.
+
 Text loop predicates may use
 a literal readonly array that dominates the loop even when earlier statements
 have run; inferred iterator facts are confined to the loop body and discarded

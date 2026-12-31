@@ -84,8 +84,10 @@ pub fn transpile_erased(source: &str) -> Result<String, Error> {
     crate::portable_reserved::check_reserved(source)?;
     let erased = crate::portable_erase::contracts(source)?;
     let projected = crate::portable_record_projection::rewrite(&erased);
+    let projected_source = projected.as_deref().unwrap_or(&erased);
+    let effects = crate::portable_call_effects::rewrite(projected_source);
     transpile_mode(
-        projected.as_deref().unwrap_or(&erased),
+        effects.as_deref().unwrap_or(projected_source),
         RuntimeChecks::Erase,
     )
 }
@@ -127,8 +129,17 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
         let emitted = state.emit_line(index + 1, input, lowered)?;
         result.push_str(&emitted);
     }
-    let result = portable_loops::wrap(&result, &state.loops)?;
-    portable_substitutions::check(&result, &translator)?;
+    finish(&result, &state, &translator)
+}
+
+fn finish(result: &str, state: &LowerState<'_>, translator: &Translator) -> Result<String, Error> {
+    let result = portable_loops::wrap(result, &state.loops)?;
+    let result = if state.checks.erased() {
+        crate::portable_type_builtin::normalize(&result)
+    } else {
+        result
+    };
+    portable_substitutions::check(&result, translator)?;
     portable_check::check(&result, &state.meta)?;
     Ok(result)
 }

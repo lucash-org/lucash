@@ -7,6 +7,10 @@ mod tests {
     use std::{fs, process};
 
     fn compare(source: &str, expected: &[u8]) {
+        compare_streams(source, (expected, b""));
+    }
+
+    fn compare_streams(source: &str, expected: (&[u8], &[u8])) {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("test.lsh");
         let output = directory.path().join("test.sh");
@@ -31,8 +35,8 @@ mod tests {
             &input,
         );
         assert!(native.status.success(), "{native:?}");
-        assert_eq!(native.stdout, expected, "{native:?}");
-        assert_eq!(native.stderr, b"");
+        assert_eq!(native.stdout, expected.0, "{native:?}");
+        assert_eq!(native.stderr, expected.1);
         for shell in ["bash", "/bin/bash"] {
             let actual = run(shell, &output);
             assert_eq!(actual.status, native.status, "{actual:?}");
@@ -103,5 +107,42 @@ connect '{"port":22,"host":"web1"}'
 show
 "#;
         compare(source, b"web1 web1 web1-2 2 1\ndb1 db1 db1-2 2 2\n");
+    }
+
+    #[test]
+    fn native_call_effects_match_real_bash_in_order_and_boolean_short_circuit() {
+        let source = r#"trail=""
+count=0
+function mark(name: string): string {
+  trail="$trail$name"
+  echo "$name"
+}
+function flag(name: string): boolean {
+  count=$((count + 1))
+  [[ $name == yes ]]
+}
+const selected = false ? mark("no") : mark("yes")
+const joined = [mark("a"), "$(echo b)", mark("c")].join("|")
+const first = false && flag("yes")
+const second = flag("yes") || flag("no")
+echo "$selected $joined $trail $first $second $count"
+"#;
+        compare(source, b"yes a|b|c yesac false true 1\n");
+    }
+
+    #[test]
+    fn native_literal_type_misses_match_real_shells_for_arbitrary_names() {
+        let source = r#"type absent-command-987 || echo "status $?"
+type 'absent%=abc' || echo "status $?"
+type -t type
+type -t absent-command-987 || echo "flag status $?"
+"#;
+        compare_streams(
+            source,
+            (
+                b"status 1\nstatus 1\nbuiltin\nflag status 1\n",
+                b"type: absent-command-987: not found\ntype: absent%=abc: not found\n",
+            ),
+        );
     }
 }

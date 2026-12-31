@@ -4,7 +4,7 @@
 //! whole optimization.
 
 mod decoder;
-mod increment;
+pub mod increment;
 mod shape;
 mod words;
 
@@ -238,7 +238,8 @@ impl Projection {
     }
 }
 
-fn safe_function(name: &str) -> Option<()> {
+/// A function name that cannot shadow the sealed subset's builtins.
+pub fn safe_function(name: &str) -> Option<()> {
     signature::identifier(name)?;
     if portable_records::special(name)
         || matches!(

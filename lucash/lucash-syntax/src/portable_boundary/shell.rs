@@ -53,7 +53,8 @@ const fn safe_plain(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | '/' | ':' | ',' | '%' | '+' | '@')
 }
 
-pub(super) fn assignment(text: &str) -> Option<(String, Expression)> {
+/// Read an exact literal shell assignment without expansion.
+pub fn assignment(text: &str) -> Option<(String, Expression)> {
     let (name, raw) = text.split_once('=')?;
     identifier(name)?;
     if let Some(body) = raw.strip_prefix('(').and_then(|raw| raw.strip_suffix(')')) {
