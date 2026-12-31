@@ -27,17 +27,26 @@ impl Declaration<'_> {
         self.keyword.len() == 5
     }
 
-    /// The ordinary Bash declaration for a subset of literal values. Bash's
-    /// declare creates a local inside a function and a global at script scope.
-    pub(crate) fn portable_bash(&self) -> Option<(bool, String)> {
-        let expression = crate::expression::parse(self.expression).ok()?;
-        if matches!(expression, crate::expression::Expression::Template(_))
+    /// Parse the value expression of this declaration.
+    pub(crate) fn expression(&self) -> Option<crate::expression::Expression> {
+        crate::expression::parse(self.expression).ok()
+    }
+
+    /// Lower the declaration using an already folded immutable prefix value,
+    /// if one was proven, otherwise lower the original expression.
+    pub(crate) fn portable_bash(
+        &self,
+        folded: Option<&crate::expression::Expression>,
+    ) -> Option<(bool, String)> {
+        let parsed = self.expression()?;
+        let expression = folded.unwrap_or(&parsed);
+        if matches!(parsed, crate::expression::Expression::Template(_))
             && crate::portable_values::reads_status(self.expression)
         {
             return None;
         }
         let (array, value) =
-            crate::portable_values::literal(&expression, self.type_text, self.keyword)?;
+            crate::portable_values::literal(expression, self.type_text, self.keyword)?;
         let flags = match (self.keyword, array) {
             ("const", true) => "-ar ",
             ("const", false) => "-r ",

@@ -1,10 +1,9 @@
 //! Values that can lower to ordinary Bash assignments without a runtime.
 
 use crate::{
-    arithmetic::{self, Arithmetic},
     declaration::single_quoted,
     expression::{Expression, TemplatePart},
-    operators::Scalar,
+    portable_constants::{self, Constant},
 };
 
 /// A value that can be stored without recreating the Lucash evaluator.
@@ -27,37 +26,44 @@ pub fn literal(expression: &Expression, ty: &str, keyword: &str) -> Option<(bool
 }
 
 fn constant(expression: &Expression, ty: &str) -> Option<(bool, String)> {
-    if matches!(ty, "" | "number" | "integer")
-        && let Some(number) = number(expression, 0)
-    {
-        if ty == "integer" && !crate::types::is_integer(&number) {
+    if let Expression::Array(items) = expression {
+        let element_type = ty
+            .strip_suffix("[]")
+            .or_else(|| ty.is_empty().then_some(""))?;
+        if !matches!(
+            element_type,
+            "" | "string" | "number" | "integer" | "boolean"
+        ) {
             return None;
         }
-        return Some((false, single_quoted(&number)));
-    }
-    if let Expression::Boolean(value) = expression
-        && matches!(ty, "" | "boolean")
-    {
-        return Some((false, single_quoted(&value.to_string())));
-    }
-    if let Expression::Array(items) = expression
-        && matches!(ty, "" | "string[]")
-    {
-        let words = items
+        let values = items
             .iter()
-            .map(array_element_text)
+            .map(|item| portable_constants::fold(item, 0))
+            .collect::<Option<Vec<_>>>()?;
+        if element_type.is_empty()
+            && values
+                .iter()
+                .zip(values.iter().skip(1))
+                .any(|(left, right)| std::mem::discriminant(left) != std::mem::discriminant(right))
+        {
+            return None;
+        }
+        let words = values
+            .iter()
+            .map(|item| array_element(item, element_type))
             .collect::<Option<Vec<_>>>()?;
         return Some((true, format!("({})", words.join(" "))));
     }
-    None
+    portable_constants::assignment(expression, ty)
 }
 
 /// Bash 3.2 corrupts `\x01` and `\x7f` inside indexed array literals.
-fn array_element_text(expression: &Expression) -> Option<String> {
-    let Expression::Text(text) = expression else {
+fn array_element(value: &Constant, ty: &str) -> Option<String> {
+    if !value.matches(ty) || *value == Constant::Null {
         return None;
-    };
-    (!text.contains(['\0', '\x01', '\x7f'])).then(|| single_quoted(text))
+    }
+    let text = value.text();
+    (!text.contains(['\0', '\x01', '\x7f'])).then(|| single_quoted(&text))
 }
 
 /// A quoted Bash word for one literal string.
@@ -74,43 +80,16 @@ fn template(parts: &[TemplatePart]) -> Option<String> {
         .map(|part| match part {
             TemplatePart::Text(text) => (!text.contains('\0')).then(|| single_quoted(text)),
             TemplatePart::Name(name) => Some(format!("\"${{{name}-}}\"")),
-            TemplatePart::Command(_) | TemplatePart::Expression(_) => None,
+            TemplatePart::Expression(expression) => {
+                let text = portable_constants::fold(expression, 0)?.text();
+                (!text.contains('\0')).then(|| single_quoted(&text))
+            }
+            TemplatePart::Command(command) => {
+                (!command.contains('\0')).then(|| format!("\"$({command})\""))
+            }
         })
         .collect::<Option<Vec<_>>>()?;
     Some(words.join(""))
-}
-
-/// Fold only closed numeric expressions using Lucash's own arithmetic rules.
-/// Bound recursion; do not evaluate commands, variables or side effects.
-fn number(expression: &Expression, depth: usize) -> Option<String> {
-    if depth >= 64 {
-        return None;
-    }
-    if let Expression::Number(value) = expression {
-        return Some(value.clone());
-    }
-    if let Expression::Negate(operand) = expression {
-        return arithmetic::negate(&number(operand, depth + 1)?).ok();
-    }
-    let Expression::Binary {
-        operator,
-        left,
-        right,
-    } = expression
-    else {
-        return None;
-    };
-    if !operator.is_arithmetic() {
-        return None;
-    }
-    let left = number(left, depth + 1)?;
-    let right = number(right, depth + 1)?;
-    let Arithmetic::Number(value) =
-        arithmetic::arithmetic(*operator, Scalar::Number(&left), Scalar::Number(&right)).ok()?
-    else {
-        return None;
-    };
-    Some(value)
 }
 
 /// Refuse an attributed Bash variable rather than accidentally interpreting a

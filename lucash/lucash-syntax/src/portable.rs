@@ -15,7 +15,8 @@ use crate::{
     expression::{self, Expression, Operator},
     portable_check,
     portable_collisions::Metadata,
-    portable_loops, portable_substitutions,
+    portable_conditions, portable_constants, portable_loops, portable_prefix,
+    portable_substitutions,
     portable_values::{literal_text, rewrite_shebang},
     signature,
     translator::Translator,
@@ -68,7 +69,9 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     if original.clone().count() != translated.clone().count() {
         return Err(Error::at(1, "translation did not preserve source lines"));
     }
+    let prefix = portable_prefix::constants(source);
     let mut state = LowerState {
+        prefix: &prefix,
         quoted: &quoted,
         guards: &guards,
         loops: BTreeMap::new(),
@@ -80,6 +83,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
         result.push_str(&emitted);
     }
     let result = portable_loops::wrap(&result, &state.loops)?;
+    portable_substitutions::check(&result, &translator)?;
     portable_check::check(&result, &state.meta)?;
     Ok(result)
 }
@@ -102,6 +106,7 @@ pub(crate) fn check_reserved_at(text: &str, line: usize) -> Result<(), Error> {
 }
 
 struct LowerState<'state> {
+    prefix: &'state BTreeMap<usize, Expression>,
     quoted: &'state BTreeSet<usize>,
     guards: &'state BTreeMap<usize, String>,
     loops: BTreeMap<usize, String>,
@@ -153,7 +158,7 @@ impl LowerState<'_> {
         if lowered.contains("__lucash_type ") {
             return self.lower_locals(line, input, lowered);
         }
-        None
+        portable_conditions::lower(input, lowered)
     }
 
     fn lower_signature(&mut self, input: &str, lowered: &str) -> Option<String> {
@@ -173,7 +178,7 @@ impl LowerState<'_> {
 
     fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
         let declaration = declaration::parse(input)?;
-        let (is_array, bash) = declaration.portable_bash()?;
+        let (is_array, bash) = declaration.portable_bash(self.prefix.get(&line))?;
         if declaration.is_const() {
             self.meta
                 .const_lines
@@ -236,12 +241,14 @@ fn guards(contracts: &[Contract]) -> Result<BTreeMap<usize, String>, Error> {
             }
             let expression = expression::parse(&clause.expression)
                 .map_err(|_| Error::at(clause.line, "invalid contract expression"))?;
-            let test = string_test(&expression, contract).ok_or_else(|| {
-                Error::at(
-                    clause.line,
-                    "only string equality preconditions are supported by the Bash target",
-                )
-            })?;
+            let test = portable_constants::test(&expression)
+                .or_else(|| string_test(&expression, contract))
+                .ok_or_else(|| {
+                    Error::at(
+                        clause.line,
+                        "only string equality preconditions are supported by the Bash target",
+                    )
+                })?;
             let message = single_quoted(&format!(
                 "{}: requires {}",
                 contract.name, clause.expression

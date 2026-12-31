@@ -20,7 +20,7 @@ use crate::{
     portable_commands::{
         check_export, check_read_array, declared_targets, local_targets, unwrap_command,
     },
-    portable_substitutions,
+    portable_runtime_commands, portable_substitutions,
 };
 
 const MAX_SUBSTITUTION_DEPTH: usize = 32;
@@ -30,9 +30,6 @@ const MAX_SUBSTITUTION_DEPTH: usize = 32;
 /// lifetimes, local shadowing, array exports, and array writes to typed string
 /// variables.
 pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
-    if meta.const_lines.is_empty() && meta.array_names.is_empty() && meta.scalar_vars.is_empty() {
-        return Ok(());
-    }
     let options = ParserOptions::default();
     let Ok(program) = Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program() else {
         return Ok(());
@@ -129,6 +126,7 @@ impl<'meta> Checker<'meta> {
             let line = self.word_line(word);
             self.check_word_substitutions(&word.value, line)?;
             let (target_name, rest_index) = unwrap_command(command, &word.value);
+            portable_runtime_commands::check(&target_name, line)?;
             self.record_simple_effects(command, (&target_name, rest_index), line)?;
         }
         self.simple_items(command)

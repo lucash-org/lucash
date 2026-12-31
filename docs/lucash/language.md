@@ -270,13 +270,19 @@ The portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion
 (such as `string` and a `...rest: string[]` parameter), default and optional
 parameters, string typed declarations, string literal and simple interpolation
-values in `var` and `const`, immutable arrays of string literals,
-closed numeric constants (using Lucash arithmetic rather than Bash
-arithmetic), boolean constants, type aliases, and simple `for … of` and
+values (including ordinary Bash command substitutions checked for unsupported
+Lucash syntax) in `var` and `const`, immutable homogeneous scalar arrays, closed scalar expressions (using Lucash
+arithmetic and comparison rules rather than Bash arithmetic), null constants
+as zero-word arrays, type aliases, and simple `for … of` and
 `.each` loops over supported values. String equality and inequality
-preconditions over string parameters and literals remain explicit guards and
+preconditions over string parameters and literals, and closed boolean
+preconditions, remain explicit guards and
 stop the script with status 2 when violated. Standard Lucash shebangs become
-`#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten.
+`#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten. Before the first runtime
+command, mutable declaration or function, a bounded initial immutable declaration
+prefix can also fold references to prior closed constants and pure string/array
+methods (including map/filter/reduce/find/includes/join). This does not execute
+callbacks, shell commands or arbitrary functions during compilation.
 
 At generated declaration and loop bindings, a Bash guard refuses an existing
 attributed variable (such as an integer, array, case-transformed, readonly, or
@@ -301,7 +307,8 @@ constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
 literals, Lucash syntax or unparsable code inside command substitutions
 (`$( … )` or backticks, including unquoted heredocs and array subscripts),
 other contracts including `ensures`, nonconstant expressions requiring the
-runtime, Lucash expression conditions, method chains, block parameters,
+runtime, Lucash expression conditions that are not closed boolean expressions,
+method chains, native packed arena commands, block parameters,
 imports, packages, WASM, and `needs`. Use ordinary Bash conditions
 and commands in portable scripts. Do not use dynamic `eval` or `source` to load
 Lucash-only code; the target does not bundle or analyze arbitrary dynamically

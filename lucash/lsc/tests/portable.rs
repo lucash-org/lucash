@@ -200,7 +200,7 @@ printf '%s\n' "$half" "$negative" "$wide"
             "out=$(\n  const target: string = \"/safe\"\n  echo \"$target\"\n)\n",
             "const hosts: string[] = [\"a\"]\nexport \"hosts\"\n",
             "var x: string = \"a\"\nx=(1 2)\n",
-            "if (true) {\n  echo hello\n}\n",
+            "if (flag) {\n  echo hello\n}\n",
             "printf '%s' \"${value@J}\"\n",
         ] {
             let output = compile(source, &[]);
