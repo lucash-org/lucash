@@ -30,9 +30,14 @@ pub struct Each<'source> {
     rest: &'source str,
 }
 
-impl Each<'_> {
+impl<'source> Each<'source> {
+    /// Returns the loop variable name.
+    pub(crate) const fn name(&self) -> &'source str {
+        self.name
+    }
+
     /// Returns the declared name at the start of the receiver.
-    pub const fn values(&self) -> &str {
+    pub const fn values(&self) -> &'source str {
         self.values
     }
 

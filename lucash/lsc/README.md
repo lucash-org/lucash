@@ -17,4 +17,12 @@ lsc --ci --verify typed.lsh
 The [GitHub Action](../github-action/README.md) adds tracked-file discovery,
 annotations, and optional ShellCheck.
 
+Experimental standalone Bash output for supported forms (no Lucash runtime):
+
+```sh
+lsc --target bash script.lsh > script.sh && bash script.sh
+```
+
+Unsupported runtime features are rejected.
+
 Documentation: https://lucash.org

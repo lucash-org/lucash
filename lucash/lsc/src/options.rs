@@ -3,7 +3,7 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --target bash [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
 
 /// What one run of `lsc` checks.
 pub struct Options {
@@ -24,6 +24,8 @@ pub enum Check {
 pub enum Action {
     /// Check the files of the options.
     Check(Options),
+    /// Type-check one file and emit standalone Bash.
+    Compile(Options),
     /// Print the usage line to standard output.
     Help,
     /// Print the version line to standard output.
@@ -44,6 +46,7 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
             "--audit" => requested.set_mode(RequestedMode::Audit)?,
             "--ci" => requested.set_mode(RequestedMode::Ci)?,
             "--dialect" => requested.set_mode(RequestedMode::Dialect)?,
+            "--target" => requested.set_target(words.next().map(String::as_str))?,
             "--verify" => requested.verify = true,
             "--strict" => requested.raise_floor(Level::Strict),
             "--strong" => requested.raise_floor(Level::Strong),
@@ -79,14 +82,18 @@ enum RequestedMode {
     Audit,
     Ci,
     Dialect,
+    Bash,
 }
 
 impl Requested {
     fn set_mode(&mut self, mode: RequestedMode) -> Result<(), String> {
         if self.mode != RequestedMode::Normal && self.mode != mode {
-            return Err(String::from(
-                "lsc: --audit, --ci, and --dialect cannot be combined",
-            ));
+            let message = if self.mode == RequestedMode::Bash || mode == RequestedMode::Bash {
+                "lsc: --target bash cannot be combined with --audit, --ci, or --dialect"
+            } else {
+                "lsc: --audit, --ci, and --dialect cannot be combined"
+            };
+            return Err(String::from(message));
         }
         self.mode = mode;
         Ok(())
@@ -96,15 +103,38 @@ impl Requested {
         self.floor = Some(self.floor.unwrap_or(Level::Off).max(level));
     }
 
+    fn set_target(&mut self, name: Option<&str>) -> Result<(), String> {
+        if self.mode == RequestedMode::Bash {
+            return Err(String::from(
+                "lsc: --target cannot be specified more than once",
+            ));
+        }
+        match name {
+            Some("bash") => self.set_mode(RequestedMode::Bash),
+            Some(other) => Err(format!("lsc: unknown target \"{other}\"; use bash")),
+            None => Err(String::from(
+                "lsc: --target requires a target name; use bash",
+            )),
+        }
+    }
+
     fn action(self, environment_level: Option<&str>) -> Result<Action, String> {
         if self.paths.is_empty() {
             return Err(String::from(USAGE));
         }
+        if self.mode == RequestedMode::Bash && self.paths.len() != 1 {
+            return Err(String::from("lsc: --target bash requires exactly one file"));
+        }
         let check = self.check(environment_level)?;
-        Ok(Action::Check(Options {
+        let options = Options {
             check,
             paths: self.paths,
-        }))
+        };
+        Ok(if self.mode == RequestedMode::Bash {
+            Action::Compile(options)
+        } else {
+            Action::Check(options)
+        })
     }
 
     fn check(&self, environment_level: Option<&str>) -> Result<Check, String> {
@@ -126,8 +156,13 @@ impl Requested {
                     .to_owned(),
             ),
             RequestedMode::Audit => Ok(Check::Audit),
-            RequestedMode::Normal => {
+            RequestedMode::Normal | RequestedMode::Bash => {
                 let minimum = type_floor(environment_level, self.floor)?;
+                let minimum = if self.mode == RequestedMode::Bash {
+                    minimum.max(Level::Basic)
+                } else {
+                    minimum
+                };
                 if self.verify {
                     Ok(Check::Verify(minimum))
                 } else {

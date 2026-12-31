@@ -34,6 +34,13 @@ mod functions;
 mod module;
 mod parameters;
 mod parse_error;
+pub mod portable;
+mod portable_check;
+mod portable_collisions;
+mod portable_commands;
+mod portable_loops;
+mod portable_substitutions;
+mod portable_values;
 mod postfix;
 mod primary;
 mod quoted_lines;
@@ -98,6 +105,10 @@ mod needs_tests;
 mod nested_call_tests;
 #[cfg(test)]
 mod operator_tests;
+#[cfg(test)]
+mod portable_check_tests;
+#[cfg(test)]
+mod portable_tests;
 #[cfg(test)]
 mod quoted_lines_tests;
 #[cfg(test)]

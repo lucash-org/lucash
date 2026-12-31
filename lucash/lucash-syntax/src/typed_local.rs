@@ -31,6 +31,16 @@ pub struct TypedLocal<'source> {
 }
 
 impl TypedLocal<'_> {
+    /// Returns the declared variable name.
+    pub(crate) const fn name(&self) -> &str {
+        self.name
+    }
+
+    /// Returns whether this declaration uses `readonly`.
+    pub(crate) const fn is_readonly(&self) -> bool {
+        self.keyword.len() == 8
+    }
+
     /// Returns the bash line.
     ///
     /// A declaration with a value of text gives the value to
@@ -58,6 +68,25 @@ impl TypedLocal<'_> {
             |value| format!("{} {}={value}", self.keyword, self.name),
         );
         format!("{}{command}; {}", self.indent, self.type_call())
+    }
+
+    /// The ordinary Bash declaration, when no value conversion is necessary.
+    pub(crate) fn portable_bash(&self) -> Option<String> {
+        if self.type_text != "string"
+            || self.value.is_some_and(|value| {
+                value.starts_with('(')
+                    || !is_one_word(value)
+                    || crate::portable_values::reads_status(value)
+            })
+        {
+            return None;
+        }
+        let command = self.value.map_or_else(
+            || format!("{} {}", self.keyword, self.name),
+            |value| format!("{} {}={value}", self.keyword, self.name),
+        );
+        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
+        Some(format!("{}{guarded}", self.indent))
     }
 
     fn type_call(&self) -> String {

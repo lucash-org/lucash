@@ -249,4 +249,19 @@ mod tests {
             String::from_utf8_lossy(&output.stdout).contains("function `g` has no typed signature")
         );
     }
+    #[test]
+    fn portable_target_and_ci_modes_cannot_be_combined_in_either_order() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("script"), "echo ok\n").unwrap();
+        for flag in ["--audit", "--ci", "--dialect"] {
+            for args in [
+                ["--target", "bash", flag, "script"],
+                [flag, "--target", "bash", "script"],
+            ] {
+                let (status, output) = check(&dir, &args);
+                assert_eq!(status, Some(2), "{output}");
+                assert!(output.contains("cannot be combined"), "{output}");
+            }
+        }
+    }
 }
