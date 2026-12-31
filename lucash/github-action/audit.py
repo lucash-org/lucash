@@ -1,18 +1,14 @@
 """Read-only, Git-index-based shell discovery and CI reporting."""
 
-import fnmatch
 import json
 import os
 from pathlib import Path
-import re
-import shlex
 import shutil
-import stat
 import subprocess
 import sys
 
-SHELLS = {"bash": "bash", "sh": "sh", "dash": "dash", "lucash": "lucash"}
-SUFFIXES = {".sh", ".bash", ".lsh"}
+from discovery import discover
+from reporting import annotation, escape, lsc_findings
 
 
 def command(args, root):
@@ -22,151 +18,86 @@ def command(args, root):
     )
 
 
-def escape(value, property_value=False):
-    text = str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    if property_value:
-        text = text.replace(":", "%3A").replace(",", "%2C")
-    return text
-
-
-def annotation(kind, message, path=None, line=None, column=None):
-    props = {}
-    if path is not None:
-        props["file"] = path
-    if line is not None:
-        props["line"] = line
-    if column is not None:
-        props["col"] = column
-    prefix = ",".join(f"{key}={escape(value, True)}" for key, value in props.items())
-    print(f"::{kind}{' ' + prefix if prefix else ''}::{escape(message)}")
-
-
-def shebang(first):
-    if not first.startswith("#!"):
-        return None
-    try:
-        words = shlex.split(first[2:].strip())
-    except ValueError:
-        return ""
-    if not words:
-        return ""
-    interpreter = Path(words[0]).name
-    if interpreter == "env":
-        i = 1
-        while i < len(words):
-            word = words[i]
-            if word in {"-u", "--unset", "-C", "--chdir"}:
-                i += 2
-                continue
-            if word.startswith("-") or "=" in word:
-                i += 1
-                continue
-            interpreter = Path(word).name
-            break
-        else:
-            return ""
-    return SHELLS.get(interpreter, "")
-
-
-def candidate(path):
-    with path.open("rb") as stream:
-        first = stream.readline(4096).decode("utf-8", errors="replace")
-    dialect = shebang(first)
-    if dialect == "":
-        return None
-    if dialect:
-        return dialect
-    if path.suffix.lower() in SUFFIXES:
-        return "lucash" if path.suffix.lower() == ".lsh" else "bash"
-    return None
-
-
-def discover(root, excludes):
-    result = subprocess.run(
-        ["git", "ls-files", "--cached", "-z"], cwd=root,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=30,
-    )
-    for name in sorted(set(result.stdout.split(b"\0")) - {b""}):
-        relative = os.fsdecode(name)
-        path = root / relative
-        if any(fnmatch.fnmatchcase(relative, pattern) for pattern in excludes):
-            continue
-        try:
-            if not stat.S_ISREG(path.lstat().st_mode) or not path.resolve().is_relative_to(root):
-                continue
-        except FileNotFoundError:
-            continue
-        dialect = candidate(path)
-        if dialect:
-            relative.encode("utf-8", errors="strict")
-            yield relative, dialect
-
-
-def lsc_findings(result, relative, verify):
-    unavailable = False
-    pattern = re.compile(r"(?:(\d+):(\d+): )?(error|note): (.*)", re.DOTALL)
-    for line in result.stdout.splitlines():
-        prefix = relative + ":"
-        if line.startswith(prefix):
-            match = pattern.fullmatch(line[len(prefix):].lstrip())
-            if match:
-                row, column, kind, message = match.groups()
-                if verify and "verification skipped: z3 not found or unavailable" in message:
-                    unavailable = True
-                    kind = "error"
-                annotation("error" if kind == "error" else "notice", message, relative, row, column)
-                continue
-        annotation("notice", line, relative)
-    if result.stderr:
-        annotation("error" if result.returncode else "notice", result.stderr.strip(), relative)
-    if result.returncode and not (result.stdout or result.stderr):
-        annotation("error", f"lsc exited with status {result.returncode}", relative)
-    return result.returncode != 0 or unavailable
-
-
 def shellcheck_file(root, relative, dialect):
     result = command(
-        ["shellcheck", "--norc", "--format=json", f"--shell={dialect}", "--", relative], root,
+        ["shellcheck", "--norc", "--format=json1", f"--shell={dialect}", "--", relative], root,
     )
+    blocking = False
     try:
-        items = json.loads(result.stdout)
+        items = json.loads(result.stdout)["comments"]
         if not isinstance(items, list):
             raise ValueError("expected a list of findings")
         for item in items:
-            annotation(
-                "error" if item["level"] == "error" else "warning",
-                f'SC{item["code"]}: {item["message"]}', relative, item["line"], item["column"],
-            )
+            code = item["code"]
+            if code == 1091:
+                # Reporting a source we deliberately did not follow is a
+                # coverage notice; tracked files are audited independently.
+                kind = "notice"
+            else:
+                blocking = True
+                kind = "error" if item["level"] == "error" else "warning"
+            annotation(kind, f'SC{code}: {item["message"]}', relative, item["line"], item["column"])
     except (ValueError, TypeError, KeyError):
         annotation("error", "ShellCheck returned an invalid diagnostic report", relative)
         return True
     if result.stderr:
         annotation("error" if result.returncode else "notice", result.stderr.strip(), relative)
-    if result.returncode not in (0, 1):
+    if result.returncode not in (0, 1) or (result.returncode and not items):
         annotation("error", f"ShellCheck exited with status {result.returncode}", relative)
-    return result.returncode != 0
+        return True
+    return blocking or bool(result.returncode and result.stderr)
+
+
+def audit_file(root, binary, relative, dialect, flags, verify, shellcheck):
+    result = command([binary, *flags, "--", relative], root)
+    failed = lsc_findings(result, relative, verify)
+    if not shellcheck:
+        return failed, 0
+    classified = command([binary, "--dialect", "--", relative], root)
+    actual = classified.stdout.strip()
+    if classified.returncode or actual not in ("bash", "lucash"):
+        annotation("error", "lsc could not classify script for ShellCheck", relative)
+        return True, 0
+    if actual == "lucash" or dialect == "lucash":
+        annotation("notice", "ShellCheck skipped: Lucash-only dialect; lsc checked source", relative)
+        return failed, 0
+    return shellcheck_file(root, relative, dialect) or failed, 1
 
 
 def audit(root, binary, excludes, verify, shellcheck, level):
     files = list(discover(root, excludes))
+    flags = ["--ci", "--level", level]
+    if verify:
+        flags.append("--verify")
     failed = False
     shellchecked = 0
-    for relative, shebang_dialect in files:
-        flags = ["--ci", "--level", level]
-        if verify:
-            flags.append("--verify")
-        result = command([binary, *flags, "--", relative], root)
-        failed |= lsc_findings(result, relative, verify)
-        if shellcheck and shebang_dialect != "lucash":
-            classified = command([binary, "--dialect", "--", relative], root)
-            if classified.returncode or classified.stdout.strip() not in ("bash", "lucash"):
-                annotation("error", "lsc could not classify script for ShellCheck", relative)
-                failed = True
-            elif classified.stdout.strip() == "bash":
-                shellchecked += 1
-                failed |= shellcheck_file(root, relative, shebang_dialect)
-    print(f"Lucash checked {len(files)} tracked shell file(s); ShellCheck checked {shellchecked}.")
+    processed = 0
+    for relative, dialect in files:
+        if dialect is None:
+            failed = True
+            continue
+        try:
+            file_failed, checked = audit_file(root, binary, relative, dialect, flags, verify, shellcheck)
+            failed |= file_failed
+            shellchecked += checked
+            processed += 1
+        except subprocess.TimeoutExpired:
+            annotation("error", "Static checker timed out; continuing with remaining files", relative)
+            failed = True
+        except OSError as error:
+            annotation("error", f"Static checker could not run: {error}", relative)
+            failed = True
+    print(f"Lucash checked {processed} tracked shell file(s) ({len(files)} discovered); ShellCheck checked {shellchecked}.")
     return int(failed)
+
+
+def check_solver(root):
+    result = subprocess.run(
+        ["z3", "-in", "-smt2"], cwd=root, input="(check-sat)\n", text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=10,
+    )
+    if result.returncode or result.stdout.strip() != "sat":
+        raise ValueError("Z3 verification requested but solver health check failed")
 
 
 def boolean(name):
@@ -192,6 +123,8 @@ def main():
     for requested, tool in [(verify, "z3"), (shellcheck, "shellcheck")]:
         if requested and not shutil.which(tool):
             raise ValueError(f"{tool} was requested but is not installed on PATH")
+    if verify:
+        check_solver(root)
     excludes = [line.strip() for line in os.environ.get("AUDIT_EXCLUDE", "").splitlines() if line.strip()]
     return audit(root, binary, excludes, verify, shellcheck, level)
 

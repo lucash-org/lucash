@@ -1,5 +1,6 @@
 """Integration tests using a real lsc and isolated Git fixture repositories."""
 
+from contextlib import redirect_stdout
 import hashlib
 import io
 import os
@@ -91,7 +92,8 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(1, result.returncode, result.stdout)
         self.assertIn("SC2086", result.stdout)
         self.assertIn("ShellCheck checked 1", result.stdout)
-        self.assertNotIn("file=typed.sh", result.stdout)
+        self.assertIn("::notice file=typed.sh::typed.sh: ShellCheck skipped", result.stdout)
+        self.assertNotIn("::error file=typed.sh", result.stdout)
 
     @unittest.skipUnless(shutil.which("z3"), "Z3 not installed")
     def test_optional_verify_proves_and_refutes(self):
@@ -193,13 +195,93 @@ class ActionTests(unittest.TestCase):
             else:
                 raise subprocess.CalledProcessError(1, args)
 
-        with patch.object(install, "run", side_effect=download_or_fail):
+        with patch.object(install, "run", side_effect=download_or_fail), patch.object(install.subprocess, "check_output", return_value="a" * 40):
             with self.assertRaises(subprocess.CalledProcessError):
                 install.release("v9.8.7", temporary)
         self.assertEqual(("gh", "attestation", "verify"), calls[1][:3])
         self.assertIn(install.WORKFLOW, calls[1])
         self.assertIn("--deny-self-hosted-runners", calls[1])
+        self.assertIn("refs/tags/v9.8.7", calls[1])
+        self.assertIn("a" * 40, calls[1])
         self.assertFalse((temporary / "lsc").exists())
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_shellcheck_sources_are_visible_and_posix_has_a_valid_safe_fix(self):
+        self.file("main.sh", "#!/bin/bash\nsource ./lib.sh\n")
+        self.file("lib.sh", "#!/bin/bash\necho ok\n")
+        self.file("posix.sh", "#!/bin/sh\nf() ( x=1; echo \"$x\"; )\nf\n")
+        good = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(0, good.returncode, good.stdout)
+        self.assertIn("SC1091", good.stdout)
+        self.assertIn("::notice file=main.sh", good.stdout)
+        self.file("posix.sh", "#!/bin/sh\nf() { x=1; echo \"$x\"; }\nf\n")
+        bad = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(1, bad.returncode, bad.stdout)
+        self.assertIn("subshell function body in POSIX sh", bad.stdout)
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_type_directive_alone_cannot_hide_bash_from_shellcheck(self):
+        self.file("bypass.sh", "#!/bin/bash\n# typed: nonsense\nvalue='a b'; echo $value\n")
+        result = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("SC2086", result.stdout)
+        self.assertIn("ShellCheck checked 1", result.stdout)
+
+    def test_wrapper_and_malformed_shebangs_are_checked_and_skips_visible(self):
+        for i, sb in enumerate(["#!/bin/busybox sh", "#!/usr/bin/with-contenv bash",
+                                "#!/usr/bin/env -Sbash", "#!/usr/bin/env -S 'bash -e'",
+                                "#!/bin/bash '", "#!"]):
+            self.file(f"bad{i}.sh", sb + "\ncp $src /tmp\n")
+        self.file("not-shell.sh", "#!/usr/bin/env python3\nprint('not shell')\n")
+        result = self.run_action()
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("checked 6 tracked shell", result.stdout)
+        self.assertEqual(6, result.stdout.count("[unsafe-split]"))
+        self.assertIn("Skipping file with an explicit unsupported interpreter", result.stdout)
+        self.assertIn("Malformed shebang", result.stdout)
+
+    def test_every_finding_keeps_file_location_in_message(self):
+        for i in range(15):
+            self.file(f"bad{i}.sh", "cp $src /tmp\n")
+        result = self.run_action()
+        self.assertEqual(1, result.returncode)
+        for i in range(15):
+            self.assertIn(f"::bad{i}.sh:1:", result.stdout)
+
+    def test_checker_timeout_does_not_prevent_later_files(self):
+        self.file("a.sh", "echo a\n")
+        self.file("b.sh", "echo b\n")
+        calls = []
+        def fake_command(args, root):
+            calls.append(args[-1])
+            if args[-1] == "a.sh":
+                raise subprocess.TimeoutExpired(args, 120)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        log = io.StringIO()
+        with patch.object(audit, "command", side_effect=fake_command), redirect_stdout(log):
+            self.assertEqual(1, audit.audit(self.root, str(BINARY), [], False, False, "basic"))
+        self.assertEqual(["a.sh", "b.sh"], calls)
+        self.assertIn("timed out", log.getvalue())
+
+    def test_solver_health_check_rejects_broken_installed_solver(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        z3 = tools / "z3"
+        z3.write_text("#!/bin/sh\nexit 1\n")
+        z3.chmod(0o755)
+        self.file("script.sh", "echo ok\n")
+        result = self.run_action(AUDIT_VERIFY="true", PATH=f"{tools}:{os.environ['PATH']}")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("solver health check failed", result.stdout)
+
+    def test_typed_scope_regression_and_genuine_loop_hazard(self):
+        self.file("typed.sh", "var total: number = 0\nfunction bump() {\n  var step: number = 1\n  step=2\n  total=5\n}\nbump\n")
+        safe = self.run_action()
+        self.assertEqual(0, safe.returncode, safe.stdout)
+        self.file("loop.lsh", "function f() {\n  const xs: string[] = [\"a\"]\n  for (const x of xs) {\n    echo \"$x\"\n  }\n}\n")
+        unsafe = self.run_action()
+        self.assertEqual(1, unsafe.returncode, unsafe.stdout)
+        self.assertIn("[missing-local] `x`", unsafe.stdout)
 
 
 if __name__ == "__main__":

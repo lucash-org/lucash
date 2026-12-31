@@ -48,6 +48,14 @@ def extract_lsc(archive, destination):
     destination.chmod(0o755)
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as data:
+        for chunk in iter(lambda: data.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def release(version, temporary):
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?", version):
         raise ValueError("version must be source or an exact vMAJOR.MINOR.PATCH tag")
@@ -59,12 +67,18 @@ def release(version, temporary):
     fields = checksum.read_text(encoding="ascii").split()
     if not fields or not re.fullmatch("[a-fA-F0-9]{64}", fields[0]):
         raise ValueError("Invalid published SHA-256")
-    with archive.open("rb") as data:
-        digest = hashlib.file_digest(data, "sha256").hexdigest()
+    digest = sha256_file(archive)
     if digest.lower() != fields[0].lower():
         raise ValueError("Lucash release checksum mismatch")
+    digest = subprocess.check_output(
+        ["gh", "api", f"repos/{REPOSITORY}/commits/{version}", "--jq", ".sha"],
+        text=True, timeout=30,
+    ).strip()
+    if not re.fullmatch(r"[a-f0-9]{40}", digest):
+        raise ValueError("Release tag did not resolve to a commit SHA")
     run("gh", "attestation", "verify", str(archive), "--repo", REPOSITORY,
-        "--signer-workflow", WORKFLOW, "--deny-self-hosted-runners")
+        "--signer-workflow", WORKFLOW, "--source-ref", f"refs/tags/{version}",
+        "--source-digest", digest, "--deny-self-hosted-runners")
     binary = temporary / "lsc"
     extract_lsc(archive, binary)
     actual = subprocess.check_output([binary, "--version"], text=True, timeout=30, env=checker_environment()).strip()

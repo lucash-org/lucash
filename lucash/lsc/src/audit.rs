@@ -13,11 +13,35 @@ use crate::{
 };
 
 pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
+    check_with_scope(file, source, None)
+}
+
+/// Audit the production lowering, recognizing generated declarations only.
+pub fn check_lowered(file: &str, source: &str, lowered: &str) -> Vec<Diagnostic> {
+    let changed = source
+        .lines()
+        .zip(lowered.lines())
+        .enumerate()
+        .filter_map(|(index, (before, after))| {
+            (before != after
+                && !before.contains("__lucash_declare")
+                && !before.contains("__lucash_type"))
+            .then_some(index + 1)
+        })
+        .collect::<BTreeSet<_>>();
+    check_with_scope(file, lowered, Some(&changed))
+}
+
+fn check_with_scope(
+    file: &str,
+    source: &str,
+    generated: Option<&BTreeSet<usize>>,
+) -> Vec<Diagnostic> {
     let program = match parse(source) {
         Ok(program) => program,
         Err(error) => return vec![Diagnostic::in_file(file, error.to_string())],
     };
-    let mut errors = scope::check(file, &program);
+    let mut errors = scope::check(file, &program, generated);
     let found = calls::walk(&program);
     for command in &found.commands {
         errors.extend(command_errors(file, command));

@@ -33,19 +33,17 @@ runs:
       id: install
       shell: bash
       env:
-        ACTION_DIRECTORY: ${{ github.action_path }}
         LSC_VERSION: ${{ inputs.version }}
         LSC_PATH: ${{ inputs.lsc-path }}
         GH_TOKEN: ${{ inputs.lsc-path == '' && inputs.version != 'source' && github.token || '' }}
-      run: python3 -B "$ACTION_DIRECTORY/install.py"
+      run: python3 -B "$GITHUB_ACTION_PATH/install.py"
     - name: Audit tracked shell scripts
       shell: bash
       env:
-        ACTION_DIRECTORY: ${{ github.action_path }}
         LSC_BINARY: ${{ steps.install.outputs.binary }}
         AUDIT_EXCLUDE: ${{ inputs.exclude }}
         AUDIT_DIRECTORY: ${{ inputs.working-directory }}
         AUDIT_VERIFY: ${{ inputs.verify }}
         AUDIT_SHELLCHECK: ${{ inputs.shellcheck }}
         AUDIT_LEVEL: ${{ inputs.level }}
-      run: python3 -B "$ACTION_DIRECTORY/audit.py"
+      run: python3 -B "$GITHUB_ACTION_PATH/audit.py"

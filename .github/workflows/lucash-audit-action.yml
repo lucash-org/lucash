@@ -2,16 +2,20 @@ name: Lucash audit action
 on:
   pull_request:
     paths:
-      - "lucash/github-action/**"
-      - "lucash/lsc/**"
-      - "lucash/lucash-syntax/**"
+      - "lucash/**"
+      - "brush-parser/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/lucash-audit-action.yml"
   push:
     branches: [main]
     paths:
-      - "lucash/github-action/**"
-      - "lucash/lsc/**"
-      - "lucash/lucash-syntax/**"
+      - "lucash/**"
+      - "brush-parser/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/lucash-audit-action.yml"
 permissions:
   contents: read

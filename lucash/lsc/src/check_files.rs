@@ -15,7 +15,7 @@ pub fn check_files(
     let mut status = 0;
     let mut solver = verify_solver::Solver::default();
     for path in &options.paths {
-        match std::fs::read_to_string(path) {
+        match read(&options.check, path) {
             Ok(source) => {
                 if matches!(options.check, Check::Dialect) {
                     let _ = writeln!(output, "{}", ci_check::dialect(path, &source));
@@ -33,6 +33,14 @@ pub fn check_files(
         }
     }
     status
+}
+
+fn read(check: &Check, path: &str) -> std::io::Result<String> {
+    if matches!(check, Check::Ci(..) | Check::Dialect) {
+        crate::read_source::regular(path)
+    } else {
+        std::fs::read_to_string(path)
+    }
 }
 
 fn check_file(

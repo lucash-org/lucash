@@ -31,42 +31,54 @@ lockfile, not code in the repository being audited. This is intentionally
 slower than downloading an official binary. After a release containing
 `lsc --ci` and `lsc --dialect` is published, set `version` to its exact
 `vMAJOR.MINOR.PATCH` tag. The action validates its SHA-256, GitHub build
-provenance from Lucash's release workflow on GitHub-hosted runners, and
-executable version before use. It fails if verification fails. The currently
+provenance from Lucash's release workflow on GitHub-hosted runners, bound
+to the requested tag ref and resolved commit, and the executable version
+before use. A rebuild attested only from another ref is rejected; use a
+tag-run attestation. It fails if verification fails. The currently
 released 0.10.0 checker does not have these new CLI modes.
 
 ## What is checked
 
 - Git-tracked regular files with `.sh`, `.bash` or `.lsh` extensions, plus
   extensionless (or differently named) scripts with a supported shell shebang:
-  Bash, sh, dash and Lucash, including common `/usr/bin/env` forms. A
-  non-supported interpreter shebang (Python, zsh, fish, etc.) is not treated
-  as Bash. Untracked files, symlinks, submodules and missing sparse-checkout
+  Bash, sh, dash, ash and Lucash, including common `/usr/bin/env`, BusyBox
+  and with-contenv forms. A malformed shebang falls back to a shell
+  extension. An explicit unsupported interpreter (Python, zsh, fish, etc.)
+  is not treated as Bash; skips on shell-extension files are visible as
+  notices. Untracked files, symlinks, submodules and missing sparse-checkout
   files are not scanned. A script without an identifying extension or
   shebang cannot be reliably discovered.
 - `lsc --ci` audits Bash hazards and type-checks original source with a
   minimum of basic (including explicit `# typed: off` files). It audits
   Lucash forms through the existing Bash lowering; on rewritten lines,
   audit annotations point at the source line, not an invented column.
-  Non-executable `.d.lsh` declaration files are checked as declarations only.
+  Non-executable `.d.lsh` files are checked as declarations only. Correct
+  typed declarations count in their actual scope. Lucash loop iterators
+  still have Bash dynamic scope; declare them local in functions when
+  appropriate. POSIX sh can isolate temporary writes in a subshell function.
 - `shellcheck: "true"` adds ShellCheck for ordinary Bash/sh scripts only.
-  `lsc --dialect` identifies Lucash by extension, explicit directive/shebang,
-  or parser-backed translation, including typed `.sh` files. ShellCheck
-  cannot parse Lucash-only syntax. ShellCheck runs with `--norc`, without
-  external-source following; inline ShellCheck directives still apply.
-  Scripts with dynamically sourced code or shell embedded in other files
-  are not recursively discovered.
-- `verify: "true"` also runs the existing verifier using Z3; unsupported
-  proof obligations are reported as notes, not claims of proof.
+  `lsc --dialect` identifies Lucash by extension, explicit shebang, or
+  actual parsed Lucash syntax, including typed `.sh` files. A `# typed:`
+  directive alone does not disable ShellCheck. Skips are visible. ShellCheck
+  runs with `--norc`, without external-source following; inline ShellCheck
+  directives still apply. The SC1091 not-followed-source finding is a
+  visible coverage notice, not a failure by itself. Tracked source files
+  are audited independently. Other ShellCheck findings remain blocking.
+- `verify: "true"` also runs the verifier using Z3 and checks the solver
+  health. Unsupported proof obligations are reported as notes, not claims
+  of proof. Unavailable or inconclusive solver responses fail the Action.
 
-Errors are GitHub file/line annotations and fail the step. All discovered
-files are checked even when an earlier file has findings. ShellCheck
-findings fail the step when enabled, per ShellCheck's exit status. A
+Errors are GitHub file/line annotations and fail the step. Locations are
+also in log messages, beyond the annotation display limit. All discovered
+files are attempted even if an earlier one has findings or times out. A
 repository containing no discoverable scripts passes and reports zero.
-No script or shell substitution is executed. This is static analysis,
-not a sandbox or a guarantee of runtime behavior. Run on unprivileged
+No script or shell substitution is executed. The analyzer may read imported
+regular files, declaration files and project metadata; CI inputs and source
+dependency reads are bounded to 16 MiB. This is static analysis, not a
+sandbox or a guarantee of runtime behavior. Run on unprivileged ephemeral
 pull request workflows without secrets; do not use `pull_request_target`
 to audit untrusted pull requests.
+
 
 ## Inputs
 
@@ -80,7 +92,7 @@ to audit untrusted pull requests.
 | `shellcheck` | `false` | Also run ShellCheck (install it on the runner if absent) |
 | `verify` | `false` | Enable Z3 verification (install Z3 on the runner if absent) |
 
-Python 3.11+ and Git are required. Source mode needs Rustup/Cargo; GitHub
+Python 3.10+ and Git are required. Source mode needs Rustup/Cargo; GitHub
 hosted Linux/macOS images include them. Release mode needs the GitHub CLI
 and supports Linux/macOS on x86-64 and ARM64. Optional tools are never
 silently skipped when requested. The action does not publish anything.
