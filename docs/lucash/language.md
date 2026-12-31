@@ -266,7 +266,16 @@ for (const host of hosts) {
 lsc --target bash greet.lsh > greet.sh && bash greet.sh
 ```
 
-The portable target shares the Lucash translator and expression parser. It
+An explicit alternative is `lsc --target bash --erase-types FILE`. It checks
+the **original** source first (including optional `--verify`), then omits
+runtime contract enforcement and supported primitive argument/assignment type
+checks and conversions. Raw Bash values are retained; invalid inputs may run
+and conversions such as trimming may differ even on valid inputs. Do not
+rely on erased contracts as authorization or other production guards; write
+those guards in ordinary Bash. This option is never implicit. Unsupported
+expressions, native packed arenas, WASM and module operations still fail closed.
+
+The default portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion
 (such as `string` and a `...rest: string[]` parameter), default and optional
 parameters, string/any/unknown scalar typed declarations and literal readonly number, integer and boolean bindings, string literal and simple interpolation

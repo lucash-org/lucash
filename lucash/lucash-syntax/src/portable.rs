@@ -10,17 +10,9 @@ use std::{
 };
 
 use crate::{
-    contract::{self, ClauseKind, Contract},
-    declaration::{self, single_quoted},
-    expression::{self, Expression, Operator},
-    portable_check,
-    portable_collisions::Metadata,
-    portable_conditions, portable_constants, portable_loops, portable_prefix,
-    portable_substitutions,
-    portable_values::{literal_text, rewrite_shebang},
-    signature,
-    translator::Translator,
-    type_alias, typed_local,
+    contract, declaration, portable_check, portable_collisions::Metadata, portable_conditions,
+    portable_guards, portable_loops, portable_prefix, portable_substitutions,
+    portable_values::rewrite_shebang, signature, translator::Translator, type_alias, typed_local,
 };
 
 /// An error with the source line and a reason that Bash cannot represent it.
@@ -49,9 +41,39 @@ impl Error {
     }
 }
 
+/// Whether generated code retains supported runtime checks.
+#[derive(Clone, Copy, Default)]
+pub enum RuntimeChecks {
+    /// Preserve supported checks and reject unsupported conversions.
+    #[default]
+    Preserve,
+    /// Omit runtime type and contract validation explicitly.
+    Erase,
+}
+
+impl RuntimeChecks {
+    /// Returns whether the caller chose runtime erasure.
+    pub const fn erased(self) -> bool {
+        matches!(self, Self::Erase)
+    }
+}
+
 /// Emits standalone Bash for the supported subset, or rejects an unsupported
 /// form. The caller must type-check the original source before publishing it.
 pub fn transpile(source: &str) -> Result<String, Error> {
+    transpile_mode(source, RuntimeChecks::Preserve)
+}
+
+/// Emits standalone Bash with explicit type and contract erasure.
+/// The caller must type-check the original, unmodified source first.
+/// Runtime validation and conversion of annotated inputs are not retained.
+pub fn transpile_erased(source: &str) -> Result<String, Error> {
+    crate::portable_reserved::check_reserved(source)?;
+    let erased = crate::portable_erase::contracts(source)?;
+    transpile_mode(&erased, RuntimeChecks::Erase)
+}
+
+fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> {
     crate::portable_reserved::check_reserved(source)?;
     let mut translator = Translator::default();
     let bash = translator.translate(source);
@@ -63,7 +85,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
             contract.translates() && !quoted.contains(&contract.line.saturating_sub(1))
         })
         .collect::<Vec<_>>();
-    let guards = guards(&contracts)?;
+    let guards = portable_guards::guards(&contracts)?;
     let original = source.split_inclusive('\n');
     let translated = bash.split_inclusive('\n');
     if original.clone().count() != translated.clone().count() {
@@ -72,6 +94,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     let prefix = portable_prefix::constants(source, &bash);
     let scopes = portable_loops::text_scopes(source, &bash, &prefix);
     let mut state = LowerState {
+        checks,
         scopes: &scopes,
         prefix: &prefix,
         quoted: &quoted,
@@ -91,6 +114,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
 }
 
 struct LowerState<'state> {
+    checks: RuntimeChecks,
     scopes: &'state BTreeMap<usize, BTreeSet<String>>,
     prefix: &'state portable_prefix::Prefix,
     quoted: &'state BTreeSet<usize>,
@@ -153,10 +177,15 @@ impl LowerState<'_> {
 
     fn lower_signature(&mut self, input: &str, lowered: &str) -> Option<String> {
         let signature = signature::parse(input).or_else(|| signature::parse_head(input))?;
-        if lowered.matches("__lucash_").count() != 1 {
+        let supported = if self.checks.erased() {
+            signature.to_bash() == lowered.trim_end_matches('\n')
+        } else {
+            lowered.matches("__lucash_").count() == 1
+        };
+        if !supported {
             return None;
         }
-        let bash = signature.portable_bash()?;
+        let bash = signature.portable_bash(self.checks)?;
         for name in signature.parameter_names() {
             self.meta.param_names.insert(name.to_owned());
         }
@@ -168,14 +197,14 @@ impl LowerState<'_> {
 
     fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
         let declaration = declaration::parse(input)?;
-        let (is_array, bash) = declaration.portable_bash(self.prefix.get(line))?;
+        let (is_array, bash) = declaration.portable_bash(self.prefix.get(line), self.checks)?;
         if declaration.is_const() {
             self.meta
                 .const_lines
                 .entry(line)
                 .or_default()
                 .insert(declaration.name().to_owned());
-        } else if declaration.type_text() == "string" {
+        } else if !is_array && (declaration.type_text() == "string" || self.checks.erased()) {
             self.meta.scalar_vars.insert(declaration.name().to_owned());
         }
         if is_array {
@@ -195,7 +224,7 @@ impl LowerState<'_> {
             .iter()
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
-                let bash = declaration.portable_bash()?;
+                let bash = declaration.portable_bash(self.checks)?;
                 names.push(declaration.name().to_owned());
                 if declaration.is_readonly() {
                     readonly_names.push(declaration.name().to_owned());
@@ -217,74 +246,4 @@ impl LowerState<'_> {
         }
         Some(typed_local::apply(input, &replacements))
     }
-}
-
-fn guards(contracts: &[Contract]) -> Result<BTreeMap<usize, String>, Error> {
-    let mut guards = BTreeMap::new();
-    for contract in contracts {
-        for clause in &contract.clauses {
-            if clause.kind == ClauseKind::Ensures {
-                return Err(Error::at(
-                    clause.line,
-                    "ensures requires the Lucash runtime",
-                ));
-            }
-            let expression = expression::parse(&clause.expression)
-                .map_err(|_| Error::at(clause.line, "invalid contract expression"))?;
-            let test = portable_constants::test(&expression)
-                .or_else(|| string_test(&expression, contract))
-                .ok_or_else(|| {
-                    Error::at(
-                        clause.line,
-                        "only string equality preconditions are supported by the Bash target",
-                    )
-                })?;
-            let message = single_quoted(&format!(
-                "{}: requires {}",
-                contract.name, clause.expression
-            ));
-            guards.insert(
-                clause.line,
-                format!("  {test} || {{ builtin printf '%s\\n' {message} >&2; builtin exit 2; }}"),
-            );
-        }
-    }
-    Ok(guards)
-}
-
-fn string_test(expression: &Expression, contract: &Contract) -> Option<String> {
-    let Expression::Binary {
-        operator,
-        left,
-        right,
-    } = expression
-    else {
-        return None;
-    };
-    let op = if *operator == Operator::Equal {
-        "="
-    } else if *operator == Operator::NotEqual {
-        "!="
-    } else {
-        return None;
-    };
-    let left = string_word(left, contract)?;
-    let right = string_word(right, contract)?;
-    Some(format!("builtin test {left} {op} {right}"))
-}
-
-fn string_word(expression: &Expression, contract: &Contract) -> Option<String> {
-    if let Some(text) = literal_text(expression) {
-        return Some(text);
-    }
-    let Expression::Name(name) = expression else {
-        return None;
-    };
-    contract
-        .parameters
-        .iter()
-        .any(|parameter| {
-            parameter.name == *name && parameter.type_name == "string" && !parameter.rest
-        })
-        .then(|| format!("\"${{{name}}}\""))
 }

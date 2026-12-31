@@ -91,7 +91,6 @@ impl Signature<'_> {
             .collect()
     }
 
-    /// Returns each parameter as a parameter of a contract.
     pub fn contract_parameters(&self) -> Vec<crate::contract::ContractParameter> {
         self.parameters
             .iter()
@@ -112,19 +111,13 @@ impl Signature<'_> {
         if self.parameters.is_empty() {
             return String::new();
         }
-        let bindings: Vec<String> = self
-            .parameters
-            .iter()
-            .zip(1..)
-            .map(|(parameter, position)| parameter.to_binding(position))
-            .collect();
         let checks: String = self
             .parameters
             .iter()
             .zip(1..)
             .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
             .collect();
-        format!("local {};{checks}", bindings.join(" "))
+        format!("{};{checks}", self.binding_command())
     }
 
     /// Returns the bash line that opens the function and binds each parameter
@@ -146,16 +139,17 @@ impl Signature<'_> {
         )
     }
 
-    /// Emits the signature for a portable Bash function when it does not need
-    /// runtime argument conversion or signature metadata. A fresh `local`
-    /// shadows outer integer, array, and nameref attributes; `|| builtin exit 2`
-    /// fails closed if an outer readonly variable blocks binding.
-    pub(crate) fn portable_bash(&self) -> Option<String> {
+    /// Emits a plain Bash signature; rejects required conversion unless erased.
+    /// Fresh locals shadow outer attributes and binding failures exit 2.
+    pub(crate) fn portable_bash(&self, checks: crate::portable::RuntimeChecks) -> Option<String> {
         if self
             .parameters
             .iter()
             .zip(1..)
-            .any(|(parameter, position)| parameter.to_check(self.name, position).is_some())
+            .any(|(parameter, position)| {
+                parameter.to_check(self.name, position).is_some()
+                    && !(checks.erased() && crate::portable_erase::primitive(&parameter.type_text))
+            })
         {
             return None;
         }
@@ -165,15 +159,23 @@ impl Signature<'_> {
                 self.indent, self.name, self.body
             ));
         }
-        let bindings = self.bindings();
-        let binding_command = bindings.trim_end_matches(';');
+        let binding_command = self.binding_command();
         Some(format!(
             "{}function {} {{ {binding_command} || builtin exit 2;{}",
             self.indent, self.name, self.body
         ))
     }
 
-    /// Returns each parameter name in source order.
+    fn binding_command(&self) -> String {
+        let bindings = self
+            .parameters
+            .iter()
+            .zip(1..)
+            .map(|(parameter, position)| parameter.to_binding(position))
+            .collect::<Vec<_>>();
+        format!("local {}", bindings.join(" "))
+    }
+
     pub(crate) fn parameter_names(&self) -> impl Iterator<Item = &str> {
         self.parameters.iter().map(|parameter| parameter.name)
     }

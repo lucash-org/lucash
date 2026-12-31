@@ -3,11 +3,13 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --target bash [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --target bash [--erase-types] [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
 
 /// What one run of `lsc` checks.
 pub struct Options {
     pub check: Check,
+    /// Explicitly omit runtime type and contract checks when compiling.
+    pub runtime_checks: lucash_syntax::portable::RuntimeChecks,
     /// The files to check.
     pub paths: Vec<String>,
 }
@@ -48,6 +50,9 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
             "--dialect" => requested.set_mode(RequestedMode::Dialect)?,
             "--target" => requested.set_target(words.next().map(String::as_str))?,
             "--verify" => requested.verify = true,
+            "--erase-types" => {
+                requested.runtime_checks = lucash_syntax::portable::RuntimeChecks::Erase;
+            }
             "--strict" => requested.raise_floor(Level::Strict),
             "--strong" => requested.raise_floor(Level::Strong),
             "--level" => {
@@ -72,6 +77,7 @@ struct Requested {
     floor: Option<Level>,
     mode: RequestedMode,
     verify: bool,
+    runtime_checks: lucash_syntax::portable::RuntimeChecks,
     paths: Vec<String>,
 }
 
@@ -119,6 +125,9 @@ impl Requested {
     }
 
     fn action(self, environment_level: Option<&str>) -> Result<Action, String> {
+        if self.runtime_checks.erased() && self.mode != RequestedMode::Bash {
+            return Err(String::from("lsc: --erase-types requires --target bash"));
+        }
         if self.paths.is_empty() {
             return Err(String::from(USAGE));
         }
@@ -128,6 +137,7 @@ impl Requested {
         let check = self.check(environment_level)?;
         let options = Options {
             check,
+            runtime_checks: self.runtime_checks,
             paths: self.paths,
         };
         Ok(if self.mode == RequestedMode::Bash {

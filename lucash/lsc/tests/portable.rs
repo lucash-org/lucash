@@ -234,7 +234,7 @@ printf '%s\n' "$half" "$negative" "$wide"
     }
 
     #[test]
-    fn type_check_failure_and_bad_cli_options_emit_no_stdout() {
+    fn type_check_failure_emits_no_stdout() {
         let output = compile(
             "# typed: off\nfunction greet(name: string) {\n  echo \"$name\"\n}\ngreet\n",
             &[],
@@ -242,7 +242,10 @@ printf '%s\n' "$half" "$negative" "$wide"
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert_eq!(output.stdout, b"");
         assert!(String::from_utf8_lossy(&output.stderr).contains("argument"));
+    }
 
+    #[test]
+    fn bad_cli_options_emit_no_stdout() {
         for (flags, expected) in [
             (vec!["--audit", "--"], "cannot be combined with --audit"),
             (vec!["--", "second.lsh"], "requires exactly one file"),

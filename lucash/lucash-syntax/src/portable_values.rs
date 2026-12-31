@@ -9,7 +9,12 @@ use crate::{
 /// A value that can be stored without recreating the Lucash evaluator.
 /// Mutable arrays and non-text annotated variables would need assignment
 /// checks; do not silently discard those checks.
-pub fn literal(expression: &Expression, ty: &str, keyword: &str) -> Option<(bool, String)> {
+pub fn literal(
+    expression: &Expression,
+    ty: &str,
+    keyword: &str,
+    checks: crate::portable::RuntimeChecks,
+) -> Option<(bool, String)> {
     if matches!(ty, "" | "string") {
         if let Some(value) = literal_text(expression) {
             return Some((false, value));
@@ -18,7 +23,7 @@ pub fn literal(expression: &Expression, ty: &str, keyword: &str) -> Option<(bool
             return Some((false, template(parts)?));
         }
     }
-    if keyword == "const" {
+    if keyword == "const" || checks.erased() {
         constant(expression, ty)
     } else {
         None

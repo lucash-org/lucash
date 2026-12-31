@@ -24,7 +24,7 @@ def corpus(repo):
                 yield file.stem, index, case
 
 
-def run_case(case, lsc, shells):
+def run_case(case, lsc, shells, erase_types):
     source = case["stdin"]
     # Do not contact dependency providers when measuring compilation.
     if re.search(r"^\s*(import|needs)\b", source, re.M):
@@ -34,7 +34,8 @@ def run_case(case, lsc, shells):
         (root / "source.lsh").write_text(source)
         env = {"PATH": "/usr/bin:/bin", "HOME": folder, "TMPDIR": folder,
                "LC_ALL": "C", "LUCASH_OFFLINE": "1", "XDG_CACHE_HOME": folder}
-        result = subprocess.run([lsc, "--target", "bash", str(root / "source.lsh")],
+        flags = ["--erase-types"] if erase_types else []
+        result = subprocess.run([lsc, "--target", "bash", *flags, str(root / "source.lsh")],
                                 cwd=root, env=env, capture_output=True, timeout=10)
         if result.returncode:
             return {"compile": "rejected", **{shell: "not compiled" for shell in shells}}
@@ -55,6 +56,7 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--lsc", type=Path, required=True)
     parser.add_argument("--bash", action="append", default=[])
+    parser.add_argument("--erase-types", action="store_true", help="Measure explicit runtime type erasure")
     parser.add_argument("--execute-reviewed-corpus", metavar="SHA256",
                         help="Run only the explicitly reviewed exact corpus fingerprint")
     args = parser.parse_args()
@@ -66,7 +68,7 @@ def main():
     rows = []
     for group, index, case in entries:
         try:
-            checks = run_case(case, str(args.lsc.resolve()), args.bash)
+            checks = run_case(case, str(args.lsc.resolve()), args.bash, args.erase_types)
         except subprocess.TimeoutExpired:
             checks = {"compile": "timeout", **{shell: "timeout" for shell in args.bash}}
         rows.append({"group": group, "index": index, "name": case["name"], **checks})

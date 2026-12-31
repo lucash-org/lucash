@@ -63,7 +63,12 @@ pub fn constants(source: &str, bash: &str) -> Prefix {
         let Some(value) = portable_eval::evaluate(&expr, &bindings, &mut budget, 0) else {
             break;
         };
-        let Some((_, word)) = portable_values::literal(&value, decl.type_text(), "const") else {
+        let Some((_, word)) = portable_values::literal(
+            &value,
+            decl.type_text(),
+            "const",
+            crate::portable::RuntimeChecks::Preserve,
+        ) else {
             break;
         };
         size = size.saturating_add(word.len());

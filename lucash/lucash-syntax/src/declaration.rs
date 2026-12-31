@@ -37,6 +37,7 @@ impl Declaration<'_> {
     pub(crate) fn portable_bash(
         &self,
         folded: Option<&crate::expression::Expression>,
+        checks: crate::portable::RuntimeChecks,
     ) -> Option<(bool, String)> {
         let parsed = self.expression()?;
         let expression = folded.unwrap_or(&parsed);
@@ -46,11 +47,12 @@ impl Declaration<'_> {
             return None;
         }
         let (array, value) =
-            crate::portable_values::literal(expression, self.type_text, self.keyword)?;
+            crate::portable_values::literal(expression, self.type_text, self.keyword, checks)?;
         let flags = match (self.keyword, array) {
             ("const", true) => "-ar ",
             ("const", false) => "-r ",
             (_, false) => "",
+            (_, true) if checks.erased() => "-a ",
             (_, true) => return None,
         };
         let command = format!("declare {flags}{}={value}", self.name);

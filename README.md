@@ -218,7 +218,9 @@ lsc --target bash script.lsh > script.sh && bash script.sh
 The compiler checks the original source, preserves supported preconditions as
 Bash guards, and refuses unsupported runtime features instead of silently
 removing their checks. No Lucash runtime is needed by the emitted script.
-See the [portable Bash target](docs/lucash/language.md#247-compiling-to-standalone-bash)
+Explicitly opt in to `--erase-types` to omit runtime type and contract
+validation after checking the original source; keep production-critical guards
+in ordinary Bash. See the [portable Bash target](docs/lucash/language.md#247-compiling-to-standalone-bash)
 for the supported forms and limits.
 
 Typed projects such as [Amber](https://github.com/amber-lang/Amber) and [Lash](https://github.com/crainsaw/lash) compile a new language to bash. [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) keeps types in a separate language mode. Lucash keeps the types on the Bash you already have.

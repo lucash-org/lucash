@@ -1,0 +1,84 @@
+//! Exercise the opt-in CLI boundary using ordinary Bash, not script execution by lsc.
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, process};
+
+    fn compile(source: &str, flags: &[&str]) -> process::Output {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("test.lsh"), source).unwrap();
+        process::Command::new(assert_cmd::cargo::cargo_bin!("lsc"))
+            .current_dir(directory.path())
+            .env_remove("LUCASH_LEVEL")
+            .args(flags)
+            .arg("test.lsh")
+            .output()
+            .unwrap()
+    }
+
+    const ERASE: &[&str] = &["--target", "bash", "--erase-types"];
+
+    #[test]
+    fn explicit_erasure_requires_bash_target_and_checks_original() {
+        for flags in [&["--erase-types"][..], &["--audit", "--erase-types"][..]] {
+            assert_eq!(compile("echo hello\n", flags).status.code(), Some(2));
+        }
+        let invalid = compile("const count: number = \"not a number\"\n", ERASE);
+        assert_eq!(invalid.status.code(), Some(1), "{invalid:?}");
+        assert_eq!(invalid.stdout, b"");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checked_source_can_opt_in_to_erased_contracts_and_numeric_bindings() {
+        let source = r#"function greet(name: string, count: number): boolean
+  requires name != ""
+  ensures result
+{
+  local n: number = "$count"
+  printf '%s:%s\n' "$name" "$n"
+  true
+}
+greet "$1" "$2"
+"#;
+        assert_eq!(
+            compile(source, &["--target", "bash"]).status.code(),
+            Some(1)
+        );
+        let result = compile(source, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        let script = String::from_utf8(result.stdout).unwrap();
+        assert!(!script.contains("__lucash_"));
+        for shell in ["bash", "/bin/bash"] {
+            let run = |arg: &str, n: &str| {
+                process::Command::new(shell)
+                    .args(["--noprofile", "--norc", "-c", &script, "test.sh", arg, n])
+                    .env_remove("BASH_ENV")
+                    .output()
+                    .unwrap()
+            };
+            let valid = run("Lucas", "12");
+            assert!(valid.status.success());
+            assert_eq!(valid.stdout, b"Lucas:12\n");
+            let invalid = run("", "not a number");
+            assert!(invalid.status.success());
+            assert_eq!(invalid.stdout, b":not a number\n");
+        }
+    }
+
+    #[test]
+    fn erasure_does_not_erase_quoted_contract_text_or_accept_native_runtime() {
+        let literal = "cat <<'EOF'\nfunction f(): boolean\n  ensures result\n{\n  true\n}\nEOF\n";
+        let result = compile(literal, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(result.stdout, literal.as_bytes());
+        for source in [
+            "packed_open integers 8\n",
+            "import { thing } from \"./missing.lsh\"\n",
+        ] {
+            let rejected = compile(source, ERASE);
+            assert_eq!(rejected.status.code(), Some(1), "{rejected:?}");
+            assert_eq!(rejected.stdout, b"");
+        }
+    }
+}
