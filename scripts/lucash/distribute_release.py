@@ -211,7 +211,7 @@ def main():
             if tag_commit(manifest['tag'], github_json) != manifest['source_sha']:
                 raise ValueError('Release tag changed before dispatch')
             endpoint, headers, receipt = dispatch(args.channel, manifest, os.environ.get('DISPATCH_TOKEN', ''))
-            wait_for_run(args.channel, endpoint, headers)
+            wait_for_run(args.channel, endpoint, headers, seconds=9900 if args.channel == 'github-action' else 2100)
             print(f'{args.channel} downstream workflow completed successfully: {receipt}')
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Distribution failed: {error}\n')

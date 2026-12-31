@@ -93,7 +93,7 @@ jobs:
     if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'github-action') && github.repository == 'lucash-org/lucash'
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 175
     environment: lucash-distributions
     permissions:
       contents: read

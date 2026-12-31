@@ -66,7 +66,7 @@ of the downstream write endpoints. To retry publication after resolving the
 failure, change `verify_only` to `false` (optionally `-f channel=homebrew`, `github-action`, or `gitlab` to retry only a failed channel). The destination workflows are
 idempotent and must never overwrite a previously published version or roll a
 package back to an older release. The source job logs the exact downstream run
-URLs. Do not rerun the binary upload workflow just to retry distribution.
+URLs. The GitHub action receiver can require longer to build and test both architectures, and its verification window is bounded accordingly. If a window expires, inspect the exact downstream run before retrying; accepted is not published. Do not rerun the binary upload workflow just to retry distribution.
 
 A prerelease, older release, missing asset, wrong checksum, moved tag, or
 unverifiable provenance is rejected. A manually rebuilt archive whose

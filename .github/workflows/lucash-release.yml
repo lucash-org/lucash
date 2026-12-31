@@ -105,7 +105,7 @@ jobs:
     needs: [mark-latest]
     if: ${{ needs.mark-latest.outputs.distribute == 'true' && github.repository == 'lucash-org/lucash' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 200
     permissions:
       actions: write # Only dispatch and await the same-repository workflow.
       checks: read # Read exact downstream workflow check summaries.
