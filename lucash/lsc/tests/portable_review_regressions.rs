@@ -233,4 +233,28 @@ echo "$out"
             assert!(!compile(source, ERASE).status.success(), "{source}");
         }
     }
+
+    #[test]
+    fn inline_redeclarations_piped_loops_unset_arrays_dynamic_exports_and_fd_allocs() {
+        run_erased(
+            "const hosts: string[] = [\"web2\", \"web1\"]\nfor (const host of hosts) {\n  echo \"$host\"\n} | sort\n(\nfor (const host of hosts) {\n  (for i in 1; do echo \"$host:$i\"; done)\n}\n)\n",
+            b"web1\nweb2\nweb2:1\nweb1:1\n",
+        );
+        run_erased(
+            "set -u\nvar xs: string[] = [\"a\"]\nunset xs\nfor (const x of xs) {\n  echo \"$x\"\n}\necho end\n",
+            b"end\n",
+        );
+        run_erased(
+            "f() { echo '[\"a\"]'; return 1; }\ng() {\n  local xs: string[] = \"$(f)\"\n  echo \"${xs[0]} rc=$?\"\n}\ng\necho after\n",
+            b"a rc=0\nafter\n",
+        );
+        for source in [
+            "const hosts = [\"1\", \"2\"]\nhosts.each { |h|\n  [ \"$h\" = 1 ] && declare h: number = 7\n  if (h == \"7\") { echo text7; }\n}\n",
+            "const a = [1, 2]\nn=a\nexport \"$n\"\n",
+            "var rec = { a: \"1\" }\necho x {rec[a]}>/dev/null\n",
+            "var s: string = \"keep\"\necho x {s}>/dev/null\n",
+        ] {
+            assert!(!compile(source, ERASE).status.success(), "{source}");
+        }
+    }
 }

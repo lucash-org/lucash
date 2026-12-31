@@ -146,7 +146,7 @@ pub fn scratch_declaration(keyword: &str, raw: &str) -> String {
         .collect::<Vec<_>>()
         .join("; ");
     format!(
-        "{guards}; builtin {keyword} {TEXT}='' {ITEM}='' {PART}='' || builtin exit 2; {TEXT}={raw} || builtin exit 2"
+        "{guards}; builtin {keyword} {TEXT}='' {ITEM}='' {PART}='' || builtin exit 2; {TEXT}={raw} || builtin :"
     )
 }
 

@@ -65,12 +65,12 @@ pub fn check_export(
     target: (&str, usize),
     line: usize,
 ) -> Result<(), Error> {
-    if !matches!(target.0, "export" | "declare" | "typeset") {
+    if !matches!(target.0, "export" | "declare" | "typeset") || meta.array_names.is_empty() {
         return Ok(());
     }
     if exported_targets(command, target.0, target.1)
         .into_iter()
-        .any(|name| meta.array_names.contains(&name))
+        .any(|(dynamic, name)| dynamic || meta.array_names.contains(&name))
     {
         return Err(Error::at(
             line,
@@ -131,7 +131,11 @@ fn declaration_targets(command: &SimpleCommand, start: usize, skip_flags: &[char
     targets
 }
 
-fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -> Vec<String> {
+fn exported_targets(
+    command: &SimpleCommand,
+    command_name: &str,
+    start: usize,
+) -> Vec<(bool, String)> {
     let mut exporting = command_name == "export";
     let mut skipped = false;
     let mut targets = Vec::new();
@@ -142,17 +146,21 @@ fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -
                 let unquoted = decode_word(&word.value);
                 if !end_of_flags && unquoted == "--" {
                     end_of_flags = true;
-                } else if !end_of_flags && is_short_flag(&unquoted) {
+                } else if !end_of_flags
+                    && is_short_flag(&unquoted)
+                    && !word.value.contains(['$', '`'])
+                {
                     exporting |= unquoted.contains('x');
                     skipped |= unquoted.contains(['f', 'n', 'p']);
                 } else {
-                    targets.push(target_name(&unquoted));
+                    let dynamic = word.value.contains(['$', '`']) && !word.value.contains('=');
+                    targets.push((dynamic, target_name(&unquoted)));
                 }
             }
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _) => {
                 let (AssignmentName::VariableName(target)
                 | AssignmentName::ArrayElementName(target, _)) = &assignment.name;
-                targets.push(target.clone());
+                targets.push((false, target.clone()));
             }
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => {}

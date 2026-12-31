@@ -37,12 +37,13 @@ pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
                 "generated Bash could not be parsed for portability checks",
             )
         })?;
-    let mut checker = Checker::new(meta);
+    let mut checker = Checker::new(bash, meta);
     checker.program(&program)?;
     check_const_collisions(&checker.scopes)
 }
 
 struct Checker<'meta> {
+    source: &'meta str,
     meta: &'meta Metadata,
     loop_depth: usize,
     sub_depth: usize,
@@ -52,8 +53,9 @@ struct Checker<'meta> {
 }
 
 impl<'meta> Checker<'meta> {
-    fn new(meta: &'meta Metadata) -> Self {
+    fn new(source: &'meta str, meta: &'meta Metadata) -> Self {
         Self {
+            source,
             meta,
             loop_depth: 0,
             sub_depth: 0,
@@ -176,7 +178,10 @@ impl<'meta> Checker<'meta> {
                 CommandPrefixOrSuffixItem::ProcessSubstitution(_, subshell) => {
                     self.list(&subshell.list)?;
                 }
-                CommandPrefixOrSuffixItem::Word(word) => self.check_word(word)?,
+                CommandPrefixOrSuffixItem::Word(word) => {
+                    self.check_fd_alloc(word)?;
+                    self.check_word(word)?;
+                }
                 CommandPrefixOrSuffixItem::AssignmentWord(assignment, word) => {
                     self.check_assignment(assignment, self.word_line(word))?;
                 }

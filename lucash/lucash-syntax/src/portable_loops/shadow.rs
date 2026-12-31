@@ -4,12 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::Token;
 
-use super::{find_done, find_for};
-use crate::{each, for_of, tokens};
+use crate::{each, for_of, signature::identifier, tokens, typed_local};
 
 pub(super) fn prune(
     (source, bash): (&str, &str),
-    list: &[Token],
+    spans: &BTreeMap<usize, (usize, usize)>,
     text_loops: &BTreeSet<usize>,
     map: &mut BTreeMap<usize, BTreeSet<String>>,
 ) {
@@ -21,16 +20,14 @@ pub(super) fn prune(
         if text_loops.contains(&line) {
             continue;
         }
-        let Some(shadowed) = shadowed_name(text.trim()) else {
-            continue;
-        };
-        if let Some((for_idx, _)) = find_for(list, line)
-            && let Some(end) = find_done(list, for_idx)
-            && let Some(before) = bash.get(..end)
-        {
-            remove_range(map, line + 1, before.lines().count(), &shadowed);
-        } else {
-            remove_from(map, line, &shadowed);
+        for shadowed in shadowed_names(text) {
+            if let Some(&(_, end)) = spans.get(&line)
+                && let Some(before) = bash.get(..end)
+            {
+                remove_range(map, line + 1, before.lines().count(), &shadowed);
+            } else {
+                remove_from(map, line, &shadowed);
+            }
         }
     }
 }
@@ -51,43 +48,69 @@ fn remove_from(map: &mut BTreeMap<usize, BTreeSet<String>>, line: usize, name: &
     }
 }
 
-fn shadowed_name(text: &str) -> Option<String> {
-    if let Some(head) = for_of::parse(text) {
-        return Some(head.name().to_owned());
+fn shadowed_names(text: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let trimmed = text.trim();
+    if let Some(head) = for_of::parse(trimmed) {
+        names.insert(head.name().to_owned());
     }
-    if let Some(head) = each::parse(text) {
-        return Some(head.name().to_owned());
+    if let Some(head) = each::parse(trimmed) {
+        names.insert(head.name().to_owned());
     }
-    if let Some(decl) = crate::declaration::parse(text) {
-        return Some(decl.name().to_owned());
+    if let Some(decl) = crate::declaration::parse(trimmed) {
+        names.insert(decl.name().to_owned());
     }
-    if let Some(local) = crate::typed_local::parse(text) {
-        return Some(local.name().to_owned());
+    for edit in typed_local::edits(text) {
+        if let Some(slice) = text.get(edit.start..edit.end)
+            && let Some(local) = typed_local::parse(slice)
+        {
+            names.insert(local.name().to_owned());
+        }
     }
-    plain_shadow(text)
+    collect_plain_shadows(text, &mut names);
+    names
 }
 
-fn plain_shadow(text: &str) -> Option<String> {
-    let words = tokens::of(text)?;
-    let Token::Word(first, _) = words.first()? else {
-        return None;
+fn collect_plain_shadows(text: &str, names: &mut BTreeSet<String>) {
+    let Some(words) = tokens::of(text) else {
+        return;
     };
-    if first == "for"
-        && let Some(Token::Word(name, _)) = words.get(1)
-    {
-        return crate::signature::identifier(name).map(str::to_owned);
+    for (index, token) in words.iter().enumerate() {
+        let Token::Word(word, _) = token else {
+            continue;
+        };
+        if !tokens::starts_command(tokens::before(&words, index, 1)) {
+            continue;
+        }
+        let unquoted = brush_parser::unquote_str(word);
+        if unquoted == "for" {
+            if let Some(Token::Word(name, _)) = words.get(index + 1)
+                && let Some(valid) = identifier(name)
+            {
+                names.insert(valid.to_owned());
+            }
+        } else if matches!(
+            unquoted.as_str(),
+            "local" | "declare" | "typeset" | "readonly"
+        ) {
+            collect_decl_targets(words.get(index + 1..).unwrap_or_default(), names);
+        }
     }
-    if matches!(first.as_str(), "local" | "declare" | "typeset" | "readonly") {
-        return words.iter().skip(1).find_map(|token| {
-            let Token::Word(word, _) = token else {
-                return None;
-            };
-            let target = word.split_once('=').map_or(word.as_str(), |(name, _)| name);
-            (!target.starts_with('-'))
-                .then(|| crate::signature::identifier(target))
-                .flatten()
-                .map(str::to_owned)
-        });
+}
+
+fn collect_decl_targets(rest: &[Token], names: &mut BTreeSet<String>) {
+    for token in rest {
+        let Token::Word(word, _) = token else {
+            break;
+        };
+        let unquoted = brush_parser::unquote_str(word);
+        let target = unquoted
+            .split_once('=')
+            .map_or(unquoted.as_str(), |(name, _)| name);
+        if !target.starts_with('-')
+            && let Some(valid) = identifier(target)
+        {
+            names.insert(valid.to_owned());
+        }
     }
-    None
 }

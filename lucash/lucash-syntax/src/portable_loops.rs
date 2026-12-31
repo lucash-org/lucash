@@ -3,6 +3,7 @@
 //! whole loop rather than only the guard.
 
 mod shadow;
+mod spans;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,7 +94,7 @@ pub fn text_scopes(
     bash: &str,
     prefix: &crate::portable_prefix::Prefix,
 ) -> BTreeMap<usize, BTreeSet<String>> {
-    let Some(list) = tokens::of(bash) else {
+    let Some(spans) = spans::for_loops(bash) else {
         return BTreeMap::new();
     };
     let mut map = BTreeMap::<usize, BTreeSet<String>>::new();
@@ -115,10 +116,7 @@ pub fn text_scopes(
         if !prefix.text_array(&expr, line) {
             continue;
         }
-        let Some((index, _)) = find_for(&list, line) else {
-            continue;
-        };
-        let Some(end) = find_done(&list, index) else {
+        let Some(&(_, end)) = spans.get(&line) else {
             continue;
         };
         let Some(before) = bash.get(..end) else {
@@ -130,7 +128,7 @@ pub fn text_scopes(
             map.entry(inner).or_default().insert(name.to_owned());
         }
     }
-    shadow::prune((source, bash), &list, &text_loops, &mut map);
+    shadow::prune((source, bash), &spans, &text_loops, &mut map);
     map
 }
 
@@ -140,24 +138,18 @@ pub fn wrap(bash: &str, loops: &BTreeMap<usize, LoopGuard>) -> Result<String, Er
     if loops.is_empty() {
         return Ok(bash.to_owned());
     }
-    let Some(list) = tokens::of(bash) else {
-        return Err(Error::at(
-            1,
-            "generated loop could not be tokenized for the Bash target",
-        ));
-    };
+    let spans = spans::for_loops(bash)
+        .ok_or_else(|| Error::at(1, "generated loop could not be parsed for the Bash target"))?;
     let mut edits = Vec::with_capacity(loops.len() * 2);
     for (&line, loop_guard) in loops {
-        let (for_index, for_start) = find_for(&list, line).ok_or_else(|| {
+        let &(for_start, done_end) = spans.get(&line).ok_or_else(|| {
             Error::at(line, "loop header could not be guarded for the Bash target")
         })?;
-        let done_end = find_done(&list, for_index)
-            .ok_or_else(|| Error::at(line, "loop end could not be matched for the Bash target"))?;
         let guard = attribute_guard(&loop_guard.name);
         if let Some(array) = &loop_guard.array {
             edits.push((
                 for_start,
-                format!("{{ {guard}; if builtin test \"${{#{array}[@]}}\" -gt 0; then "),
+                format!("{{ {guard}; if [[ -n ${{{array}[@]+x}} ]]; then "),
             ));
             edits.push((done_end, String::from("; fi; }")));
         } else {
@@ -167,46 +159,6 @@ pub fn wrap(bash: &str, loops: &BTreeMap<usize, LoopGuard>) -> Result<String, Er
     }
     edits.sort_by_key(|(offset, _)| *offset);
     Ok(apply_insertions(bash, &edits))
-}
-
-fn find_for(list: &[Token], line: usize) -> Option<(usize, usize)> {
-    list.iter().enumerate().find_map(|(index, token)| {
-        let Token::Word(word, span) = token else {
-            return None;
-        };
-        (span.start.line == line && word == "for").then_some((index, span.start.byte_offset))
-    })
-}
-
-fn find_done(list: &[Token], for_index: usize) -> Option<usize> {
-    let mut depth = 0_usize;
-    for index in (for_index + 1)..list.len() {
-        let Some(Token::Word(word, span)) = list.get(index) else {
-            continue;
-        };
-        if !tokens::starts_command(tokens::before(list, index, 1))
-            || matches!(tokens::before(list, index, 1), Some(Token::Operator(op, _)) if op == "|")
-            || next_is_case_punct(list, index)
-        {
-            continue;
-        }
-        if word == "do" {
-            depth += 1;
-        } else if word == "done" && depth > 0 {
-            depth -= 1;
-            if depth == 0 {
-                return Some(span.end.byte_offset);
-            }
-        }
-    }
-    None
-}
-
-fn next_is_case_punct(list: &[Token], index: usize) -> bool {
-    matches!(
-        list.get(index + 1),
-        Some(Token::Operator(operator, _)) if operator == ")" || operator == "|"
-    )
 }
 
 fn apply_insertions(text: &str, edits: &[(usize, String)]) -> String {

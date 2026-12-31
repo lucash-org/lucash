@@ -9,6 +9,32 @@ use super::Checker;
 use crate::{portable::Error, portable_commands::local_targets, portable_substitutions};
 
 impl Checker<'_> {
+    pub(super) fn check_fd_alloc(&self, word: &brush_parser::ast::Word) -> Result<(), Error> {
+        let Some(inner) = word
+            .value
+            .strip_prefix('{')
+            .and_then(|rest| rest.strip_suffix('}'))
+        else {
+            return Ok(());
+        };
+        let Some(end) = word.loc.as_ref().map(|span| span.end.byte_offset) else {
+            return Ok(());
+        };
+        if self.outer_line.is_some()
+            || !matches!(self.source.as_bytes().get(end), Some(b'<' | b'>'))
+        {
+            return Ok(());
+        }
+        let target = inner.split_once('[').map_or(inner, |(name, _)| name);
+        if crate::signature::identifier(target).is_some() {
+            return Err(Error::at(
+                self.word_line(word),
+                "redirect file-descriptor variable allocation is not supported by the Bash target",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn redirect_list(&mut self, list: Option<&RedirectList>) -> Result<(), Error> {
         for redirect in list.iter().flat_map(|items| items.0.iter()) {
             self.redirect(redirect)?;
