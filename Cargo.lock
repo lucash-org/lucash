@@ -2886,7 +2886,7 @@ dependencies = [
 
 [[package]]
 name = "lsc"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "assert_cmd",
  "lucash-brush-parser",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "lucash"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -3103,7 +3103,7 @@ dependencies = [
 
 [[package]]
 name = "lucash-lv"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "ed25519-dalek",
  "tempfile",
@@ -3112,7 +3112,7 @@ dependencies = [
 
 [[package]]
 name = "lucash-runtime"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "lucash-brush-core",
  "lucash-brush-interactive",
@@ -3124,14 +3124,14 @@ dependencies = [
 
 [[package]]
 name = "lucash-syntax"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "lucash-brush-parser",
 ]
 
 [[package]]
 name = "lucash-wasm"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "wasmi",
  "wasmtime",

@@ -1,7 +1,7 @@
 [package]
 name = "lsc"
 description = "The lucash type checker: finds type errors before a script runs"
-version = "0.10.0"
+version = "0.11.0"
 authors = ["Lucas Carlson"]
 categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
@@ -28,9 +28,9 @@ bench = false
 
 [dependencies]
 brush-parser = { version = "0.5.0", package = "lucash-brush-parser", path = "../../brush-parser" }
-lucash-lv = { version = "0.10.0", path = "../lucash-lv" }
-lucash-syntax = { version = "0.10.0", path = "../lucash-syntax" }
-lucash-wasm = { version = "0.10.0", path = "../lucash-wasm" }
+lucash-lv = { version = "0.11.0", path = "../lucash-lv" }
+lucash-syntax = { version = "0.11.0", path = "../lucash-syntax" }
+lucash-wasm = { version = "0.11.0", path = "../lucash-wasm" }
 toml = "1.1.0"
 shlex = "2.0.1"
 
