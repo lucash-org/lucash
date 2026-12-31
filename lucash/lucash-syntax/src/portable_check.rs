@@ -16,9 +16,7 @@ use brush_parser::{
 use crate::{
     portable::Error,
     portable_collisions::{Metadata, Scopes, check_const_collisions, record_const},
-    portable_commands::{
-        check_export, check_read_array, declared_targets, local_targets, unwrap_command,
-    },
+    portable_commands::{check_export, check_read_array, declared_targets, unwrap_command},
     portable_runtime_commands, portable_substitutions,
 };
 
@@ -161,35 +159,6 @@ impl<'meta> Checker<'meta> {
         check_read_array(self.meta, command, target, line)?;
         self.record_function_effects(command, target, line);
         Ok(())
-    }
-
-    fn record_function_effects(
-        &mut self,
-        command: &SimpleCommand,
-        target: (&str, usize),
-        line: usize,
-    ) {
-        let Some(caller) = &self.function else {
-            return;
-        };
-        let line_consts = self
-            .outer_line
-            .is_none()
-            .then(|| self.meta.const_lines.get(&line))
-            .flatten();
-        let entry = self.scopes.locals.entry(caller.clone()).or_default();
-        for name in local_targets(command, target.0, target.1) {
-            let is_lowered_const =
-                target.0 == "declare" && line_consts.is_some_and(|names| names.contains(&name));
-            if !is_lowered_const {
-                entry.entry(name).or_insert(line);
-            }
-        }
-        self.scopes
-            .calls
-            .entry(caller.clone())
-            .or_default()
-            .insert(target.0.to_owned());
     }
 
     fn simple_items(&mut self, command: &SimpleCommand) -> Result<(), Error> {

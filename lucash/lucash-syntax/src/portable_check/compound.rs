@@ -2,11 +2,11 @@
 
 use brush_parser::ast::{
     CaseClauseCommand, CompoundCommand, ExtendedTestExpr, IfClauseCommand, IoFileRedirectTarget,
-    IoRedirect, RedirectList,
+    IoRedirect, RedirectList, SimpleCommand,
 };
 
 use super::Checker;
-use crate::{portable::Error, portable_substitutions};
+use crate::{portable::Error, portable_commands::local_targets, portable_substitutions};
 
 impl Checker<'_> {
     pub(super) fn redirect_list(&mut self, list: Option<&RedirectList>) -> Result<(), Error> {
@@ -112,5 +112,37 @@ impl Checker<'_> {
             self.list(&other.body)?;
         }
         Ok(())
+    }
+    pub(super) fn record_function_effects(
+        &mut self,
+        command: &SimpleCommand,
+        target: (&str, usize),
+        line: usize,
+    ) {
+        let Some(caller) = &self.function else {
+            return;
+        };
+        let line_consts = self
+            .outer_line
+            .is_none()
+            .then(|| self.meta.const_lines.get(&line))
+            .flatten();
+        let entry = self.scopes.locals.entry(caller.clone()).or_default();
+        for name in local_targets(
+            command,
+            target,
+            (self.meta, self.outer_line.is_none().then_some(line)),
+        ) {
+            let is_lowered_const =
+                target.0 == "declare" && line_consts.is_some_and(|names| names.contains(&name));
+            if !is_lowered_const {
+                entry.entry(name).or_insert(line);
+            }
+        }
+        self.scopes
+            .calls
+            .entry(caller.clone())
+            .or_default()
+            .insert(target.0.to_owned());
     }
 }

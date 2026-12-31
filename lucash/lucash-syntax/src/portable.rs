@@ -229,18 +229,13 @@ impl LowerState<'_> {
         if typed_local::apply(input, &edits) != lowered.trim_end_matches('\n') {
             return None;
         }
-        let mut names = Vec::new();
         let mut readonly_names = Vec::new();
         let replacements = edits
             .iter()
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
-                let (array, bash) = declaration.portable_bash(self.checks, &self.aliases)?;
-                if array {
-                    self.meta.array_names.insert(declaration.name().to_owned());
-                } else {
-                    names.push(declaration.name().to_owned());
-                }
+                let (kind, bash) = declaration.portable_bash(self.checks, &self.aliases)?;
+                self.record_local_kind(line, declaration.name(), kind);
                 if declaration.is_readonly() {
                     readonly_names.push(declaration.name().to_owned());
                 }
@@ -251,7 +246,6 @@ impl LowerState<'_> {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        self.meta.scalar_vars.extend(names);
         if !readonly_names.is_empty() {
             self.meta
                 .const_lines
@@ -260,5 +254,24 @@ impl LowerState<'_> {
                 .extend(readonly_names);
         }
         Some(typed_local::apply(input, &replacements))
+    }
+
+    fn record_local_kind(&mut self, line: usize, name: &str, kind: typed_local::PortableLocal) {
+        match kind {
+            typed_local::PortableLocal::Array => {
+                self.meta.array_names.insert(name.to_owned());
+            }
+            typed_local::PortableLocal::Scalar => {
+                self.meta.scalar_vars.insert(name.to_owned());
+            }
+            typed_local::PortableLocal::Status => {
+                self.meta
+                    .status_lines
+                    .entry(line)
+                    .or_default()
+                    .insert(name.to_owned());
+                self.meta.scalar_vars.insert(name.to_owned());
+            }
+        }
     }
 }

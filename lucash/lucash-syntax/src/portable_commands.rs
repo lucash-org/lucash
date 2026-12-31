@@ -95,11 +95,19 @@ pub fn declared_targets(command: &SimpleCommand, start: usize) -> Vec<String> {
 
 /// Returns the variable names declared locally by `local`, `declare`, or
 /// `typeset` (excluding inspection forms like `-p`, `-f`, `-F` and global `-g`).
-pub fn local_targets(command: &SimpleCommand, name: &str, start: usize) -> Vec<String> {
+pub fn local_targets(
+    command: &SimpleCommand,
+    (name, start): (&str, usize),
+    (meta, line): (&Metadata, Option<usize>),
+) -> Vec<String> {
     if !matches!(name, "local" | "declare" | "typeset") {
         return Vec::new();
     }
-    declaration_targets(command, start, &['p', 'f', 'F', 'g'])
+    let mut targets = declaration_targets(command, start, &['p', 'f', 'F', 'g']);
+    if let Some(names) = line.and_then(|line| meta.status_lines.get(&line)) {
+        targets.extend(names.iter().cloned());
+    }
+    targets
 }
 
 fn declaration_targets(command: &SimpleCommand, start: usize, skip_flags: &[char]) -> Vec<String> {

@@ -2,6 +2,8 @@
 //! Only sequential, unconditional declarations dominate later conditions.
 //! Function bodies start fresh; caller-global types are not assumed.
 
+mod loop_scope;
+
 use std::{collections::BTreeMap, io::BufReader};
 
 use brush_parser::{
@@ -179,11 +181,7 @@ impl Walker<'_> {
                 self.branch(&clause.0, scope);
                 self.branch(&clause.1.list, scope);
             }
-            CompoundCommand::ForClause(clause) => {
-                scope.invalidate(&clause.variable_name);
-                self.branch(&clause.body.list, scope);
-                self.branch(&clause.body.list, scope);
-            }
+            CompoundCommand::ForClause(clause) => self.for_loop(clause, scope),
             CompoundCommand::ArithmeticForClause(clause) => {
                 self.branch(&clause.body.list, scope);
                 self.branch(&clause.body.list, scope);
@@ -200,7 +198,11 @@ impl Walker<'_> {
 
     fn declare(text: &str, scope: &mut Hints) {
         if let Some(decl) = declaration::parse(text) {
-            scope.record(decl.name(), decl.type_text());
+            if loop_scope::closed_text_array(&decl) {
+                scope.record_text_array(decl.name());
+            } else {
+                scope.record(decl.name(), decl.type_text());
+            }
         } else {
             scope.clear();
         }

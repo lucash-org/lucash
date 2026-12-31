@@ -1,7 +1,7 @@
 //! Primitive comparisons for the explicit type-erasure target.
 //! Numeric operations use bounded decimal text, never shell arithmetic evaluation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     declaration::single_quoted,
@@ -14,6 +14,8 @@ use crate::{
 enum Kind {
     Numeric,
     Boolean,
+    ReadonlyTextArray,
+    LoopText,
     Other,
 }
 
@@ -24,18 +26,52 @@ pub struct Hints(BTreeMap<String, Kind>);
 impl Hints {
     /// Record one declaration; repeated or conflicting facts are ambiguous.
     pub fn record(&mut self, name: &str, ty: &str) {
-        if crate::portable_prefix::special(name) {
-            return;
-        }
         let kind = match ty {
             "number" | "integer" => Kind::Numeric,
             "boolean" => Kind::Boolean,
             _ => Kind::Other,
         };
+        self.record_kind(name, kind);
+    }
+
+    /// Record a dominating closed readonly array of literal text elements.
+    pub fn record_text_array(&mut self, name: &str) {
+        self.record_kind(name, Kind::ReadonlyTextArray);
+    }
+
+    /// Test whether a readonly text-array binding dominates this site.
+    pub fn text_array(&self, name: &str) -> bool {
+        self.0.get(name) == Some(&Kind::ReadonlyTextArray)
+    }
+
+    /// Bind one proven text element within the current loop iteration.
+    pub fn bind_loop_text(&mut self, name: &str) {
+        if !crate::portable_prefix::special(name) {
+            self.0.insert(name.to_owned(), Kind::LoopText);
+        }
+    }
+
+    /// Check that the loop element remained a scalar text binding.
+    pub fn loop_text(&self, name: &str) -> bool {
+        self.0.get(name) == Some(&Kind::LoopText)
+    }
+
+    /// Text names proved for this particular condition.
+    pub fn text_names(&self) -> BTreeSet<String> {
         self.0
-            .entry(name.to_owned())
-            .and_modify(|old| *old = Kind::Other)
-            .or_insert(kind);
+            .iter()
+            .filter(|(_, kind)| **kind == Kind::LoopText)
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    fn record_kind(&mut self, name: &str, kind: Kind) {
+        if !crate::portable_prefix::special(name) {
+            self.0
+                .entry(name.to_owned())
+                .and_modify(|old| *old = Kind::Other)
+                .or_insert(kind);
+        }
     }
 
     /// Discard an opaque redeclaration.
@@ -151,7 +187,7 @@ fn variable(name: &str, kind: Kind) -> (String, String) {
     let expression = match kind {
         Kind::Numeric => "^[-+]?[0123456789]{1,18}$",
         Kind::Boolean => "^(true|false)$",
-        Kind::Other => "^$",
+        Kind::ReadonlyTextArray | Kind::LoopText | Kind::Other => "^$",
     };
     let error = single_quoted(&format!(
         "Bash target: {name} is not a supported primitive condition value"

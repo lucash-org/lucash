@@ -287,6 +287,13 @@ commands, and a checked subset of single-quoted JSON array literals in
 typed declaration commands, including resolved array aliases. The latter
 accepts only bounded canonicalizable JSON literals without shell interpolation;
 dynamic JSON input and general associative-array lowering remain unsupported.
+Erased numeric declaration commands also support exact `$?` initializers:
+the status is captured before any attribute guard runs. Initial numeric
+declarations normalize surrounding ASCII whitespace without arithmetic
+evaluation (later Bash assignments do not). Text loop predicates may use
+a literal readonly array that dominates the loop even when earlier statements
+have run; inferred iterator facts are confined to the loop body and discarded
+if a redeclaration makes them ambiguous.
 
 The default portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion

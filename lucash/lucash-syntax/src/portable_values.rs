@@ -122,6 +122,31 @@ pub fn guarded_declaration(name: &str, command: &str) -> String {
     format!("{{ {guard}; {command}; }}")
 }
 
+/// Capture an exact status initializer before evaluating the guard. The
+/// substitution changes only its own positional arguments and produces a
+/// single literal-name assignment. A failed guard gives no assignment and
+/// the empty declaration argument then aborts rather than mutating a name.
+pub fn status_binding(keyword: &str, name: &str, value: Option<&str>) -> Option<String> {
+    if !matches!(value?, "$?" | "\"$?\"" | "${?}" | "\"${?}\"") {
+        return None;
+    }
+    let guard = attribute_guard(name);
+    Some(format!(
+        "{{ builtin {keyword} \"$(builtin set -- \"$?\"; {guard}; builtin printf '{name}=%s' \"$1\")\" || builtin exit 2; }}",
+    ))
+}
+
+/// Preserve ASCII whitespace conversion at an erased numeric declaration,
+/// without invoking arithmetic evaluation or changing following assignments.
+pub fn trim_numeric_binding(name: &str, command: &str) -> String {
+    let whitespace = "$' \\t\\r\\n\\v\\f'";
+    let head = format!("${{{name}%%[!{whitespace}]*}}");
+    let tail = format!("${{{name}##*[!{whitespace}]}}");
+    format!(
+        "{command}; case \"$?\" in (0) {name}=${{{name}#\"{head}\"}}; {name}=${{{name}%\"{tail}\"}};; (*) builtin exit 2;; esac"
+    )
+}
+
 /// A generated guard changes preceding-command state. Do not lower values
 /// that directly refer to that state.
 pub fn reads_status(text: &str) -> bool {

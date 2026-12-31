@@ -13,6 +13,9 @@
 
 use brush_parser::Token;
 
+mod portable;
+pub use portable::PortableLocal;
+
 use crate::{VALUE_PREFIX, declaration::single_quoted, signature::identifier, tokens};
 
 /// The commands that can declare a typed name.
@@ -73,88 +76,6 @@ impl TypedLocal<'_> {
             |value| format!("{} {}={value}", self.keyword, self.name),
         );
         format!("{}{command}; {}", self.indent, self.type_call())
-    }
-
-    /// The ordinary Bash declaration, when no value conversion is necessary.
-    pub(crate) fn portable_bash(
-        &self,
-        checks: crate::portable::RuntimeChecks,
-        aliases: &crate::portable_erase::Aliases,
-    ) -> Option<(bool, String)> {
-        let (array, command) = self.portable_command(checks, aliases)?;
-        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
-        Some((array, format!("{}{guarded}", self.indent)))
-    }
-
-    fn portable_command(
-        &self,
-        checks: crate::portable::RuntimeChecks,
-        aliases: &crate::portable_erase::Aliases,
-    ) -> Option<(bool, String)> {
-        if checks.erased() && self.keyword != "readonly" {
-            if let Some(command) = self.nullable_literal(aliases) {
-                return Some((false, command));
-            }
-            let ty = crate::portable_erase::resolved(self.type_text, aliases);
-            if let Some(array) = self
-                .value
-                .and_then(|raw| crate::portable_collections::literal_json_array(raw, &ty))
-            {
-                return Some((true, format!("{} -a {}={array}", self.keyword, self.name)));
-            }
-        }
-        if !(self.portable_type()
-            || (checks.erased() && crate::portable_erase::primitive_alias(self.type_text, aliases)))
-            || self.value.is_some_and(|value| {
-                value.starts_with('(')
-                    || !is_one_word(value)
-                    || crate::portable_values::reads_status(value)
-            })
-        {
-            return None;
-        }
-        Some((
-            false,
-            self.value.map_or_else(
-                || format!("{} {}", self.keyword, self.name),
-                |value| format!("{} {}={value}", self.keyword, self.name),
-            ),
-        ))
-    }
-
-    fn nullable_literal(&self, aliases: &crate::portable_erase::Aliases) -> Option<String> {
-        use crate::types::Type;
-        let ty =
-            crate::types::parse(&crate::portable_erase::resolved(self.type_text, aliases)).ok()?;
-        let members = ty.members();
-        if members.iter().any(Type::accepts_all_text)
-            || !members.contains(&Type::Null)
-            || !members.iter().all(|member| {
-                matches!(
-                    member,
-                    Type::Null | Type::Number | Type::Integer | Type::Boolean
-                )
-            })
-            || !matches!(self.value?, "null" | "''" | "\"\"")
-        {
-            return None;
-        }
-        Some(format!("{} {}=''", self.keyword, self.name))
-    }
-
-    fn portable_type(&self) -> bool {
-        if matches!(self.type_text, "string" | "any" | "unknown") {
-            return true;
-        }
-        if self.keyword != "readonly" {
-            return false;
-        }
-        self.value.is_some_and(|value| match self.type_text {
-            "number" => crate::types::is_number(value),
-            "integer" => crate::types::is_integer(value),
-            "boolean" => matches!(value, "true" | "false"),
-            _ => false,
-        })
     }
 
     fn type_call(&self) -> String {

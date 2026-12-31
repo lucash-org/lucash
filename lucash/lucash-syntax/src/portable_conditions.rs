@@ -22,6 +22,7 @@ pub fn lower(
         let expression = expression::parse(&site.expression).ok()?;
         let replacement = portable_constants::test(&expression)
             .or_else(|| portable_text_predicates::lower(&expression, names?, 0))
+            .or_else(|| portable_text_predicates::lower(&expression, &hints?.text_names(), 0))
             .or_else(|| crate::portable_erase_conditions::lower(&expression, hints?, 0))?;
         let call = format!(
             "__lucash_condition {} \"${{BASH_SOURCE[0]:-$0}}\" \"$LINENO\"",

@@ -47,3 +47,18 @@ fn only_initial_non_redefined_aliases_can_lower_primitive_values() {
         assert!(portable::transpile_erased(rejected).is_err(), "{rejected}");
     }
 }
+
+#[test]
+fn text_loop_hints_follow_dominating_readonly_array_declarations() {
+    let source = "echo first\nconst hosts = [\"web1\", \"web2\"]\nhosts.each { |h|\n if (h == \"web2\") { echo yes; }\n}\n";
+    assert!(portable::transpile_erased(source).is_ok());
+    assert!(portable::transpile(source).is_err());
+    for rejected in [
+        "echo before\nvar hosts = [\"web1\"]\nhosts.each { |h|\n if (h == \"web1\") { echo yes; }\n}\n",
+        "echo before\nconst hosts = [1, 2]\nhosts.each { |h|\n if (h == \"1\") { echo bad; }\n}\n",
+        "echo before\nconst hosts = [\"web1\"]\nhosts.each { |h|\n local h: number = 1\n if (h == \"web1\") { echo bad; }\n}\n",
+        "echo before\nconst hosts = [\"web1\"]\nhosts.each { |h|\n if (h == \"web1\") { echo yes; }\n}\nif (h == \"web1\") { echo bad; }\n",
+    ] {
+        assert!(portable::transpile_erased(rejected).is_err(), "{rejected}");
+    }
+}
