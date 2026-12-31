@@ -20,8 +20,6 @@ pub(super) fn prune(
         if text_loops.contains(&line) {
             continue;
         }
-        // A typed redeclaration changes the name for the rest of the enclosing
-        // body, even when the same line also opens a loop over that name.
         for name in typed_redeclarations(text) {
             remove_from(map, line, &name);
         }
