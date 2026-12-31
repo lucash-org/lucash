@@ -121,10 +121,10 @@ jobs:
           command -v z3
 
       - name: Tests of the lucash crates
-        run: cargo nextest run -p lucash-shell -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
+        run: cargo nextest run -p lucash -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
 
       - name: Doctests of the lucash crates
-        run: cargo test --doc -p lucash-shell -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
+        run: cargo test --doc -p lucash -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
 
   std:
     name: Standard library
