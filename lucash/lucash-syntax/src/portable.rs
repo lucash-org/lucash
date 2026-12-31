@@ -162,7 +162,7 @@ impl LowerState<'_> {
             return Some(String::from(":"));
         }
         if lowered.contains("__lucash_type ") {
-            return self.lower_locals(input, lowered);
+            return self.lower_locals(line, input, lowered);
         }
         None
     }
@@ -198,25 +198,33 @@ impl LowerState<'_> {
         Some(bash)
     }
 
-    fn lower_locals(&mut self, input: &str, lowered: &str) -> Option<String> {
+    fn lower_locals(&mut self, line: usize, input: &str, lowered: &str) -> Option<String> {
         let edits = typed_local::edits(input);
         if typed_local::apply(input, &edits) != lowered.trim_end_matches('\n') {
             return None;
         }
         let mut names = Vec::new();
+        let mut readonly_name = None;
         let replacements = edits
             .iter()
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
+                let bash = declaration.portable_bash()?;
                 names.push(declaration.name().to_owned());
+                if declaration.is_readonly() {
+                    readonly_name = Some(declaration.name().to_owned());
+                }
                 Some(typed_local::Edit {
                     start: edit.start,
                     end: edit.end,
-                    text: declaration.portable_bash()?,
+                    text: bash,
                 })
             })
             .collect::<Option<Vec<_>>>()?;
         self.meta.scalar_vars.extend(names);
+        if let Some(name) = readonly_name {
+            self.meta.const_lines.insert(line, name);
+        }
         Some(typed_local::apply(input, &replacements))
     }
 }

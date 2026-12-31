@@ -138,13 +138,13 @@ impl<'meta> Checker<'meta> {
         target: (&str, usize),
         line: usize,
     ) -> Result<(), Error> {
-        if self.outer_line.is_none() && target.0 == "declare" {
-            record_const(
-                self.meta,
-                &mut self.scopes,
-                (&self.function, self.loop_depth),
-                line,
-            )?;
+        if self.outer_line.is_none() && matches!(target.0, "declare" | "readonly") {
+            let scope = if target.0 == "readonly" {
+                &None
+            } else {
+                &self.function
+            };
+            record_const(self.meta, &mut self.scopes, (scope, self.loop_depth), line)?;
         }
         check_export(self.meta, command, target, line)?;
         check_read_array(self.meta, command, target, line)?;

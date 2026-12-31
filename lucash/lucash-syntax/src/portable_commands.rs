@@ -1,5 +1,5 @@
 //! Command-level helpers for portable Bash static checks: unwrapping
-//! `command`/`builtin` prefixes, extracting exported/local/read-array targets.
+//! `command`/`builtin` prefixes, extracting exported/local/array-write targets.
 
 use brush_parser::ast::{AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand};
 
@@ -7,9 +7,10 @@ use crate::{portable::Error, portable_collisions::Metadata};
 
 /// Unwraps leading `command` or `builtin` prefix words (and their options),
 /// unquoting each command name, and returns the effective command name and the
-/// suffix index immediately after it.
+/// suffix index immediately after it. Lookup-only `command -v`/`-V` returns
+/// `"command"` so it is not recorded as a function call.
 pub fn unwrap_command(command: &SimpleCommand, initial: &str) -> (String, usize) {
-    let mut name = brush_parser::unquote_str(initial);
+    let mut name = decode_word(initial);
     let mut index = 0;
     let items = suffix_slice(command);
     while matches!(name.as_str(), "command" | "builtin") {
@@ -19,7 +20,10 @@ pub fn unwrap_command(command: &SimpleCommand, initial: &str) -> (String, usize)
             let CommandPrefixOrSuffixItem::Word(word) = item else {
                 continue;
             };
-            let unquoted = brush_parser::unquote_str(&word.value);
+            let unquoted = decode_word(&word.value);
+            if name == "command" && is_short_flag(&unquoted) && unquoted.contains(['v', 'V']) {
+                return (name, index);
+            }
             if unquoted == "--" || unquoted.starts_with('-') {
                 continue;
             }
@@ -57,18 +61,24 @@ pub fn check_export(
     Ok(())
 }
 
-/// Rejects `read -a NAME` (including `-ra`) when `NAME` is a typed string
-/// variable.
+/// Rejects `read -a`, `mapfile`/`readarray`, and `printf -v 'name[...]'`
+/// targeting a typed string variable.
 pub fn check_read_array(
     meta: &Metadata,
     command: &SimpleCommand,
     target: (&str, usize),
     line: usize,
 ) -> Result<(), Error> {
-    if target.0 != "read" || meta.scalar_vars.is_empty() {
+    if meta.scalar_vars.is_empty() {
         return Ok(());
     }
-    if read_array_target(command, target.1).is_some_and(|name| meta.scalar_vars.contains(&name)) {
+    let bad = match target.0 {
+        "read" => read_array_target(command, target.1),
+        "mapfile" | "readarray" => Some(mapfile_target(command, target.1)),
+        "printf" => printf_array_target(command, target.1),
+        _ => None,
+    };
+    if bad.is_some_and(|name| meta.scalar_vars.contains(&name)) {
         return Err(Error::at(
             line,
             "reading an array into a typed string variable is not supported by the Bash target",
@@ -88,7 +98,7 @@ pub fn local_targets(command: &SimpleCommand, name: &str, start: usize) -> Vec<S
     for item in suffix_slice(command).get(start..).unwrap_or_default() {
         match item {
             CommandPrefixOrSuffixItem::Word(word) => {
-                let unquoted = brush_parser::unquote_str(&word.value);
+                let unquoted = decode_word(&word.value);
                 if !end_of_flags && unquoted == "--" {
                     end_of_flags = true;
                 } else if !end_of_flags
@@ -120,7 +130,7 @@ fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -
     for item in suffix_slice(command).get(start..).unwrap_or_default() {
         match item {
             CommandPrefixOrSuffixItem::Word(word) => {
-                let unquoted = brush_parser::unquote_str(&word.value);
+                let unquoted = decode_word(&word.value);
                 if !end_of_flags && unquoted == "--" {
                     end_of_flags = true;
                 } else if !end_of_flags && is_short_flag(&unquoted) {
@@ -147,29 +157,118 @@ fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -
 }
 
 fn read_array_target(command: &SimpleCommand, start: usize) -> Option<String> {
-    let mut expect_name = false;
-    for item in suffix_slice(command).get(start..).unwrap_or_default() {
-        let CommandPrefixOrSuffixItem::Word(word) = item else {
-            continue;
-        };
-        let unquoted = brush_parser::unquote_str(&word.value);
-        if expect_name {
-            return Some(unquoted);
+    let mut skip_next = false;
+    let mut expect_array = false;
+    for word in suffix_words(command, start) {
+        if expect_array {
+            return Some(word);
         }
-        if unquoted == "--" {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if word == "--" {
             break;
         }
-        if let Some(flags) = unquoted.strip_prefix('-')
-            && !flags.starts_with('-')
-            && let Some((_, rest)) = flags.split_once('a')
-        {
-            if !rest.is_empty() {
-                return Some(rest.to_owned());
-            }
-            expect_name = true;
+        let Some(flags) = word.strip_prefix('-').filter(|flag| !flag.starts_with('-')) else {
+            break;
+        };
+        if let Some(found) = parse_read_flags(flags, &mut skip_next, &mut expect_array) {
+            return Some(found);
         }
     }
     None
+}
+
+fn parse_read_flags(flags: &str, skip_next: &mut bool, expect_array: &mut bool) -> Option<String> {
+    let mut chars = flags.chars();
+    while let Some(ch) = chars.next() {
+        if ch == 'a' {
+            let rest = chars.as_str();
+            if !rest.is_empty() {
+                return Some(rest.to_owned());
+            }
+            *expect_array = true;
+            return None;
+        }
+        if matches!(ch, 'd' | 'i' | 'n' | 'N' | 'p' | 't' | 'u') {
+            if chars.as_str().is_empty() {
+                *skip_next = true;
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn mapfile_target(command: &SimpleCommand, start: usize) -> String {
+    let mut skip_next = false;
+    let mut end_of_flags = false;
+    for word in suffix_words(command, start) {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if !end_of_flags && word == "--" {
+            end_of_flags = true;
+            continue;
+        }
+        if !end_of_flags
+            && let Some(flags) = word.strip_prefix('-').filter(|flag| !flag.starts_with('-'))
+        {
+            skip_next = flags
+                .chars()
+                .last()
+                .is_some_and(|ch| matches!(ch, 'd' | 'n' | 'O' | 's' | 'u' | 'C' | 'c'));
+            continue;
+        }
+        return word;
+    }
+    String::from("MAPFILE")
+}
+
+fn printf_array_target(command: &SimpleCommand, start: usize) -> Option<String> {
+    let mut words = suffix_words(command, start).into_iter();
+    while let Some(word) = words.next() {
+        if word == "--" || !word.starts_with('-') {
+            break;
+        }
+        let target = if word == "-v" {
+            words.next()
+        } else {
+            word.strip_prefix("-v").map(str::to_owned)
+        };
+        if let Some(name) = target
+            && let Some((base, _)) = name.split_once('[')
+        {
+            return Some(base.to_owned());
+        }
+    }
+    None
+}
+
+fn suffix_words(command: &SimpleCommand, start: usize) -> Vec<String> {
+    suffix_slice(command)
+        .get(start..)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word) => Some(decode_word(&word.value)),
+            CommandPrefixOrSuffixItem::AssignmentWord(..)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+        .collect()
+}
+
+fn decode_word(word: &str) -> String {
+    if let Some(inner) = word
+        .strip_prefix("$'")
+        .and_then(|rest| rest.strip_suffix('\''))
+    {
+        return inner.to_owned();
+    }
+    brush_parser::unquote_str(word)
 }
 
 fn suffix_slice(command: &SimpleCommand) -> &[CommandPrefixOrSuffixItem] {

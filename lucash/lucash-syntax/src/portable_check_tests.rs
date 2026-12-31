@@ -28,6 +28,14 @@ fn local_declarations_cannot_shadow_top_level_or_caller_const() {
             "local variable cannot shadow a top-level const",
         ),
         (
+            "readonly mode: string = \"prod\"\nfunction deploy(target: string) {\n  local mode=$target\n  printf '%s\\n' \"$mode\"\n}\n",
+            "local variable cannot shadow a top-level const",
+        ),
+        (
+            "function init() {\n  readonly region: string = \"us\"\n}\nfunction deploy(r: string) {\n  local region=$r\n  printf '%s\\n' \"$region\"\n}\n",
+            "local variable cannot shadow a top-level const",
+        ),
+        (
             "function inner() {\n  local dir=$1\n  echo \"$dir\"\n}\nfunction outer() {\nconst dir: string = \"/tmp\"\n  inner /other\n}\n",
             "local variable cannot shadow an active caller const",
         ),
@@ -81,10 +89,14 @@ fn substitutions_in_tests_coproc_redirects_and_subscripts_are_checked() {
 }
 
 #[test]
-fn quoted_commands_array_writes_and_unparseable_substitutions_are_rejected() {
+fn quoted_commands_and_unparsable_substitutions_are_rejected() {
     assert_rejected(&[
         (
             "const hosts: string[] = [\"a\", \"b\"]\n\\export hosts\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\n$'export' hosts\n",
             "exporting an array",
         ),
         (
@@ -96,6 +108,19 @@ fn quoted_commands_array_writes_and_unparseable_substitutions_are_rejected() {
             "active caller const",
         ),
         (
+            "const hosts: string[] = [\"a\", \"b\"]\nx=$(if true; then export hosts; )\n",
+            "command substitution could not be parsed",
+        ),
+    ]);
+    assert!(
+        portable::transpile("function g() {\nconst x: string = \"a\"\ncommand -v g\n}\n").is_ok()
+    );
+}
+
+#[test]
+fn typed_string_array_writes_are_rejected() {
+    assert_rejected(&[
+        (
             "var x: string = \"a\"\nx[1]=b\n",
             "assigning an array element to a typed string variable",
         ),
@@ -104,8 +129,13 @@ fn quoted_commands_array_writes_and_unparseable_substitutions_are_rejected() {
             "reading an array into a typed string variable",
         ),
         (
-            "const hosts: string[] = [\"a\", \"b\"]\nx=$(if true; then export hosts; )\n",
-            "command substitution could not be parsed",
+            "var x: string = \"a\"\nmapfile -t x < <(printf '1\\n2\\n')\n",
+            "reading an array into a typed string variable",
+        ),
+        (
+            "var x: string = \"a\"\nprintf -v 'x[1]' b\n",
+            "reading an array into a typed string variable",
         ),
     ]);
+    assert!(portable::transpile("var x: string = \"a\"\nread -da x <<< \"1a2\"\n").is_ok());
 }

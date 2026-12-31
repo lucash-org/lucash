@@ -270,7 +270,7 @@ assigning or reading an array or array element into a typed string variable,
 or script scope (including across branches or subshells), `const` names
 colliding with function parameters, `local` declarations, or active caller
 constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
-literals, Lucash syntax or unparseable code inside command substitutions
+literals, Lucash syntax or unparsable code inside command substitutions
 (`$( … )` or backticks, including unquoted heredocs and array subscripts),
 other contracts including `ensures`, nonconstant expressions requiring the
 runtime, Lucash expression conditions, method chains, block parameters,

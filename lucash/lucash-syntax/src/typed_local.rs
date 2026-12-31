@@ -36,6 +36,11 @@ impl TypedLocal<'_> {
         self.name
     }
 
+    /// Returns whether this declaration uses `readonly`.
+    pub(crate) const fn is_readonly(&self) -> bool {
+        self.keyword.len() == 8
+    }
+
     /// Returns the bash line.
     ///
     /// A declaration with a value of text gives the value to
