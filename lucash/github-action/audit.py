@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import re
 import subprocess
 import sys
 
@@ -19,6 +20,12 @@ def command(args, root):
 
 
 def shellcheck_file(root, relative, dialect):
+    if dialect == "busybox":
+        version = command(["shellcheck", "--version"], root)
+        match = re.search(r"(?m)^version:\s*(\d+)\.(\d+)", version.stdout)
+        if not version.returncode and match and tuple(map(int, match.groups())) < (0, 10):
+            annotation("notice", "ShellCheck before 0.10 lacks BusyBox support; using dash dialect", relative)
+            dialect = "dash"
     result = command(
         ["shellcheck", "--norc", "--format=json1", f"--shell={dialect}", "--", relative], root,
     )

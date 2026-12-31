@@ -65,7 +65,8 @@ released 0.10.0 checker does not have these new CLI modes.
   runs with `--norc`, without external-source following; inline ShellCheck
   directives still apply. The SC1091 not-followed-source finding is a
   visible coverage notice, not a failure by itself. Recognized ash and
-  BusyBox sh/ash shebangs use their corresponding ShellCheck dialects. Tracked source files
+  BusyBox sh/ash shebangs use their corresponding ShellCheck dialects;
+  ShellCheck before 0.10 uses dash with a coverage notice. Tracked source files
   are audited independently. Other ShellCheck findings remain blocking.
 - `verify: "true"` also runs the verifier using Z3 and checks the solver
   health. Unsupported proof obligations are reported as notes, not claims

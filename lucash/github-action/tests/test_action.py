@@ -259,6 +259,18 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertIn("ShellCheck checked 2", result.stdout)
 
+    def test_busybox_shellcheck_version_compatibility(self):
+        for version, selected in [("0.9.0", "dash"), ("0.10.0", "busybox"), ("0.12.0", "busybox")]:
+            with self.subTest(version=version), patch("audit.command") as run, redirect_stdout(io.StringIO()) as output:
+                run.side_effect = [
+                    subprocess.CompletedProcess([], 0, f"version: {version}\n", ""),
+                    subprocess.CompletedProcess([], 1, '{"comments":[{"code":2086,"level":"info","message":"quote","line":2,"column":4}]}', ""),
+                ]
+                self.assertTrue(audit.shellcheck_file(self.root, "busy.sh", "busybox"))
+                self.assertIn(f"--shell={selected}", run.call_args.args[0])
+                self.assertIn("SC2086", output.getvalue())
+                self.assertEqual(selected == "dash", "lacks BusyBox support" in output.getvalue())
+
     def test_every_finding_keeps_file_location_in_message(self):
         for i in range(15):
             self.file(f"bad{i}.sh", "cp $src /tmp\n")
