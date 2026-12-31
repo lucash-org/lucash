@@ -18,8 +18,17 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn bash(script: &str, argument: &str) -> process::Output {
-        process::Command::new("bash")
+    fn bashes() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if cfg!(target_os = "macos") && std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
+    #[cfg(unix)]
+    fn run_bash(shell: &str, script: &str, argument: &str) -> process::Output {
+        process::Command::new(shell)
             .args(["--noprofile", "--norc", "-c", script, "test.sh", argument])
             .env_remove("BASH_ENV")
             .output()
@@ -69,42 +78,61 @@ printf '%s\n' "$title"
         let script = String::from_utf8(compiled.stdout).unwrap();
         assert!(script.starts_with("#!/usr/bin/env bash\n"));
         assert!(!script.contains("__lucash_"));
-        let executed = bash(&script, "");
-        assert!(executed.status.success(), "{executed:?}");
-        assert_eq!(
-            executed.stdout,
-            b"web one@home\ntwo words\n*\ndb *@home\ntwo words\n*\nit's here@home\ntwo words\n*\nv42\n"
-        );
+        for shell in bashes() {
+            let executed = run_bash(shell, &script, "");
+            assert!(executed.status.success(), "{shell}: {executed:?}");
+            assert_eq!(
+                executed.stdout,
+                b"web one@home\ntwo words\n*\ndb *@home\ntwo words\n*\nit's here@home\ntwo words\n*\nv42\n"
+            );
+        }
     }
 
     #[cfg(unix)]
-    #[test]
-    fn nested_rest_exported_vars_set_u_empty_array_and_procsub_work() {
-        let source = r#"set -u
+    const OPERATORS_SCRIPT: &str = r#"set -u
 export MSG=from-env
 var MSG: string = "updated"
 const empty: string[] = []
+const hosts: string[] = ["prod"]
+[ "$1" = "yes" ] &&
+for (const host of hosts) {
+  printf 'delete %s\n' "$host"
+}
+true ||
+hosts.each do |host|
+  printf 'skip %s\n' "$host"
+done
+printf 'input\n' |
+for (const host of hosts) {
+  read -r line
+  printf '%s got %s\n' "$host" "$line"
+}
 for (const item of empty) {
   printf 'unexpected %s\n' "$item"
 }
-function inner(...args: string[]) {
-  printf 'inner %s\n' "$@"
-}
-function outer(...args: string[]) {
-  inner "${args[@]}"
-}
+function inner(...args: string[]) { printf 'inner %s\n' "$@"; }
+function outer(...args: string[]) { inner "${args[@]}"; }
 set -a
 outer a b
 set +a
 cat <(declare y: string = 'procsub'; printf '%s\n' "$y")
 printf '%s\n' "$MSG"
 "#;
-        let compiled = compile(source, &[]);
+
+    #[cfg(unix)]
+    #[test]
+    fn nested_rest_exported_vars_loops_with_operators_and_procsub_work() {
+        let compiled = compile(OPERATORS_SCRIPT, &[]);
         assert!(compiled.status.success(), "{compiled:?}");
         let script = String::from_utf8(compiled.stdout).unwrap();
-        let executed = bash(&script, "");
-        assert!(executed.status.success(), "{executed:?}");
-        assert_eq!(executed.stdout, b"inner a\ninner b\nprocsub\nupdated\n");
+        for shell in bashes() {
+            let executed = run_bash(shell, &script, "no");
+            assert!(executed.status.success(), "{shell}: {executed:?}");
+            assert_eq!(
+                executed.stdout,
+                b"prod got input\ninner a\ninner b\nprocsub\nupdated\n"
+            );
+        }
     }
 
     #[cfg(unix)]
@@ -128,13 +156,15 @@ fi
         let compiled = compile(source, &[]);
         assert!(compiled.status.success(), "{compiled:?}");
         let script = String::from_utf8(compiled.stdout).unwrap();
-        let good = bash(&script, "Lucas");
-        assert_eq!(good.status.code(), Some(0));
-        assert_eq!(good.stdout, b"Hello Lucas\ncontinued\n");
-        let bad = bash(&script, "");
-        assert_eq!(bad.status.code(), Some(2));
-        assert_eq!(bad.stdout, b"");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains("requires"));
+        for shell in bashes() {
+            let good = run_bash(shell, &script, "Lucas");
+            assert_eq!(good.status.code(), Some(0), "{shell}: {good:?}");
+            assert_eq!(good.stdout, b"Hello Lucas\ncontinued\n");
+            let bad = run_bash(shell, &script, "");
+            assert_eq!(bad.status.code(), Some(2), "{shell}: {bad:?}");
+            assert_eq!(bad.stdout, b"");
+            assert!(String::from_utf8_lossy(&bad.stderr).contains("requires"));
+        }
     }
 
     #[cfg(unix)]
@@ -148,9 +178,11 @@ printf '%s\n' "$half" "$negative" "$wide"
         let output = compile(source, &[]);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        let executed = bash(&script, "");
-        assert_eq!(executed.status.code(), Some(0));
-        assert_eq!(executed.stdout, b"3.5\n-1\n9223372036854775809\n");
+        for shell in bashes() {
+            let executed = run_bash(shell, &script, "");
+            assert_eq!(executed.status.code(), Some(0));
+            assert_eq!(executed.stdout, b"3.5\n-1\n9223372036854775809\n");
+        }
     }
 
     #[test]
@@ -166,7 +198,8 @@ printf '%s\n' "$half" "$negative" "$wide"
             "declare status: string = \"${?:-0}\"\n",
             "declare last: string = \"$_\"\n",
             "out=$(\n  const target: string = \"/safe\"\n  echo \"$target\"\n)\n",
-            "const hosts: string[] = [\"a\"]\nexport hosts\n",
+            "const hosts: string[] = [\"a\"]\nexport \"hosts\"\n",
+            "var x: string = \"a\"\nx=(1 2)\n",
             "if (true) {\n  echo hello\n}\n",
             "printf '%s' \"${value@J}\"\n",
         ] {
@@ -188,12 +221,15 @@ printf '%s\n' "$half" "$negative" "$wide"
             let output = compile(snippet, &[]);
             assert!(output.status.success(), "{snippet}\n{output:?}");
             let script = String::from_utf8(output.stdout).unwrap();
-            let executed = bash(&script, "");
-            assert_eq!(executed.status.code(), Some(2), "{executed:?}");
-            assert_eq!(executed.stdout, b"");
-            assert!(
-                String::from_utf8_lossy(&executed.stderr).contains("unsupported shell attributes")
-            );
+            for shell in bashes() {
+                let executed = run_bash(shell, &script, "");
+                assert_eq!(executed.status.code(), Some(2), "{shell}: {executed:?}");
+                assert_eq!(executed.stdout, b"");
+                assert!(
+                    String::from_utf8_lossy(&executed.stderr)
+                        .contains("unsupported shell attributes")
+                );
+            }
         }
     }
 
@@ -211,68 +247,46 @@ printf '%s\n' "$half" "$negative" "$wide"
             (vec!["--audit", "--"], "cannot be combined with --audit"),
             (vec!["--", "second.lsh"], "requires exactly one file"),
             (vec!["--target", "bash"], "more than once"),
-            (vec!["--target", "sh"], "more than once"),
         ] {
             let bad = compile("echo hello\n", &flags);
             assert_eq!(bad.status.code(), Some(2), "{flags:?}\n{bad:?}");
             assert_eq!(bad.stdout, b"");
             assert!(String::from_utf8_lossy(&bad.stderr).contains(expected));
         }
-
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        assert_eq!(
-            lsc::run(&["--target".to_owned()], None, &mut stdout, &mut stderr),
-            2
-        );
-        assert!(String::from_utf8_lossy(&stderr).contains("requires a target name"));
-        stderr.clear();
-        assert_eq!(
-            lsc::run(
-                &["--target".to_owned(), "sh".to_owned(), "a.lsh".to_owned()],
-                None,
-                &mut stdout,
-                &mut stderr
-            ),
-            2
-        );
-        assert!(String::from_utf8_lossy(&stderr).contains("unknown target"));
+        for (args, expected) in [
+            (vec!["--target"], "requires a target name"),
+            (vec!["--target", "sh", "a.lsh"], "unknown target"),
+        ] {
+            let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+            let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
+            assert_eq!(lsc::run(&args, None, &mut stdout, &mut stderr), 2);
+            assert!(String::from_utf8_lossy(&stderr).contains(expected));
+        }
     }
 
     #[test]
     fn compile_reports_missing_input_and_flush_errors() {
         let directory = tempfile::tempdir().unwrap();
         let missing = directory.path().join("missing.lsh");
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        let status = lsc::run(
-            &[
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let args = |path: &std::path::Path| {
+            vec![
                 "--target".to_owned(),
                 "bash".to_owned(),
-                missing.to_str().unwrap().to_owned(),
-            ],
-            None,
-            &mut stdout,
-            &mut stderr,
-        );
-        assert_eq!(status, 1);
+                path.to_str().unwrap().to_owned(),
+            ]
+        };
+        assert_eq!(lsc::run(&args(&missing), None, &mut stdout, &mut stderr), 1);
         assert_eq!(stdout, b"");
         assert!(String::from_utf8_lossy(&stderr).contains("cannot read"));
 
         let file = directory.path().join("ok.lsh");
         fs::write(&file, "echo hi").unwrap();
-        let mut write_errors = Vec::new();
-        let write_status = lsc::run(
-            &[
-                "--target".to_owned(),
-                "bash".to_owned(),
-                file.to_str().unwrap().to_owned(),
-            ],
-            None,
-            &mut FailingFlushWriter,
-            &mut write_errors,
+        stderr.clear();
+        assert_eq!(
+            lsc::run(&args(&file), None, &mut FailingFlushWriter, &mut stderr),
+            1
         );
-        assert_eq!(write_status, 1);
-        assert!(String::from_utf8_lossy(&write_errors).contains("cannot write output"));
+        assert!(String::from_utf8_lossy(&stderr).contains("cannot write output"));
     }
 }

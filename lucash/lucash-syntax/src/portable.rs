@@ -12,13 +12,14 @@ use std::{
 use crate::{
     contract::{self, ClauseKind, Contract},
     declaration::{self, single_quoted},
-    each,
     expression::{self, Expression, Operator},
-    for_of,
-    portable_check::{self, Metadata},
-    portable_substitutions,
-    portable_values::{attribute_guard, literal_text, rewrite_shebang},
-    signature, type_alias, typed_local,
+    portable_check,
+    portable_collisions::Metadata,
+    portable_loops, portable_substitutions,
+    portable_values::{literal_text, rewrite_shebang},
+    signature,
+    translator::Translator,
+    type_alias, typed_local,
 };
 
 /// An error with the source line and a reason that Bash cannot represent it.
@@ -51,8 +52,9 @@ impl Error {
 /// form. The caller must type-check the original source before publishing it.
 pub fn transpile(source: &str) -> Result<String, Error> {
     check_reserved(source)?;
-    portable_substitutions::check(source)?;
-    let bash = crate::translate(source);
+    let mut translator = Translator::default();
+    let bash = translator.translate(source);
+    portable_substitutions::check(source, &translator)?;
     let quoted = crate::quoted_lines::inside_words(source);
     let contracts = contract::contracts(source)
         .into_iter()
@@ -69,6 +71,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     let mut state = LowerState {
         quoted: &quoted,
         guards: &guards,
+        loops: BTreeMap::new(),
         meta: Metadata::default(),
     };
     let mut result = String::with_capacity(bash.len());
@@ -76,6 +79,7 @@ pub fn transpile(source: &str) -> Result<String, Error> {
         let emitted = state.emit_line(index + 1, input, lowered)?;
         result.push_str(&emitted);
     }
+    let result = portable_loops::wrap(&result, &state.loops)?;
     portable_check::check(&result, &state.meta)?;
     Ok(result)
 }
@@ -111,6 +115,7 @@ fn has_reserved(text: &str) -> bool {
 struct LowerState<'state> {
     quoted: &'state BTreeSet<usize>,
     guards: &'state BTreeMap<usize, String>,
+    loops: BTreeMap<usize, String>,
     meta: Metadata,
 }
 
@@ -129,8 +134,9 @@ impl LowerState<'_> {
                 )
             })?
         } else if !self.quoted.contains(&(line - 1))
-            && let Some(loop_line) = rewrite_loop(text, lowered)
+            && let Some((name, loop_line)) = portable_loops::rewrite_line(text, lowered)
         {
+            self.loops.insert(line, name);
             return Ok(loop_line);
         } else {
             return Ok(lowered.to_owned());
@@ -156,7 +162,7 @@ impl LowerState<'_> {
             return Some(String::from(":"));
         }
         if lowered.contains("__lucash_type ") {
-            return portable_locals(input, lowered);
+            return self.lower_locals(input, lowered);
         }
         None
     }
@@ -183,49 +189,36 @@ impl LowerState<'_> {
             self.meta
                 .const_lines
                 .insert(line, declaration.name().to_owned());
+        } else if declaration.type_text() == "string" {
+            self.meta.scalar_vars.insert(declaration.name().to_owned());
         }
         if is_array {
             self.meta.array_names.insert(declaration.name().to_owned());
         }
         Some(bash)
     }
-}
 
-fn rewrite_loop(text: &str, lowered: &str) -> Option<String> {
-    let (name, values) = if let Some(loop_head) = for_of::parse(text) {
-        (loop_head.name(), loop_head.values())
-    } else {
-        let loop_head = each::parse(text)?;
-        (loop_head.name(), loop_head.values())
-    };
-    let needle = format!("for {name} in \"${{{values}[@]}}\"");
-    if !lowered.contains(&needle) {
-        return None;
-    }
-    let guard = attribute_guard(name);
-    let replacement = format!("{guard}; for {name} in ${{{values}[@]+\"${{{values}[@]}}\"}}");
-    Some(lowered.replacen(&needle, &replacement, 1))
-}
-
-/// Only replace source ranges recognized by the existing typed-declaration
-/// parser. Compare the normal output to prove no other lowering was needed.
-fn portable_locals(input: &str, lowered: &str) -> Option<String> {
-    let edits = typed_local::edits(input);
-    if typed_local::apply(input, &edits) != lowered.trim_end_matches('\n') {
-        return None;
-    }
-    let replacements = edits
-        .iter()
-        .map(|edit| {
-            let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
-            Some(typed_local::Edit {
-                start: edit.start,
-                end: edit.end,
-                text: declaration.portable_bash()?,
+    fn lower_locals(&mut self, input: &str, lowered: &str) -> Option<String> {
+        let edits = typed_local::edits(input);
+        if typed_local::apply(input, &edits) != lowered.trim_end_matches('\n') {
+            return None;
+        }
+        let mut names = Vec::new();
+        let replacements = edits
+            .iter()
+            .map(|edit| {
+                let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
+                names.push(declaration.name().to_owned());
+                Some(typed_local::Edit {
+                    start: edit.start,
+                    end: edit.end,
+                    text: declaration.portable_bash()?,
+                })
             })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(typed_local::apply(input, &replacements))
+            .collect::<Option<Vec<_>>>()?;
+        self.meta.scalar_vars.extend(names);
+        Some(typed_local::apply(input, &replacements))
+    }
 }
 
 fn guards(contracts: &[Contract]) -> Result<BTreeMap<usize, String>, Error> {

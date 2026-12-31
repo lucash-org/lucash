@@ -42,11 +42,17 @@ mod tests {
             &input,
             argument,
         );
-        let bash = run("bash", &output, argument);
         assert_eq!(lucash.status.code(), Some(status), "{lucash:?}");
-        assert_eq!(bash.status.code(), Some(status), "{bash:?}");
         assert_eq!(lucash.stdout, expected);
-        assert_eq!(bash.stdout, expected);
+        let mut shells = vec!["bash"];
+        if cfg!(target_os = "macos") && std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        for shell in shells {
+            let bash = run(shell, &output, argument);
+            assert_eq!(bash.status.code(), Some(status), "{shell}: {bash:?}");
+            assert_eq!(bash.stdout, expected, "{shell}");
+        }
     }
 
     #[test]
@@ -68,6 +74,10 @@ function greet(name: string, place: string = home, ...extra: string[]) {
   inner "${extra[@]}"
 }
 set -u
+[ "$1" = "yes" ] &&
+for (const host of hosts) {
+  printf 'gated:%s\n' "$host"
+}
 for (const item of empty) {
   printf 'none:%s\n' "$item"
 }
@@ -78,7 +88,7 @@ printf '%s\n' "$half" "$wide" "$flag"
 "#;
         compare(
             source,
-            "",
+            "no",
             0,
             b"web one@home\nin:a b\nin:*\ndb *@home\nin:a b\nin:*\nit's here@home\nin:a b\nin:*\n3.5\n9223372036854775809\ntrue\n",
         );

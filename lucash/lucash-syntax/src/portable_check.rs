@@ -1,5 +1,5 @@
 //! Static AST checks on the emitted Bash for forms that Bash cannot safely
-//! represent with readonly declarations or array exports.
+//! represent with readonly declarations, array exports, or scalar types.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,32 +9,28 @@ use std::{
 use brush_parser::{
     Parser, ParserOptions,
     ast::{
-        AndOr, AndOrList, Command, CommandPrefixOrSuffixItem, CompoundCommand, CompoundList,
-        CompoundListItem, FunctionDefinition, IfClauseCommand, IoFileRedirectTarget, IoRedirect,
-        Pipeline, Program, RedirectList, SimpleCommand,
+        AndOr, AndOrList, Assignment, AssignmentName, AssignmentValue, Command,
+        CommandPrefixOrSuffixItem, CompoundCommand, CompoundList, CompoundListItem,
+        FunctionDefinition, IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program,
+        RedirectList, SimpleCommand,
     },
 };
 
 use crate::{
     portable::Error,
-    portable_collisions::{check_const_collisions, exported_targets},
+    portable_collisions::{
+        Metadata, check_const_collisions, check_export, record_const, unwrap_command,
+    },
+    portable_substitutions,
 };
 
-/// Facts gathered while lowering lines for the portable target.
-#[derive(Default)]
-pub struct Metadata {
-    /// One-based line number to the name of a lowered `const` declaration.
-    pub const_lines: BTreeMap<usize, String>,
-    /// Names declared as portable string arrays or rest parameters.
-    pub array_names: BTreeSet<String>,
-    /// Names bound as parameters of typed functions.
-    pub param_names: BTreeSet<String>,
-}
+const MAX_SUBSTITUTION_DEPTH: usize = 32;
 
-/// Checks the emitted Bash AST for non-portable `const` lifetimes and array
-/// exports.
+/// Checks the emitted Bash AST (including command substitutions) for
+/// non-portable `const` lifetimes, array exports, and array assignments to
+/// typed string variables.
 pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
-    if meta.const_lines.is_empty() && meta.array_names.is_empty() {
+    if meta.const_lines.is_empty() && meta.array_names.is_empty() && meta.scalar_vars.is_empty() {
         return Ok(());
     }
     let options = ParserOptions::default();
@@ -49,6 +45,8 @@ pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
 struct Checker<'meta> {
     meta: &'meta Metadata,
     loop_depth: usize,
+    sub_depth: usize,
+    outer_line: Option<usize>,
     function: Option<String>,
     scope_consts: BTreeMap<Option<String>, BTreeMap<String, usize>>,
     calls: BTreeMap<String, BTreeSet<String>>,
@@ -59,10 +57,16 @@ impl<'meta> Checker<'meta> {
         Self {
             meta,
             loop_depth: 0,
+            sub_depth: 0,
+            outer_line: None,
             function: None,
             scope_consts: BTreeMap::new(),
             calls: BTreeMap::new(),
         }
+    }
+
+    fn line_of(&self, parsed_line: usize) -> usize {
+        self.outer_line.unwrap_or(parsed_line)
     }
 
     fn program(&mut self, program: &Program) -> Result<(), Error> {
@@ -116,14 +120,23 @@ impl<'meta> Checker<'meta> {
 
     fn simple(&mut self, command: &SimpleCommand) -> Result<(), Error> {
         if let Some(word) = &command.word_or_name {
-            let line = word.loc.as_ref().map_or(0, |span| span.start.line);
-            self.check_const(word.value.as_str(), line)?;
-            self.check_export(command, word.value.as_str(), line)?;
+            let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
+            self.check_word_substitutions(&word.value, line)?;
+            let (target_name, rest_index) = unwrap_command(command, &word.value);
+            if self.outer_line.is_none() && target_name == "declare" {
+                record_const(
+                    self.meta,
+                    &mut self.scope_consts,
+                    (&self.function, self.loop_depth),
+                    line,
+                )?;
+            }
+            check_export(self.meta, command, (target_name, rest_index), line)?;
             if let Some(caller) = &self.function {
                 self.calls
                     .entry(caller.clone())
                     .or_default()
-                    .insert(word.value.clone());
+                    .insert(target_name.to_owned());
             }
         }
         self.simple_items(command)
@@ -138,56 +151,75 @@ impl<'meta> Checker<'meta> {
                 CommandPrefixOrSuffixItem::ProcessSubstitution(_, subshell) => {
                     self.list(&subshell.list)?;
                 }
-                CommandPrefixOrSuffixItem::Word(_)
-                | CommandPrefixOrSuffixItem::AssignmentWord(..) => {}
+                CommandPrefixOrSuffixItem::Word(word) => {
+                    let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
+                    self.check_word_substitutions(&word.value, line)?;
+                }
+                CommandPrefixOrSuffixItem::AssignmentWord(assignment, word) => {
+                    let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
+                    self.check_assignment(assignment, line)?;
+                }
             }
         }
         Ok(())
     }
 
-    fn check_const(&mut self, command: &str, line: usize) -> Result<(), Error> {
-        let Some(name) = (command == "declare")
-            .then(|| self.meta.const_lines.get(&line))
-            .flatten()
+    fn check_assignment(&mut self, assignment: &Assignment, line: usize) -> Result<(), Error> {
+        let (AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _)) =
+            &assignment.name;
+        match &assignment.value {
+            AssignmentValue::Scalar(word) => self.check_word_substitutions(&word.value, line),
+            AssignmentValue::Array(items) => {
+                if self.meta.scalar_vars.contains(name) {
+                    return Err(Error::at(
+                        line,
+                        "assigning an array to a typed string variable is not supported by the Bash target",
+                    ));
+                }
+                for word in items
+                    .iter()
+                    .flat_map(|(key, value)| key.iter().chain(std::iter::once(value)))
+                {
+                    self.check_word_substitutions(&word.value, line)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn check_word_substitutions(&mut self, word: &str, line: usize) -> Result<(), Error> {
+        let substitutions = portable_substitutions::extract_from_word(word, line)?;
+        self.walk_substitutions(&substitutions, line)
+    }
+
+    fn walk_substitutions(&mut self, substitutions: &[String], line: usize) -> Result<(), Error> {
+        if substitutions.is_empty() {
+            return Ok(());
+        }
+        if self.sub_depth >= MAX_SUBSTITUTION_DEPTH {
+            return Err(Error::at(
+                line,
+                "command substitution nesting is too deep for the Bash target",
+            ));
+        }
+        let previous_line = self.outer_line;
+        self.outer_line = Some(line);
+        self.sub_depth += 1;
+        let result = substitutions
+            .iter()
+            .try_for_each(|text| self.walk_substitution_text(text));
+        self.sub_depth -= 1;
+        self.outer_line = previous_line;
+        result
+    }
+
+    fn walk_substitution_text(&mut self, text: &str) -> Result<(), Error> {
+        let options = ParserOptions::default();
+        let Ok(program) = Parser::new(BufReader::new(text.as_bytes()), &options).parse_program()
         else {
             return Ok(());
         };
-        if self.loop_depth > 0 {
-            return Err(Error::at(
-                line,
-                "const inside a loop is not supported by the Bash target",
-            ));
-        }
-        if self.meta.param_names.contains(name) {
-            return Err(Error::at(
-                line,
-                "const name cannot collide with a function parameter in the Bash target",
-            ));
-        }
-        let names = self.scope_consts.entry(self.function.clone()).or_default();
-        if names.insert(name.clone(), line).is_some() {
-            return Err(Error::at(
-                line,
-                "redeclaring const in the same scope is not supported by the Bash target",
-            ));
-        }
-        Ok(())
-    }
-
-    fn check_export(&self, command: &SimpleCommand, name: &str, line: usize) -> Result<(), Error> {
-        if !matches!(name, "export" | "declare" | "typeset") {
-            return Ok(());
-        }
-        if exported_targets(command, name)
-            .into_iter()
-            .any(|target| self.meta.array_names.contains(target))
-        {
-            return Err(Error::at(
-                line,
-                "exporting an array is not supported by the Bash target",
-            ));
-        }
-        Ok(())
+        self.program(&program)
     }
 
     fn redirect_list(&mut self, list: Option<&RedirectList>) -> Result<(), Error> {
@@ -198,12 +230,24 @@ impl<'meta> Checker<'meta> {
     }
 
     fn redirect(&mut self, redirect: &IoRedirect) -> Result<(), Error> {
-        if let IoRedirect::File(_, _, IoFileRedirectTarget::ProcessSubstitution(_, subshell)) =
-            redirect
-        {
-            self.list(&subshell.list)?;
+        match redirect {
+            IoRedirect::File(_, _, IoFileRedirectTarget::ProcessSubstitution(_, subshell)) => {
+                self.list(&subshell.list)
+            }
+            IoRedirect::File(_, _, IoFileRedirectTarget::Filename(word))
+            | IoRedirect::HereString(_, word) => {
+                let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
+                self.check_word_substitutions(&word.value, line)
+            }
+            IoRedirect::HereDocument(_, doc) if doc.requires_expansion => {
+                let line = self.line_of(doc.doc.loc.as_ref().map_or(1, |span| span.start.line));
+                let subs = portable_substitutions::extract_from_heredoc(&doc.doc.value, line)?;
+                self.walk_substitutions(&subs, line)
+            }
+            IoRedirect::File(..)
+            | IoRedirect::HereDocument(..)
+            | IoRedirect::OutputAndError(..) => Ok(()),
         }
-        Ok(())
     }
 
     fn compound(&mut self, compound: &CompoundCommand) -> Result<(), Error> {

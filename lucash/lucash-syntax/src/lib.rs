@@ -37,6 +37,7 @@ mod parse_error;
 pub mod portable;
 mod portable_check;
 mod portable_collisions;
+mod portable_loops;
 mod portable_substitutions;
 mod portable_values;
 mod postfix;

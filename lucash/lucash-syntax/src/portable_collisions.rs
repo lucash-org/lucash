@@ -6,6 +6,78 @@ use brush_parser::ast::{AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand
 
 use crate::portable::Error;
 
+/// Facts gathered while lowering lines for the portable target.
+#[derive(Default)]
+pub struct Metadata {
+    /// One-based line number to the name of a lowered `const` declaration.
+    pub const_lines: BTreeMap<usize, String>,
+    /// Names declared as portable string arrays or rest parameters.
+    pub array_names: BTreeSet<String>,
+    /// Names bound as parameters of typed functions.
+    pub param_names: BTreeSet<String>,
+    /// Names declared as mutable typed `string` scalars.
+    pub scalar_vars: BTreeSet<String>,
+}
+
+/// Validates and records a lowered `const` declaration at `line`.
+pub fn record_const(
+    meta: &Metadata,
+    scope_consts: &mut BTreeMap<Option<String>, BTreeMap<String, usize>>,
+    scope: (&Option<String>, usize),
+    line: usize,
+) -> Result<(), Error> {
+    let Some(name) = meta.const_lines.get(&line) else {
+        return Ok(());
+    };
+    if scope.1 > 0 {
+        return Err(Error::at(
+            line,
+            "const inside a loop is not supported by the Bash target",
+        ));
+    }
+    if meta.param_names.contains(name) {
+        return Err(Error::at(
+            line,
+            "const name cannot collide with a function parameter in the Bash target",
+        ));
+    }
+    if scope_consts
+        .entry(scope.0.clone())
+        .or_default()
+        .insert(name.clone(), line)
+        .is_some()
+    {
+        return Err(Error::at(
+            line,
+            "redeclaring const in the same scope is not supported by the Bash target",
+        ));
+    }
+    Ok(())
+}
+
+/// Rejects exporting a declared portable array via `export`, `declare -x`, or
+/// `typeset -x`.
+pub fn check_export(
+    meta: &Metadata,
+    command: &SimpleCommand,
+    target: (&str, usize),
+    line: usize,
+) -> Result<(), Error> {
+    if !matches!(target.0, "export" | "declare" | "typeset") {
+        return Ok(());
+    }
+    if exported_targets(command, target.0, target.1)
+        .into_iter()
+        .any(|name| meta.array_names.contains(&name))
+    {
+        return Err(Error::at(
+            line,
+            "exporting an array is not supported by the Bash target",
+        ));
+    }
+    Ok(())
+}
+
 /// Rejects `const` declarations that would fail on readonly re-entry in Bash:
 /// local shadowing of a top-level `const`, recursive functions containing a
 /// `const`, and callees declaring a `const` with the same name as an active
@@ -95,32 +167,72 @@ fn reachable_functions<'calls>(
     seen
 }
 
-/// Returns the variable names exported by `export`, `declare -x`, or
+/// Unwraps leading `command` or `builtin` prefix words (and their options)
+/// to return the effective command name and the suffix index after it.
+pub fn unwrap_command<'cmd>(
+    command: &'cmd SimpleCommand,
+    initial: &'cmd str,
+) -> (&'cmd str, usize) {
+    let mut name = initial;
+    let mut index = 0;
+    let items = command
+        .suffix
+        .as_ref()
+        .map_or(&[][..], |suffix| suffix.0.as_slice());
+    while matches!(name, "command" | "builtin") {
+        let mut next_name = None;
+        while let Some(item) = items.get(index) {
+            index += 1;
+            let CommandPrefixOrSuffixItem::Word(word) = item else {
+                continue;
+            };
+            if word.value == "--" {
+                continue;
+            }
+            if word.value.starts_with('-') {
+                continue;
+            }
+            next_name = Some(word.value.as_str());
+            break;
+        }
+        let Some(unwrapped) = next_name else {
+            break;
+        };
+        name = unwrapped;
+    }
+    (name, index)
+}
+
+/// Returns the unquoted variable names exported by `export`, `declare -x`, or
 /// `typeset -x`.
-pub fn exported_targets<'cmd>(command: &'cmd SimpleCommand, command_name: &str) -> Vec<&'cmd str> {
+pub fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -> Vec<String> {
     let mut exporting = command_name == "export";
     let mut skipped = false;
     let mut targets = Vec::new();
-    for item in command.suffix.iter().flat_map(|items| items.0.iter()) {
+    let items = command
+        .suffix
+        .as_ref()
+        .map_or(&[][..], |suffix| suffix.0.as_slice());
+    for item in items.get(start..).unwrap_or_default() {
         match item {
             CommandPrefixOrSuffixItem::Word(word) => {
-                if let Some(flags) = word.value.strip_prefix('-')
+                let unquoted = brush_parser::unquote_str(&word.value);
+                if let Some(flags) = unquoted.strip_prefix('-')
                     && !flags.starts_with('-')
                 {
                     exporting |= flags.contains('x');
                     skipped |= flags.contains('f') || flags.contains('n');
-                } else if word.value != "--" {
-                    let target = word
-                        .value
+                } else if unquoted != "--" {
+                    let target = unquoted
                         .split_once('=')
-                        .map_or(word.value.as_str(), |(name, _)| name);
-                    targets.push(target);
+                        .map_or(unquoted.as_str(), |(name, _)| name);
+                    targets.push(target.to_owned());
                 }
             }
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _) => {
                 let (AssignmentName::VariableName(target)
                 | AssignmentName::ArrayElementName(target, _)) = &assignment.name;
-                targets.push(target.as_str());
+                targets.push(target.clone());
             }
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => {}

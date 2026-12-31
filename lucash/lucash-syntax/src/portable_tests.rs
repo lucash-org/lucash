@@ -42,7 +42,12 @@ fn lucash_syntax_inside_command_substitutions_is_rejected_at_any_depth() {
         "out=`declare x: string = 'a'; echo \"$x\"`\n",
         "out=$(echo $(const x: string = \"a\"; echo \"$x\"))\n",
         "echo \"${x:-$(const y: string = \"a\"; echo \"$y\")}\"\n",
-        "cat <<EOF\n$(const x: string = \"a\"; echo \"$x\")\nEOF\n",
+        "echo \"${u:-'$(const x: string = \"a\"; echo \"$x\")'}\"\n",
+        "echo \"${a[$(const x: string = \"a\"; echo \"$x\")]}\"\n",
+        "echo \"${#a[$(const x: string = \"a\"; echo \"$x\")]}\"\n",
+        "cat <<EOF\nit's $(\nconst x: string = \"a\"\necho \"$x\"\n)\nEOF\n",
+        "const hosts: string[] = [\"a\", \"b\"]\nout=$(\nhosts.each do |h|\n  echo \"$h\"\ndone\n)\n",
+        "const hosts: string[] = [\"a\", \"b\"]\nout=$(\nhosts.each { |h|\n  echo \"$h\"\n}\n)\n",
     ] {
         let error = portable::transpile(source).unwrap_err();
         assert!(
@@ -51,13 +56,13 @@ fn lucash_syntax_inside_command_substitutions_is_rejected_at_any_depth() {
         );
     }
 
-    let quoted_heredoc = "cat <<'EOF'\n$(const x: string = \"a\")\nEOF\n";
+    let quoted_heredoc = "cat <<'EOF'\nit's $(const x: string = \"a\")\nEOF\n";
     assert_eq!(portable::transpile(quoted_heredoc).unwrap(), quoted_heredoc);
 }
 
 #[test]
-fn const_lifetimes_and_array_exports_are_rejected_statically() {
-    for (source, expected) in [
+fn const_lifetimes_and_collisions_are_rejected_statically() {
+    assert_rejected_pairs(&[
         (
             "for i in 1 2; do\nconst x: string = \"a\"\necho \"$x\"\ndone\n",
             "const inside a loop",
@@ -79,18 +84,56 @@ fn const_lifetimes_and_array_exports_are_rejected_statically() {
             "recursive function",
         ),
         (
+            "function walk(n: string) {\nconst x: string = \"$n\"\necho \"$(walk \"x$x\")\"\n}\n",
+            "recursive function",
+        ),
+        (
             "function b() {\nconst x: string = \"b\"\n}\nfunction a() {\nconst x: string = \"a\"\nb\n}\n",
             "active caller const",
         ),
         (
+            "function inner() {\nconst dir: string = \"/tmp/inner\"\necho \"$dir\"\n}\nfunction outer() {\nconst dir: string = \"/tmp/outer\"\nlocal got: string = \"$(inner)\"\necho \"$got\"\n}\n",
+            "active caller const",
+        ),
+    ]);
+}
+
+#[test]
+fn array_exports_and_scalar_array_assignments_are_rejected_statically() {
+    assert_rejected_pairs(&[
+        (
             "const hosts: string[] = [\"a\", \"b\"]\nexport hosts\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\nexport \"hosts\"\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\ncommand export hosts\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\nbuiltin export hosts\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\nout=$(export hosts; printenv hosts)\n",
             "exporting an array",
         ),
         (
             "const hosts: string[] = [\"a\", \"b\"]\ndeclare -x hosts\n",
             "exporting an array",
         ),
-    ] {
+        (
+            "var x: string = \"a\"\nx=(1 2)\n",
+            "assigning an array to a typed string variable",
+        ),
+    ]);
+}
+
+fn assert_rejected_pairs(cases: &[(&str, &str)]) {
+    for (source, expected) in cases {
         let error = portable::transpile(source).unwrap_err();
         assert!(
             error.message.contains(expected),
@@ -154,11 +197,13 @@ fn declarations_loops_and_constants_handle_limits_and_status_vars() {
     let underscore_var = portable::transpile("var x: string = \"$_ok-${_also}\"\n").unwrap();
     assert!(underscore_var.contains("declare x=\"${_ok-}\"'-'\"${_also-}\""));
 
-    let loop_code =
-        portable::transpile("const xs: string[] = []\nfor (const x of xs) {\n  echo \"$x\"\n}\n")
-            .unwrap();
+    let loop_code = portable::transpile(
+        "const xs: string[] = []\n[ \"$1\" = yes ] &&\nfor (const x of xs) {\n  echo \"$x\"\n}\n",
+    )
+    .unwrap();
     assert!(loop_code.contains("${xs[@]+\"${xs[@]}\"}"));
-    assert!(loop_code.contains("(''|'declare -- '*|'declare -x '*)"));
+    assert!(loop_code.contains("{ case "));
+    assert!(loop_code.contains("done; }"));
 
     for rejected in [
         "local s: string = \"${?:-0}\"\n",
@@ -166,6 +211,8 @@ fn declarations_loops_and_constants_handle_limits_and_status_vars() {
         "local s: string = \"${_}\"\n",
         "var s: string = \"$_\"\n",
         "const bad: integer = 7 / 2\n",
+        "const ctrl: string[] = [\"\x01\"]\n",
+        "const del: string[] = [\"\x7f\"]\n",
         "const deep: number = 1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1\n",
         "const cmp: boolean = 1 < 2\n",
         "var n: number = 1\n",

@@ -43,10 +43,21 @@ fn constant(expression: &Expression, ty: &str) -> Option<(bool, String)> {
     if let Expression::Array(items) = expression
         && matches!(ty, "" | "string[]")
     {
-        let words = items.iter().map(literal_text).collect::<Option<Vec<_>>>()?;
+        let words = items
+            .iter()
+            .map(array_element_text)
+            .collect::<Option<Vec<_>>>()?;
         return Some((true, format!("({})", words.join(" "))));
     }
     None
+}
+
+/// Bash 3.2 corrupts `\x01` and `\x7f` inside indexed array literals.
+fn array_element_text(expression: &Expression) -> Option<String> {
+    let Expression::Text(text) = expression else {
+        return None;
+    };
+    (!text.contains(['\0', '\x01', '\x7f'])).then(|| single_quoted(text))
 }
 
 /// A quoted Bash word for one literal string.

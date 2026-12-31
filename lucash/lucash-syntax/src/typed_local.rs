@@ -31,6 +31,11 @@ pub struct TypedLocal<'source> {
 }
 
 impl TypedLocal<'_> {
+    /// Returns the declared variable name.
+    pub(crate) const fn name(&self) -> &str {
+        self.name
+    }
+
     /// Returns the bash line.
     ///
     /// A declaration with a value of text gives the value to

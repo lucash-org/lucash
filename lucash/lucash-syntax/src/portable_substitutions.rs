@@ -1,26 +1,63 @@
-//! Rejects Lucash syntax hidden inside command substitutions.
+//! Extracts and checks command substitutions at any nesting depth.
 //!
 //! `translate` does not rewrite text inside `$( … )` or backticks; the Lucash
 //! runtime translates that text when it runs the substitution. Plain Bash
-//! does not, so the portable target must inspect every substitution at any
-//! depth and fail closed if any would translate.
+//! does not, so the portable target inspects every substitution (including
+//! inside unquoted heredocs, double-quoted parameter expansions, and array
+//! subscripts) using the outer program's declared names and fails closed if
+//! any substitution contains Lucash syntax or cannot be parsed.
 
 use brush_parser::{
     ParserOptions, Token,
-    word::{ParameterExpr, WordPiece, WordPieceWithSource},
+    word::{Parameter, ParameterExpr, WordPiece, WordPieceWithSource},
 };
 
-use crate::{portable::Error, tokens};
+use crate::{portable::Error, tokens, translator::Translator};
 
 const MAX_DEPTH: usize = 32;
 
-/// Rejects command substitutions containing Lucash syntax or reserved runtime
-/// syntax at any nesting depth.
-pub fn check(source: &str) -> Result<(), Error> {
-    check_text(source, None, 0)
+#[derive(Clone, Copy)]
+enum QuoteMode {
+    Unquoted,
+    DoubleQuoted,
 }
 
-fn check_text(text: &str, outer_line: Option<usize>, depth: usize) -> Result<(), Error> {
+#[derive(Clone, Copy)]
+enum HeredocKind {
+    None,
+    Quoted,
+    Unquoted,
+}
+
+/// Rejects command substitutions containing Lucash syntax or reserved runtime
+/// syntax at any nesting depth, using `outer` so outer declared names (such as
+/// `.each` receivers) are recognized inside substitutions.
+pub fn check(source: &str, outer: &Translator) -> Result<(), Error> {
+    check_text(source, None, 0, outer)
+}
+
+/// Extracts all direct command substitution bodies from one shell word
+/// (including double-quoted parameter expansions, array subscripts, and
+/// arithmetic expressions).
+pub fn extract_from_word(word: &str, line: usize) -> Result<Vec<String>, Error> {
+    let mut found = Vec::new();
+    collect_word(word, QuoteMode::Unquoted, line, &mut found)?;
+    Ok(found)
+}
+
+/// Extracts all direct command substitution bodies from an unquoted heredoc.
+pub fn extract_from_heredoc(body: &str, line: usize) -> Result<Vec<String>, Error> {
+    let mut found = Vec::new();
+    collect_word(body, QuoteMode::DoubleQuoted, line, &mut found)?;
+    Ok(found)
+}
+
+fn check_text(
+    text: &str,
+    outer_line: Option<usize>,
+    depth: usize,
+    outer: &Translator,
+) -> Result<(), Error> {
     if depth >= MAX_DEPTH {
         return Err(Error::at(
             outer_line.unwrap_or(1),
@@ -34,55 +71,97 @@ fn check_text(text: &str, outer_line: Option<usize>, depth: usize) -> Result<(),
         let Token::Word(word, span) = token else {
             continue;
         };
-        if is_quoted_heredoc(&list, index) {
-            continue;
-        }
+        let mode = match heredoc_kind(&list, index) {
+            HeredocKind::Quoted => continue,
+            HeredocKind::Unquoted => QuoteMode::DoubleQuoted,
+            HeredocKind::None => QuoteMode::Unquoted,
+        };
         let line = outer_line.unwrap_or(span.start.line);
-        check_word(word, line, depth)?;
+        let mut substitutions = Vec::new();
+        collect_word(word, mode, line, &mut substitutions)?;
+        for inner in substitutions {
+            check_substitution(&inner, line, depth, outer)?;
+        }
     }
     Ok(())
 }
 
-fn is_quoted_heredoc(list: &[Token], index: usize) -> bool {
+fn heredoc_kind(list: &[Token], index: usize) -> HeredocKind {
     let is_heredoc = matches!(
         tokens::before(list, index, 2),
         Some(Token::Operator(operator, _)) if operator == "<<" || operator == "<<-"
     );
     if !is_heredoc {
-        return false;
+        return HeredocKind::None;
     }
-    matches!(
-        tokens::before(list, index, 1),
-        Some(Token::Word(delimiter, _)) if delimiter.contains(['\'', '"', '\\'])
-    )
+    match tokens::before(list, index, 1) {
+        Some(Token::Word(delimiter, _)) if delimiter.contains(['\'', '"', '\\']) => {
+            HeredocKind::Quoted
+        }
+        _ => HeredocKind::Unquoted,
+    }
 }
 
-fn check_word(word: &str, line: usize, depth: usize) -> Result<(), Error> {
+fn check_substitution(
+    inner: &str,
+    line: usize,
+    depth: usize,
+    outer: &Translator,
+) -> Result<(), Error> {
+    crate::portable::check_reserved_at(inner, line)?;
+    if outer.translate_nested(inner) != inner {
+        return Err(Error::at(
+            line,
+            "Lucash syntax inside command substitution is not supported by the Bash target",
+        ));
+    }
+    check_text(inner, Some(line), depth + 1, outer)
+}
+
+fn collect_word(
+    word: &str,
+    mode: QuoteMode,
+    line: usize,
+    found: &mut Vec<String>,
+) -> Result<(), Error> {
     if !word.contains(['$', '`']) {
         return Ok(());
     }
-    let Ok(pieces) = brush_parser::word::parse(word, &ParserOptions::default()) else {
-        return Ok(());
+    let options = ParserOptions::default();
+    let parsed = match mode {
+        QuoteMode::Unquoted => brush_parser::word::parse(word, &options),
+        QuoteMode::DoubleQuoted => brush_parser::word::parse_heredoc(word, &options),
     };
-    check_pieces(&pieces, line, depth)
+    let pieces = parsed.map_err(|_| {
+        Error::at(
+            line,
+            "word expansion could not be analyzed for the Bash target",
+        )
+    })?;
+    collect_pieces(&pieces, mode, line, found)
 }
 
-fn check_pieces(pieces: &[WordPieceWithSource], line: usize, depth: usize) -> Result<(), Error> {
+fn collect_pieces(
+    pieces: &[WordPieceWithSource],
+    mode: QuoteMode,
+    line: usize,
+    found: &mut Vec<String>,
+) -> Result<(), Error> {
     for piece in pieces {
         match &piece.piece {
             WordPiece::CommandSubstitution(inner)
             | WordPiece::BackquotedCommandSubstitution(inner) => {
-                check_substitution(inner, line, depth)?;
+                found.push(inner.clone());
             }
             WordPiece::DoubleQuotedSequence(inner)
             | WordPiece::GettextDoubleQuotedSequence(inner) => {
-                check_pieces(inner, line, depth)?;
+                collect_pieces(inner, QuoteMode::DoubleQuoted, line, found)?;
             }
             WordPiece::ArithmeticExpression(expression) => {
-                check_word(&expression.value, line, depth)?;
+                collect_word(&expression.value, QuoteMode::DoubleQuoted, line, found)?;
             }
             WordPiece::ParameterExpansion(expression) => {
-                check_parameter(expression, line, depth)?;
+                collect_parameter(expression, mode, line, found)?;
             }
             WordPiece::Text(_)
             | WordPiece::SingleQuotedText(_)
@@ -94,22 +173,49 @@ fn check_pieces(pieces: &[WordPieceWithSource], line: usize, depth: usize) -> Re
     Ok(())
 }
 
-fn check_substitution(inner: &str, line: usize, depth: usize) -> Result<(), Error> {
-    crate::portable::check_reserved_at(inner, line)?;
-    if crate::translate(inner) != inner {
-        return Err(Error::at(
-            line,
-            "Lucash syntax inside command substitution is not supported by the Bash target",
-        ));
+fn collect_parameter(
+    expression: &ParameterExpr,
+    mode: QuoteMode,
+    line: usize,
+    found: &mut Vec<String>,
+) -> Result<(), Error> {
+    if let Some(index) = parameter_index(expression) {
+        collect_word(index, mode, line, found)?;
     }
-    check_text(inner, Some(line), depth + 1)
-}
-
-fn check_parameter(expression: &ParameterExpr, line: usize, depth: usize) -> Result<(), Error> {
     for word in parameter_words(expression) {
-        check_word(word, line, depth)?;
+        collect_word(word, mode, line, found)?;
     }
     Ok(())
+}
+
+fn parameter_index(expression: &ParameterExpr) -> Option<&str> {
+    let parameter = match expression {
+        ParameterExpr::Parameter { parameter, .. }
+        | ParameterExpr::UseDefaultValues { parameter, .. }
+        | ParameterExpr::AssignDefaultValues { parameter, .. }
+        | ParameterExpr::IndicateErrorIfNullOrUnset { parameter, .. }
+        | ParameterExpr::UseAlternativeValue { parameter, .. }
+        | ParameterExpr::ParameterLength { parameter, .. }
+        | ParameterExpr::RemoveSmallestSuffixPattern { parameter, .. }
+        | ParameterExpr::RemoveLargestSuffixPattern { parameter, .. }
+        | ParameterExpr::RemoveSmallestPrefixPattern { parameter, .. }
+        | ParameterExpr::RemoveLargestPrefixPattern { parameter, .. }
+        | ParameterExpr::Substring { parameter, .. }
+        | ParameterExpr::Transform { parameter, .. }
+        | ParameterExpr::UppercaseFirstChar { parameter, .. }
+        | ParameterExpr::UppercasePattern { parameter, .. }
+        | ParameterExpr::LowercaseFirstChar { parameter, .. }
+        | ParameterExpr::LowercasePattern { parameter, .. }
+        | ParameterExpr::ReplaceSubstring { parameter, .. } => Some(parameter),
+        ParameterExpr::VariableNames { .. } | ParameterExpr::MemberKeys { .. } => None,
+    };
+    match parameter? {
+        Parameter::NamedWithIndex { index, .. } => Some(index.as_str()),
+        Parameter::Positional(_)
+        | Parameter::Special(_)
+        | Parameter::Named(_)
+        | Parameter::NamedWithAllIndices { .. } => None,
+    }
 }
 
 fn parameter_words(expression: &ParameterExpr) -> Vec<&str> {
