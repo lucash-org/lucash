@@ -36,9 +36,7 @@ in the verification job, and the three dispatch credentials are isolated.
    No credential is needed to publish from untrusted PRs; PRs only run the
    dispatcher unit tests. Rotate scoped tokens before expiry; a GitHub App installation token is not a durable stored secret because it expires after one hour. A future App-based setup must mint a fresh repository-scoped installation token in each release job. Destination
    workflows use their own narrowly scoped job tokens for tested updates.
-   The GitLab project must permit its own CI job token to push to that project,
-   use protected main/version tags, and reject arbitrary pipeline variable
-   overrides (`no_one_allowed`); the trigger passes typed inputs instead.
+   The GitLab project must use protected main/version tags and reject arbitrary pipeline variable overrides (`no_one_allowed`); the trigger passes typed inputs instead. Keep CI job-token repository pushes disabled. In the destination, configure a dedicated project-only write deploy key, allowed explicitly on the protected default branch/version tags, with its private key scoped to the protected `lucash-release-publisher` environment. Verify and test jobs never have that key. The GitLab receiver documents the exact variable/setup and must be tested in a disposable project before enabling live publication.
 4. The GitHub action image release uses the action repository's own protected
    tag and package-only publishing permissions. Before its first public use,
    set the **specific** GHCR package's visibility to public and verify that the
