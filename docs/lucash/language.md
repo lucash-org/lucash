@@ -251,22 +251,28 @@ preconditions over string parameters and literals remain explicit guards and
 stop the script with status 2 when violated. Standard Lucash shebangs become
 `#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten.
 
-At generated bindings, a Bash guard refuses an existing attributed variable
-(such as an integer, array, exported name, or nameref) rather than reinterpreting
-text or writing through an indirect name. Status-sensitive declaration values
-are rejected because this guard changes the preceding command status. Runtime
-type metadata is not carried into Bash, and the compiler is not a
-proof of arbitrary shell behavior. The initial subset rejects forms needing
-dynamic type conversion or validation (including numeric parameters and
-mutable typed numeric or array declarations), other contracts including
-`ensures`, nonconstant expressions requiring the runtime, Lucash expression
-conditions, method chains, block parameters, imports, packages, WASM, and
-`needs`. Use ordinary Bash conditions and commands in portable scripts.
-Do not use dynamic `eval` or `source` to load Lucash-only code; the target
-does not bundle or analyze arbitrary dynamically loaded code. The reserved
-runtime identifiers and JSON expansion syntax are rejected. It is a compile
-target, not a claim that every Lucash program can execute unchanged under
-Bash. Runtime errors and diagnostic wording may differ; use differential
+At generated declaration and loop bindings, a Bash guard refuses an existing
+attributed variable (such as an integer, array, case-transformed, readonly, or
+nameref variable) rather than reinterpreting text or writing through an
+indirect name; unset names, ordinary scalars, and plain exported scalars are
+accepted. Function parameter bindings use `local ... || builtin exit 2`, which
+safely shadows outer attributes and fails closed if an outer readonly variable
+blocks binding. Status-sensitive declaration values are rejected because a
+preceding guard changes command status. Runtime type metadata is not carried
+into Bash, and the compiler is not a proof of arbitrary shell behavior. The
+initial subset rejects forms needing dynamic type conversion or validation
+(including numeric parameters and mutable typed numeric or array declarations),
+`const` inside loops or recursive functions, redeclared `const` in one scope,
+`const` names colliding with function parameters, exporting arrays, Lucash
+syntax inside command substitutions (`$( … )` or backticks), other contracts
+including `ensures`, nonconstant expressions requiring the runtime, Lucash
+expression conditions, method chains, block parameters, imports, packages,
+WASM, and `needs`. Use ordinary Bash conditions and commands in portable
+scripts. Do not use dynamic `eval` or `source` to load Lucash-only code; the
+target does not bundle or analyze arbitrary dynamically loaded code. The
+reserved runtime identifiers and JSON expansion syntax are rejected. It is a
+compile target, not a claim that every Lucash program can execute unchanged
+under Bash. Runtime errors and diagnostic wording may differ; use differential
 tests with the actual Bash versions you deploy.
 
 Exit status is 0 on success, 1 on a type, portability, parse, or file error,

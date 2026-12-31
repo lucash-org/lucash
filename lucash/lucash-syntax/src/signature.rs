@@ -147,37 +147,43 @@ impl Signature<'_> {
     }
 
     /// Emits the signature for a portable Bash function when it does not need
-    /// runtime argument conversion or signature metadata.
+    /// runtime argument conversion or signature metadata. A fresh `local`
+    /// shadows outer integer, array, and nameref attributes; `|| builtin exit 2`
+    /// fails closed if an outer readonly variable blocks binding.
     pub(crate) fn portable_bash(&self) -> Option<String> {
         if self
             .parameters
             .iter()
             .zip(1..)
-            .any(|(parameter, position)| {
-                parameter.to_check(self.name, position).is_some()
-                    || parameter
-                        .default()
-                        .is_some_and(crate::portable_values::reads_status)
-            })
+            .any(|(parameter, position)| parameter.to_check(self.name, position).is_some())
         {
             return None;
         }
-        let guards = self
-            .parameters
-            .iter()
-            .map(|parameter| crate::portable_values::attribute_guard(parameter.name))
-            .collect::<Vec<_>>()
-            .join("; ");
-        let guards = if guards.is_empty() {
-            String::new()
-        } else {
-            format!("{guards}; ")
-        };
+        if self.parameters.is_empty() {
+            return Some(format!(
+                "{}function {} {{{}",
+                self.indent, self.name, self.body
+            ));
+        }
         let bindings = self.bindings();
+        let binding_command = bindings.trim_end_matches(';');
         Some(format!(
-            "{}function {} {{ {guards}{bindings}{}",
+            "{}function {} {{ {binding_command} || builtin exit 2;{}",
             self.indent, self.name, self.body
         ))
+    }
+
+    /// Returns each parameter name in source order.
+    pub(crate) fn parameter_names(&self) -> impl Iterator<Item = &str> {
+        self.parameters.iter().map(|parameter| parameter.name)
+    }
+
+    /// Returns the rest parameter name if the signature has one.
+    pub(crate) fn rest_parameter_name(&self) -> Option<&str> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.is_rest())
+            .map(|parameter| parameter.name)
     }
 
     /// Returns the call that records the parameters of the function when its

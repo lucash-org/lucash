@@ -76,7 +76,11 @@ pub fn compile(options: &options::Options, output: &mut dyn Write, errors: &mut 
     if failed {
         return 1;
     }
-    let bash = match lucash_syntax::portable::transpile(&source) {
+    emit_bash(path, &source, output, errors)
+}
+
+fn emit_bash(path: &str, source: &str, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
+    let bash = match lucash_syntax::portable::transpile(source) {
         Ok(bash) => bash,
         Err(error) => {
             let _ = writeln!(errors, "{path}:{}: error: {}", error.line, error.message);
@@ -90,7 +94,10 @@ pub fn compile(options: &options::Options, output: &mut dyn Write, errors: &mut 
         );
         return 1;
     }
-    if let Err(error) = output.write_all(bash.as_bytes()) {
+    if let Err(error) = output
+        .write_all(bash.as_bytes())
+        .and_then(|()| output.flush())
+    {
         let _ = writeln!(errors, "lsc: cannot write output: {error}");
         return 1;
     }

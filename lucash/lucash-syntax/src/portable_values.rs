@@ -104,13 +104,14 @@ fn number(expression: &Expression, depth: usize) -> Option<String> {
 
 /// Refuse an attributed Bash variable rather than accidentally interpreting a
 /// text value as arithmetic, indexing an inherited array, or following a
-/// nameref. An ordinary scalar or a new name is safe.
+/// nameref. An unset name, an ordinary scalar, or a plain exported scalar is
+/// safe. Balanced case patterns keep process substitutions valid on Bash 3.2.
 pub fn attribute_guard(name: &str) -> String {
     let message = single_quoted(&format!(
         "Bash target: {name} has unsupported shell attributes"
     ));
     format!(
-        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in ''|'declare -- '*) ;; *) builtin printf '%s\\n' {message} >&2; builtin exit 2;; esac"
+        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- '*|'declare -x '*) ;; (*) builtin printf '%s\\n' {message} >&2; builtin exit 2;; esac"
     )
 }
 
@@ -147,4 +148,44 @@ fn reads_last_argument(text: &str) -> bool {
                 .is_some_and(|ch| ch == '_' || ch.is_ascii_alphanumeric())
         })
     })
+}
+
+/// Rewrites standard Lucash shebangs to `#!/usr/bin/env bash` and rejects
+/// unsupported Lucash shebangs while leaving non-Lucash shebangs untouched.
+pub fn rewrite_shebang(text: &str, line: usize) -> Result<Option<String>, crate::portable::Error> {
+    let Some(rest) = text.trim_end().strip_prefix("#!") else {
+        return Ok(None);
+    };
+    if matches!(
+        text.trim_end(),
+        "#!/usr/bin/env lucash" | "#!/usr/bin/lucash" | "#!/usr/local/bin/lucash"
+    ) {
+        return Ok(Some(String::from("#!/usr/bin/env bash")));
+    }
+    if targets_lucash(rest) {
+        return Err(crate::portable::Error::at(
+            line,
+            "unsupported Lucash shebang; use #!/usr/bin/env lucash",
+        ));
+    }
+    Ok(None)
+}
+
+fn targets_lucash(rest: &str) -> bool {
+    let mut words = rest.split_ascii_whitespace();
+    let Some(interpreter) = words.next() else {
+        return false;
+    };
+    if is_lucash_command(interpreter) {
+        return true;
+    }
+    if interpreter == "env" || interpreter.ends_with("/env") {
+        let command = words.find(|word| !word.starts_with('-') && !word.contains('='));
+        return command.is_some_and(is_lucash_command);
+    }
+    false
+}
+
+fn is_lucash_command(word: &str) -> bool {
+    word == "lucash" || word.ends_with("/lucash")
 }

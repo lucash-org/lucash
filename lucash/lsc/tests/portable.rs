@@ -26,15 +26,15 @@ mod tests {
             .unwrap()
     }
 
-    struct FailingWriter;
+    struct FailingFlushWriter;
 
-    impl io::Write for FailingWriter {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::other("disk full"))
+    impl io::Write for FailingFlushWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
         }
 
         fn flush(&mut self) -> io::Result<()> {
-            Ok(())
+            Err(io::Error::other("disk full on flush"))
         }
     }
 
@@ -75,6 +75,36 @@ printf '%s\n' "$title"
             executed.stdout,
             b"web one@home\ntwo words\n*\ndb *@home\ntwo words\n*\nit's here@home\ntwo words\n*\nv42\n"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nested_rest_exported_vars_set_u_empty_array_and_procsub_work() {
+        let source = r#"set -u
+export MSG=from-env
+var MSG: string = "updated"
+const empty: string[] = []
+for (const item of empty) {
+  printf 'unexpected %s\n' "$item"
+}
+function inner(...args: string[]) {
+  printf 'inner %s\n' "$@"
+}
+function outer(...args: string[]) {
+  inner "${args[@]}"
+}
+set -a
+outer a b
+set +a
+cat <(declare y: string = 'procsub'; printf '%s\n' "$y")
+printf '%s\n' "$MSG"
+"#;
+        let compiled = compile(source, &[]);
+        assert!(compiled.status.success(), "{compiled:?}");
+        let script = String::from_utf8(compiled.stdout).unwrap();
+        let executed = bash(&script, "");
+        assert!(executed.status.success(), "{executed:?}");
+        assert_eq!(executed.stdout, b"inner a\ninner b\nprocsub\nupdated\n");
     }
 
     #[cfg(unix)]
@@ -135,6 +165,8 @@ printf '%s\n' "$half" "$negative" "$wide"
             "declare status: string = \"$?\"\n",
             "declare status: string = \"${?:-0}\"\n",
             "declare last: string = \"$_\"\n",
+            "out=$(\n  const target: string = \"/safe\"\n  echo \"$target\"\n)\n",
+            "const hosts: string[] = [\"a\"]\nexport hosts\n",
             "if (true) {\n  echo hello\n}\n",
             "printf '%s' \"${value@J}\"\n",
         ] {
@@ -147,25 +179,14 @@ printf '%s\n' "$half" "$negative" "$wide"
 
     #[cfg(unix)]
     #[test]
-    fn inline_typed_locals_and_trailing_comments_survive() {
-        let source = "f() { local x: string = 'a b'; printf '%s\\n' \"$x\"; } # comment\nf\n";
-        let output = compile(source, &[]);
-        assert!(output.status.success(), "{output:?}");
-        let script = String::from_utf8(output.stdout).unwrap();
-        assert!(script.contains("# comment"));
-        assert_eq!(bash(&script, "").stdout, b"a b\n");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn attributed_names_fail_closed_instead_of_evaluating_text_as_arithmetic() {
-        for declaration in [
-            "const name: string = \"1+2\"",
-            "declare name: string = \"1+2\"",
+    fn attributed_names_and_loop_vars_fail_closed() {
+        for snippet in [
+            "declare -i name=0\nconst name: string = \"1+2\"\nprintf '%s\\n' \"$name\"\n",
+            "declare -i name=0\ndeclare name: string = \"1+2\"\nprintf '%s\\n' \"$name\"\n",
+            "declare -i h=0\nconst xs: string[] = [\"1+2\"]\nfor (const h of xs) {\n  printf '%s\\n' \"$h\"\n}\n",
         ] {
-            let source = format!("declare -i name=0\n{declaration}\nprintf '%s\\n' \"$name\"\n");
-            let output = compile(&source, &[]);
-            assert!(output.status.success(), "{output:?}");
+            let output = compile(snippet, &[]);
+            assert!(output.status.success(), "{snippet}\n{output:?}");
             let script = String::from_utf8(output.stdout).unwrap();
             let executed = bash(&script, "");
             assert_eq!(executed.status.code(), Some(2), "{executed:?}");
@@ -177,7 +198,7 @@ printf '%s\n' "$half" "$negative" "$wide"
     }
 
     #[test]
-    fn type_check_failure_is_not_emitted_as_bash_even_when_directive_is_off() {
+    fn type_check_failure_and_bad_cli_options_emit_no_stdout() {
         let output = compile(
             "# typed: off\nfunction greet(name: string) {\n  echo \"$name\"\n}\ngreet\n",
             &[],
@@ -185,24 +206,41 @@ printf '%s\n' "$half" "$negative" "$wide"
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert_eq!(output.stdout, b"");
         assert!(String::from_utf8_lossy(&output.stderr).contains("argument"));
-    }
 
-    #[test]
-    fn target_rejects_audit_multiple_files_and_duplicate_target() {
-        for flags in [
-            vec!["--audit", "--"],
-            vec!["--", "second.lsh"],
-            vec!["--target", "bash"],
-            vec!["--target", "sh"],
+        for (flags, expected) in [
+            (vec!["--audit", "--"], "cannot be combined with --audit"),
+            (vec!["--", "second.lsh"], "requires exactly one file"),
+            (vec!["--target", "bash"], "more than once"),
+            (vec!["--target", "sh"], "more than once"),
         ] {
-            let output = compile("echo hello\n", &flags);
-            assert_eq!(output.status.code(), Some(2), "{flags:?}\n{output:?}");
-            assert_eq!(output.stdout, b"");
+            let bad = compile("echo hello\n", &flags);
+            assert_eq!(bad.status.code(), Some(2), "{flags:?}\n{bad:?}");
+            assert_eq!(bad.stdout, b"");
+            assert!(String::from_utf8_lossy(&bad.stderr).contains(expected));
         }
+
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            lsc::run(&["--target".to_owned()], None, &mut stdout, &mut stderr),
+            2
+        );
+        assert!(String::from_utf8_lossy(&stderr).contains("requires a target name"));
+        stderr.clear();
+        assert_eq!(
+            lsc::run(
+                &["--target".to_owned(), "sh".to_owned(), "a.lsh".to_owned()],
+                None,
+                &mut stdout,
+                &mut stderr
+            ),
+            2
+        );
+        assert!(String::from_utf8_lossy(&stderr).contains("unknown target"));
     }
 
     #[test]
-    fn compile_reports_missing_input_and_write_errors() {
+    fn compile_reports_missing_input_and_flush_errors() {
         let directory = tempfile::tempdir().unwrap();
         let missing = directory.path().join("missing.lsh");
         let mut stdout = Vec::new();
@@ -222,7 +260,7 @@ printf '%s\n' "$half" "$negative" "$wide"
         assert!(String::from_utf8_lossy(&stderr).contains("cannot read"));
 
         let file = directory.path().join("ok.lsh");
-        fs::write(&file, "echo hi\n").unwrap();
+        fs::write(&file, "echo hi").unwrap();
         let mut write_errors = Vec::new();
         let write_status = lsc::run(
             &[
@@ -231,7 +269,7 @@ printf '%s\n' "$half" "$negative" "$wide"
                 file.to_str().unwrap().to_owned(),
             ],
             None,
-            &mut FailingWriter,
+            &mut FailingFlushWriter,
             &mut write_errors,
         );
         assert_eq!(write_status, 1);

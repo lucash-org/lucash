@@ -35,6 +35,71 @@ fn reserved_syntax_and_nul_bytes_are_rejected() {
 }
 
 #[test]
+fn lucash_syntax_inside_command_substitutions_is_rejected_at_any_depth() {
+    for source in [
+        "out=$(\n  const target: string = \"/safe\"\n  echo \"$target\"\n)\n",
+        "out=\"$(declare x: string = 'a'; echo \"$x\")\"\n",
+        "out=`declare x: string = 'a'; echo \"$x\"`\n",
+        "out=$(echo $(const x: string = \"a\"; echo \"$x\"))\n",
+        "echo \"${x:-$(const y: string = \"a\"; echo \"$y\")}\"\n",
+        "cat <<EOF\n$(const x: string = \"a\"; echo \"$x\")\nEOF\n",
+    ] {
+        let error = portable::transpile(source).unwrap_err();
+        assert!(
+            error.message.contains("command substitution"),
+            "{source}\n{error}"
+        );
+    }
+
+    let quoted_heredoc = "cat <<'EOF'\n$(const x: string = \"a\")\nEOF\n";
+    assert_eq!(portable::transpile(quoted_heredoc).unwrap(), quoted_heredoc);
+}
+
+#[test]
+fn const_lifetimes_and_array_exports_are_rejected_statically() {
+    for (source, expected) in [
+        (
+            "for i in 1 2; do\nconst x: string = \"a\"\necho \"$x\"\ndone\n",
+            "const inside a loop",
+        ),
+        (
+            "const x: string = \"a\"\nconst x: string = \"b\"\n",
+            "redeclaring const",
+        ),
+        (
+            "const name: string = \"a\"\nfunction greet(name: string) {\n  echo \"$name\"\n}\n",
+            "function parameter",
+        ),
+        (
+            "const x: string = \"a\"\nfunction f() {\nconst x: string = \"b\"\n}\n",
+            "top-level const",
+        ),
+        (
+            "function rec(n: string) {\nconst x: string = \"$n\"\nrec \"$x\"\n}\n",
+            "recursive function",
+        ),
+        (
+            "function b() {\nconst x: string = \"b\"\n}\nfunction a() {\nconst x: string = \"a\"\nb\n}\n",
+            "active caller const",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\nexport hosts\n",
+            "exporting an array",
+        ),
+        (
+            "const hosts: string[] = [\"a\", \"b\"]\ndeclare -x hosts\n",
+            "exporting an array",
+        ),
+    ] {
+        let error = portable::transpile(source).unwrap_err();
+        assert!(
+            error.message.contains(expected),
+            "expected `{expected}` for:\n{source}\ngot: {error}"
+        );
+    }
+}
+
+#[test]
 fn contracts_validate_clauses_and_emit_builtin_guards() {
     let ok = portable::transpile(
         "function greet(name: string, other: string): boolean\n  requires name == other\n{\n  echo \"$name\"\n}\n",
@@ -82,20 +147,24 @@ fn non_translating_contract_head_does_not_fail_in_guards() {
 }
 
 #[test]
-fn declarations_and_constants_handle_limits_and_status_vars() {
+fn declarations_loops_and_constants_handle_limits_and_status_vars() {
     let alias = portable::transpile("type Name = string\n").unwrap();
     assert_eq!(alias, ":\n");
 
     let underscore_var = portable::transpile("var x: string = \"$_ok-${_also}\"\n").unwrap();
     assert!(underscore_var.contains("declare x=\"${_ok-}\"'-'\"${_also-}\""));
 
+    let loop_code =
+        portable::transpile("const xs: string[] = []\nfor (const x of xs) {\n  echo \"$x\"\n}\n")
+            .unwrap();
+    assert!(loop_code.contains("${xs[@]+\"${xs[@]}\"}"));
+    assert!(loop_code.contains("(''|'declare -- '*|'declare -x '*)"));
+
     for rejected in [
         "local s: string = \"${?:-0}\"\n",
         "local s: string = \"$_\"\n",
         "local s: string = \"${_}\"\n",
         "var s: string = \"$_\"\n",
-        "function f(a: string = ${?:-0}) {\n  echo \"$a\"\n}\n",
-        "function f(a: string = $_) {\n  echo \"$a\"\n}\n",
         "const bad: integer = 7 / 2\n",
         "const deep: number = 1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1\n",
         "const cmp: boolean = 1 < 2\n",

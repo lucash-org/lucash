@@ -42,12 +42,7 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-V" => return Ok(Action::Version),
             "--audit" => requested.audit = true,
-            "--target" => {
-                if words.next().map(String::as_str) != Some("bash") || requested.bash {
-                    return Err(String::from("lsc: --target accepts bash exactly once"));
-                }
-                requested.bash = true;
-            }
+            "--target" => requested.set_target(words.next().map(String::as_str))?,
             "--verify" => requested.verify = true,
             "--strict" => requested.raise_floor(Level::Strict),
             "--strong" => requested.raise_floor(Level::Strong),
@@ -80,6 +75,24 @@ struct Requested {
 impl Requested {
     fn raise_floor(&mut self, level: Level) {
         self.floor = Some(self.floor.unwrap_or(Level::Off).max(level));
+    }
+
+    fn set_target(&mut self, name: Option<&str>) -> Result<(), String> {
+        if self.bash {
+            return Err(String::from(
+                "lsc: --target cannot be specified more than once",
+            ));
+        }
+        match name {
+            Some("bash") => {
+                self.bash = true;
+                Ok(())
+            }
+            Some(other) => Err(format!("lsc: unknown target \"{other}\"; use bash")),
+            None => Err(String::from(
+                "lsc: --target requires a target name; use bash",
+            )),
+        }
     }
 
     fn action(self, environment_level: Option<&str>) -> Result<Action, String> {

@@ -4,13 +4,20 @@
 //! forms for lowering runtime-dependent operations. An unhandled runtime
 //! operation is an error, not an instruction to erase the operation.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use crate::{
     contract::{self, ClauseKind, Contract},
     declaration::{self, single_quoted},
+    each,
     expression::{self, Expression, Operator},
-    portable_values::literal_text,
+    for_of,
+    portable_check::{self, Metadata},
+    portable_substitutions,
+    portable_values::{attribute_guard, literal_text, rewrite_shebang},
     signature, type_alias, typed_local,
 };
 
@@ -32,7 +39,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Error {
-    fn at(line: usize, message: &str) -> Self {
+    pub(crate) fn at(line: usize, message: &str) -> Self {
         Self {
             line,
             message: message.to_owned(),
@@ -44,6 +51,7 @@ impl Error {
 /// form. The caller must type-check the original source before publishing it.
 pub fn transpile(source: &str) -> Result<String, Error> {
     check_reserved(source)?;
+    portable_substitutions::check(source)?;
     let bash = crate::translate(source);
     let quoted = crate::quoted_lines::inside_words(source);
     let contracts = contract::contracts(source)
@@ -58,12 +66,17 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     if original.clone().count() != translated.clone().count() {
         return Err(Error::at(1, "translation did not preserve source lines"));
     }
+    let mut state = LowerState {
+        quoted: &quoted,
+        guards: &guards,
+        meta: Metadata::default(),
+    };
     let mut result = String::with_capacity(bash.len());
     for (index, (input, lowered)) in original.zip(translated).enumerate() {
-        let line = index + 1;
-        let emitted = emit_line(line, input, lowered, guards.get(&line))?;
+        let emitted = state.emit_line(index + 1, input, lowered)?;
         result.push_str(&emitted);
     }
+    portable_check::check(&result, &state.meta)?;
     Ok(result)
 }
 
@@ -71,7 +84,7 @@ fn check_reserved(source: &str) -> Result<(), Error> {
     if let Some((index, _)) = source
         .lines()
         .enumerate()
-        .find(|(_, line)| line.contains("__lucash_") || line.contains("@J}") || line.contains('\0'))
+        .find(|(_, line)| has_reserved(line))
     {
         return Err(Error::at(
             index + 1,
@@ -81,95 +94,117 @@ fn check_reserved(source: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn rewrite_shebang(text: &str, line: usize) -> Result<Option<String>, Error> {
-    let Some(rest) = text.trim_end().strip_prefix("#!") else {
-        return Ok(None);
-    };
-    if matches!(
-        text.trim_end(),
-        "#!/usr/bin/env lucash" | "#!/usr/bin/lucash" | "#!/usr/local/bin/lucash"
-    ) {
-        return Ok(Some(String::from("#!/usr/bin/env bash")));
-    }
-    if targets_lucash(rest) {
+pub(crate) fn check_reserved_at(text: &str, line: usize) -> Result<(), Error> {
+    if has_reserved(text) {
         return Err(Error::at(
             line,
-            "unsupported Lucash shebang; use #!/usr/bin/env lucash",
+            "reserved Lucash runtime syntax is not portable",
         ));
     }
-    Ok(None)
+    Ok(())
 }
 
-fn targets_lucash(rest: &str) -> bool {
-    let mut words = rest.split_ascii_whitespace();
-    let Some(interpreter) = words.next() else {
-        return false;
-    };
-    if is_lucash_command(interpreter) {
-        return true;
+fn has_reserved(text: &str) -> bool {
+    text.contains("__lucash_") || text.contains("@J}") || text.contains('\0')
+}
+
+struct LowerState<'state> {
+    quoted: &'state BTreeSet<usize>,
+    guards: &'state BTreeMap<usize, String>,
+    meta: Metadata,
+}
+
+impl LowerState<'_> {
+    fn emit_line(&mut self, line: usize, input: &str, lowered: &str) -> Result<String, Error> {
+        let text = input.strip_suffix('\n').unwrap_or(input);
+        let emitted = if line == 1
+            && let Some(shebang) = rewrite_shebang(text, line)?
+        {
+            shebang
+        } else if lowered.contains("__lucash_") {
+            self.lower_line(line, text, lowered).ok_or_else(|| {
+                Error::at(
+                    line,
+                    "form needs the Lucash runtime and is not supported by the Bash target",
+                )
+            })?
+        } else if !self.quoted.contains(&(line - 1))
+            && let Some(loop_line) = rewrite_loop(text, lowered)
+        {
+            return Ok(loop_line);
+        } else {
+            return Ok(lowered.to_owned());
+        };
+        let newline = if input.ends_with('\n') { "\n" } else { "" };
+        Ok(format!("{emitted}{newline}"))
     }
-    if interpreter == "env" || interpreter.ends_with("/env") {
-        let command = words.find(|word| !word.starts_with('-') && !word.contains('='));
-        return command.is_some_and(is_lucash_command);
+
+    fn lower_line(&mut self, line: usize, input: &str, lowered: &str) -> Option<String> {
+        if let Some(guard) = self.guards.get(&line) {
+            return Some(guard.clone());
+        }
+        let trimmed = lowered.trim_start();
+        if trimmed.starts_with("__lucash_signature_define ") {
+            return self.lower_signature(input, lowered);
+        }
+        if trimmed.starts_with("__lucash_declare ") {
+            return self.lower_declaration(line, input);
+        }
+        if trimmed.starts_with("__lucash_type_alias ") {
+            let alias = type_alias::parse(input)?;
+            crate::types::parse(alias.type_text()).ok()?;
+            return Some(String::from(":"));
+        }
+        if lowered.contains("__lucash_type ") {
+            return portable_locals(input, lowered);
+        }
+        None
     }
-    false
-}
 
-fn is_lucash_command(word: &str) -> bool {
-    word == "lucash" || word.ends_with("/lucash")
-}
-
-fn emit_line(
-    line: usize,
-    input: &str,
-    lowered: &str,
-    guard: Option<&String>,
-) -> Result<String, Error> {
-    let text = input.strip_suffix('\n').unwrap_or(input);
-    let emitted = if line == 1
-        && let Some(shebang) = rewrite_shebang(text, line)?
-    {
-        shebang
-    } else if lowered.contains("__lucash_") {
-        lower_line(text, lowered, guard).ok_or_else(|| {
-            Error::at(
-                line,
-                "form needs the Lucash runtime and is not supported by the Bash target",
-            )
-        })?
-    } else {
-        return Ok(lowered.to_owned());
-    };
-    let newline = if input.ends_with('\n') { "\n" } else { "" };
-    Ok(format!("{emitted}{newline}"))
-}
-
-fn lower_line(input: &str, lowered: &str, guard: Option<&String>) -> Option<String> {
-    if let Some(guard) = guard {
-        return Some(guard.clone());
-    }
-    if lowered
-        .trim_start()
-        .starts_with("__lucash_signature_define ")
-    {
+    fn lower_signature(&mut self, input: &str, lowered: &str) -> Option<String> {
         let signature = signature::parse(input).or_else(|| signature::parse_head(input))?;
         if lowered.matches("__lucash_").count() != 1 {
             return None;
         }
-        return signature.portable_bash();
+        let bash = signature.portable_bash()?;
+        for name in signature.parameter_names() {
+            self.meta.param_names.insert(name.to_owned());
+        }
+        if let Some(rest) = signature.rest_parameter_name() {
+            self.meta.array_names.insert(rest.to_owned());
+        }
+        Some(bash)
     }
-    if lowered.trim_start().starts_with("__lucash_declare ") {
-        return declaration::parse(input)?.portable_bash();
+
+    fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
+        let declaration = declaration::parse(input)?;
+        let (is_array, bash) = declaration.portable_bash()?;
+        if declaration.is_const() {
+            self.meta
+                .const_lines
+                .insert(line, declaration.name().to_owned());
+        }
+        if is_array {
+            self.meta.array_names.insert(declaration.name().to_owned());
+        }
+        Some(bash)
     }
-    if lowered.trim_start().starts_with("__lucash_type_alias ") {
-        let alias = type_alias::parse(input)?;
-        crate::types::parse(alias.type_text()).ok()?;
-        return Some(String::from(":"));
+}
+
+fn rewrite_loop(text: &str, lowered: &str) -> Option<String> {
+    let (name, values) = if let Some(loop_head) = for_of::parse(text) {
+        (loop_head.name(), loop_head.values())
+    } else {
+        let loop_head = each::parse(text)?;
+        (loop_head.name(), loop_head.values())
+    };
+    let needle = format!("for {name} in \"${{{values}[@]}}\"");
+    if !lowered.contains(&needle) {
+        return None;
     }
-    if lowered.contains("__lucash_type ") {
-        return portable_locals(input, lowered);
-    }
-    None
+    let guard = attribute_guard(name);
+    let replacement = format!("{guard}; for {name} in ${{{values}[@]+\"${{{values}[@]}}\"}}");
+    Some(lowered.replacen(&needle, &replacement, 1))
 }
 
 /// Only replace source ranges recognized by the existing typed-declaration

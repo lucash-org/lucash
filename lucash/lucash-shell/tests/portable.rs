@@ -54,20 +54,34 @@ mod tests {
         let source = r#"#!/usr/bin/env lucash
 type Label = string
 const hosts: string[] = ["web one", "db *", "it's here"]
+const empty: string[] = []
 const half: number = 7 / 2
 const wide: integer = 9223372036854775808 + 1
 const flag: boolean = true
+function inner(...args: string[]) {
+  printf 'in:%s\n' "$@"
+}
 function greet(name: string, place: string = home, ...extra: string[]) {
   var label: string = "$name@$place"
   local msg: string = "$label"
-  printf '%s\n' "$msg" "${extra[@]}"
+  printf '%s\n' "$msg"
+  inner "${extra[@]}"
+}
+set -u
+for (const item of empty) {
+  printf 'none:%s\n' "$item"
 }
 hosts.each do |host|
   greet "$host" "" "a b" "*"
 done
 printf '%s\n' "$half" "$wide" "$flag"
 "#;
-        compare(source, "", 0, b"web one@home\na b\n*\ndb *@home\na b\n*\nit's here@home\na b\n*\n3.5\n9223372036854775809\ntrue\n");
+        compare(
+            source,
+            "",
+            0,
+            b"web one@home\nin:a b\nin:*\ndb *@home\nin:a b\nin:*\nit's here@home\nin:a b\nin:*\n3.5\n9223372036854775809\ntrue\n",
+        );
     }
 
     #[test]
