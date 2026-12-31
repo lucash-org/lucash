@@ -213,17 +213,25 @@ mod tests {
     }
 
     #[test]
-    fn windows_function_guards_and_multiline_or_var_git_checkouts_work() {
+    fn windows_function_and_parenthesized_guards_skip_powershell() {
         let dir = tempfile::tempdir().unwrap();
         let win_fn = write_workflow(
             &dir,
             "win-fn.yml",
-            "on: push\njobs:\n  m:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - if: startsWith(matrix.os, 'windows')\n        run: if ($true) { Write-Host ok }\n      - if: contains(matrix.platform, 'windows')\n        run: if ($true) { Write-Host ok }\n",
+            "on: push\njobs:\n  m:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - if: (runner.os == 'Windows' && matrix.x)\n        run: if ($true) { Write-Host ok }\n      - if: startsWith(matrix.os, 'windows')\n        run: if ($true) { Write-Host ok }\n      - if: contains(matrix.platform, 'windows')\n        run: if ($true) { Write-Host ok }\n",
         );
         let win_out = lsc(&dir).args(["--ci", &win_fn]).assert().success();
         let win_text = String::from_utf8_lossy(&win_out.get_output().stdout);
-        assert!(win_text.contains("skipping Windows-only"), "{win_text}");
+        assert_eq!(
+            win_text.matches("skipping Windows-only").count(),
+            3,
+            "{win_text}"
+        );
+    }
 
+    #[test]
+    fn multiline_or_quoted_script_var_git_checkouts_respect_statement_order() {
+        let dir = tempfile::tempdir().unwrap();
         for (name, run) in [
             (
                 "cont.yml",
@@ -235,7 +243,7 @@ mod tests {
             ),
             (
                 "script-var.yml",
-                "REF=\"${{ github.event.pull_request.head.sha }}\"\n          git checkout \"$REF\"",
+                "REF=\"${{ steps.pr.outputs.sha }}\"\n          git checkout \"$REF\"",
             ),
         ] {
             let wf = write_workflow(
@@ -252,5 +260,16 @@ mod tests {
                 "{name}"
             );
         }
+        let ordered = write_workflow(
+            &dir,
+            "ordered.yml",
+            "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          REF=main\n          git checkout \"$REF\"\n          REF=\"${{ github.event.pull_request.head.sha }}\"\n          echo \"$REF\"\n",
+        );
+        let ordered_out = lsc(&dir).args(["--ci", &ordered]).assert().code(1);
+        let ordered_text = String::from_utf8_lossy(&ordered_out.get_output().stdout);
+        assert!(
+            !ordered_text.contains("[gha-dangerous-trigger]"),
+            "{ordered_text}"
+        );
     }
 }

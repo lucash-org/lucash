@@ -72,11 +72,12 @@ pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<Stri
     let segments = split_shell_segments(&lower);
     let mut tracked = untrusted_env.clone();
     for segment in &segments {
+        if segment_checks_out_untrusted(segment, &tracked) {
+            return true;
+        }
         collect_script_untrusted_vars(segment, &mut tracked);
     }
-    segments
-        .iter()
-        .any(|segment| segment_checks_out_untrusted(segment, &tracked))
+    false
 }
 
 fn split_shell_segments(lower: &str) -> Vec<String> {
@@ -131,16 +132,29 @@ fn collect_script_untrusted_vars(segment: &str, tracked: &mut BTreeSet<String>) 
         .or_else(|| segment.strip_prefix("readonly "))
         .unwrap_or(segment)
         .trim_start();
-    let Some((lhs, rhs)) = body.split_once('=') else {
+    let Some((lhs, raw_rhs)) = body.split_once('=') else {
         return;
     };
+    let rhs = strip_matching_quotes(raw_rhs.trim());
     let valid_name = !lhs.is_empty()
         && lhs
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
     if valid_name && is_untrusted_env_value(rhs) {
         tracked.insert(lhs.to_owned());
+    } else if valid_name {
+        tracked.remove(lhs);
     }
+}
+
+fn strip_matching_quotes(text: &str) -> &str {
+    text.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .or_else(|| {
+            text.strip_prefix('\'')
+                .and_then(|rest| rest.strip_suffix('\''))
+        })
+        .unwrap_or(text)
 }
 
 fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {

@@ -86,11 +86,52 @@ pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
     {
         return false;
     }
-    body.split("&&").any(is_windows_term)
+    is_windows_conjunction(body, 0)
 }
 
-fn is_windows_term(term: &str) -> bool {
-    let inner = strip_outer_parens(term);
+fn is_windows_conjunction(text: &str, depth: usize) -> bool {
+    if depth >= 16 {
+        return false;
+    }
+    let inner = strip_outer_parens(text);
+    let terms = split_top_level_and(inner);
+    if terms.len() > 1 {
+        return terms
+            .into_iter()
+            .any(|term| is_windows_conjunction(term, depth.saturating_add(1)));
+    }
+    is_windows_term(inner)
+}
+
+fn split_top_level_and(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut terms = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    let mut idx = 0usize;
+    while idx < bytes.len() {
+        let byte = bytes.get(idx).copied();
+        if byte == Some(b'(') {
+            depth = depth.saturating_add(1);
+        } else if byte == Some(b')') {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 && byte == Some(b'&') && bytes.get(idx + 1) == Some(&b'&') {
+            if let Some(slice) = text.get(start..idx) {
+                terms.push(slice);
+            }
+            idx += 2;
+            start = idx;
+            continue;
+        }
+        idx += 1;
+    }
+    if let Some(tail) = text.get(start..) {
+        terms.push(tail);
+    }
+    terms
+}
+
+fn is_windows_term(inner: &str) -> bool {
     matches!(
         inner,
         "runner.os=='windows'"
