@@ -62,6 +62,13 @@ pub(super) enum StepKind {
     Composite,
 }
 
+/// Step `if:` guard and runner matrix expression used to detect Windows-only steps.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct StepGuard<'ctx> {
+    pub(super) step_if: Option<&'ctx str>,
+    pub(super) runner_matrix: Option<&'ctx str>,
+}
+
 /// Outcome of resolving a step's shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum StepShell {
@@ -249,7 +256,7 @@ pub(super) fn resolve_step(
     explicit: Option<&str>,
     implicit: ImplicitShell,
     composite: StepKind,
-    step_if: Option<&str>,
+    guard: StepGuard<'_>,
 ) -> StepShell {
     if let Some(spec) = explicit {
         return match resolve(spec) {
@@ -264,7 +271,7 @@ pub(super) fn resolve_step(
         return StepShell::Error("composite action `run` step is missing required `shell`".into());
     }
     if matches!(implicit, ImplicitShell::AmbiguousBash)
-        && super::classify::is_windows_only_condition(step_if)
+        && super::classify::is_windows_only_condition(guard.step_if, guard.runner_matrix)
     {
         return StepShell::Skip("skipping Windows-only run step with default shell `pwsh`".into());
     }

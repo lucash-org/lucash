@@ -218,7 +218,7 @@ mod tests {
         let win_fn = write_workflow(
             &dir,
             "win-fn.yml",
-            "on: push\njobs:\n  m:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - if: (runner.os == 'Windows' && matrix.x)\n        run: if ($true) { Write-Host ok }\n      - if: startsWith(matrix.os, 'windows')\n        run: if ($true) { Write-Host ok }\n      - if: contains(matrix.platform, 'windows')\n        run: if ($true) { Write-Host ok }\n",
+            "on: push\njobs:\n  m:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - if: (runner.os == 'Windows' && matrix.x)\n        run: if ($true) { Write-Host ok }\n      - if: startsWith(matrix.os, 'windows')\n        run: if ($true) { Write-Host ok }\n  p:\n    runs-on: ${{ matrix.platform }}\n    steps:\n      - if: contains(matrix.platform, 'windows')\n        run: if ($true) { Write-Host ok }\n",
         );
         let win_out = lsc(&dir).args(["--ci", &win_fn]).assert().success();
         let win_text = String::from_utf8_lossy(&win_out.get_output().stdout);

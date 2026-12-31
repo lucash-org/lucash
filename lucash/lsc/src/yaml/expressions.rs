@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-const IGNORE_PREFIX: &str = "lucash-ignore[gha-script-injection]:";
+use super::expr_rules;
 
 /// One unsafe `${{ ... }}` expression interpolated into a `run:` script.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,11 +12,20 @@ pub(super) struct InjectionFinding {
     pub(super) expression: String,
 }
 
+/// One scrubbed placeholder span in the generated output script (1-indexed columns).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ScrubSpan {
+    pub(super) line: usize,
+    pub(super) start_col: usize,
+    pub(super) end_col: usize,
+}
+
 /// Result of scanning and scrubbing `${{ ... }}` expressions from a script.
 #[derive(Debug, Clone)]
 pub(super) struct Scrubbed {
     pub(super) text: String,
     pub(super) lines: BTreeSet<usize>,
+    pub(super) spans: Vec<ScrubSpan>,
     pub(super) findings: Vec<InjectionFinding>,
 }
 
@@ -27,24 +36,27 @@ pub(super) struct Scrubbed {
 pub(super) fn scrub(source: &str, safe_matrix: &BTreeSet<String>) -> Scrubbed {
     let chars: Vec<char> = source.chars().collect();
     let last_close = find_last_close(&chars);
-    let suppressed = suppressed_lines(source);
+    let suppressed = expr_rules::suppressed_lines(source, last_close);
     let mut state = Scanner {
         chars: &chars,
         index: 0,
         line: 1,
         column: 1,
+        out_col: 1,
         last_close,
         no_more_expressions: false,
         safe_matrix,
         suppressed: &suppressed,
         output: String::with_capacity(source.len()),
         scrubbed_lines: BTreeSet::new(),
+        spans: Vec::new(),
         findings: Vec::new(),
     };
     state.run();
     Scrubbed {
         text: state.output,
         lines: state.scrubbed_lines,
+        spans: state.spans,
         findings: state.findings,
     }
 }
@@ -60,29 +72,6 @@ fn find_last_close(chars: &[char]) -> Option<usize> {
     None
 }
 
-fn suppressed_lines(source: &str) -> BTreeSet<usize> {
-    let mut lines = BTreeSet::new();
-    for (idx, line) in source.split('\n').enumerate() {
-        let line_no = idx.saturating_add(1);
-        if has_reasoned_ignore(line) {
-            lines.insert(line_no);
-            if line.trim_start().starts_with('#') {
-                lines.insert(line_no.saturating_add(1));
-            }
-        }
-    }
-    lines
-}
-
-fn has_reasoned_ignore(line: &str) -> bool {
-    let Some((_, comment)) = line.split_once('#') else {
-        return false;
-    };
-    comment
-        .split_once(IGNORE_PREFIX)
-        .is_some_and(|(_, reason)| !reason.trim().is_empty())
-}
-
 #[derive(Default)]
 struct ExprBuffer {
     text: String,
@@ -95,12 +84,14 @@ struct Scanner<'src> {
     index: usize,
     line: usize,
     column: usize,
+    out_col: usize,
     last_close: Option<usize>,
     no_more_expressions: bool,
     safe_matrix: &'src BTreeSet<String>,
     suppressed: &'src BTreeSet<usize>,
     output: String,
     scrubbed_lines: BTreeSet<usize>,
+    spans: Vec<ScrubSpan>,
     findings: Vec<InjectionFinding>,
 }
 
@@ -117,7 +108,7 @@ impl Scanner<'_> {
                 continue;
             }
             self.advance();
-            self.output.push(ch);
+            self.push_output_char(ch);
         }
     }
 
@@ -134,12 +125,13 @@ impl Scanner<'_> {
             self.column = start_col;
             self.no_more_expressions = true;
             if let Some(ch) = self.advance() {
-                self.output.push(ch);
+                self.push_output_char(ch);
             }
             return;
         };
         let trimmed = expr.trim();
-        if !is_safe_expression(trimmed, self.safe_matrix) && !self.suppressed.contains(&start_line)
+        if !expr_rules::is_safe_expression(trimmed, self.safe_matrix)
+            && !self.suppressed.contains(&start_line)
         {
             self.findings.push(InjectionFinding {
                 line: start_line,
@@ -147,13 +139,34 @@ impl Scanner<'_> {
                 expression: sanitize_message(trimmed),
             });
         }
-        self.output.push_str("__lucash_gha_expr");
+        self.emit_placeholder(expr_rules::placeholder_for(trimmed), start_line, newlines);
+    }
+
+    fn emit_placeholder(&mut self, placeholder: &str, start_line: usize, newlines: usize) {
+        let span_start = self.out_col;
+        self.output.push_str(placeholder);
+        self.out_col = self.out_col.saturating_add(placeholder.len());
+        self.spans.push(ScrubSpan {
+            line: start_line,
+            start_col: span_start,
+            end_col: self.out_col,
+        });
         for offset in 0..=newlines {
-            self.scrubbed_lines
-                .insert(start_line.saturating_add(offset));
+            let line = start_line.saturating_add(offset);
+            self.scrubbed_lines.insert(line);
             if offset < newlines {
                 self.output.push_str("\\\n");
+                self.out_col = 1;
             }
+        }
+    }
+
+    fn push_output_char(&mut self, ch: char) {
+        self.output.push(ch);
+        if ch == '\n' {
+            self.out_col = 1;
+        } else {
+            self.out_col = self.out_col.saturating_add(1);
         }
     }
 
@@ -225,47 +238,4 @@ fn sanitize_message(expr: &str) -> String {
         }
     }
     clean.trim().to_owned()
-}
-
-/// Returns `true` only for provably shell-metacharacter-free GitHub contexts,
-/// verified static `matrix.<key>` literals, and boolean/numeric literals.
-fn is_safe_expression(expr: &str, safe_matrix: &BTreeSet<String>) -> bool {
-    let lower = expr.to_ascii_lowercase();
-    if matches!(
-        lower.as_str(),
-        "github.sha"
-            | "github.run_id"
-            | "github.run_number"
-            | "github.run_attempt"
-            | "github.retention_days"
-            | "github.repository_id"
-            | "github.repository_owner_id"
-            | "github.event_name"
-            | "runner.os"
-            | "runner.arch"
-            | "true"
-            | "false"
-    ) {
-        return true;
-    }
-    if let Some(matrix_key) = lower.strip_prefix("matrix.")
-        && safe_matrix.contains(matrix_key)
-    {
-        return true;
-    }
-    is_numeric_literal(expr)
-}
-
-fn is_numeric_literal(expr: &str) -> bool {
-    let body = expr.strip_prefix('-').unwrap_or(expr);
-    if body.is_empty() {
-        return false;
-    }
-    let mut parts = body.split('.');
-    let first = parts.next().unwrap_or_default();
-    let second = parts.next();
-    if parts.next().is_some() || first.is_empty() || !first.chars().all(|ch| ch.is_ascii_digit()) {
-        return false;
-    }
-    second.is_none_or(|frac| !frac.is_empty() && frac.chars().all(|ch| ch.is_ascii_digit()))
 }

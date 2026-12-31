@@ -9,6 +9,7 @@ use crate::{Diagnostic, Level, Mode, Script, ci_check, verify_solver::Solver};
 
 mod classify;
 mod context;
+mod expr_rules;
 mod expressions;
 mod github;
 mod node;
@@ -18,6 +19,7 @@ mod shell;
 #[cfg(test)]
 mod tests;
 mod trigger_rules;
+mod trigger_shell;
 mod triggers;
 
 /// Returns `true` if `path` has a `.yml` or `.yaml` extension.
@@ -156,7 +158,18 @@ fn write_script_json(output: &mut String, script: &context::ExtractedScript) {
     output.push_str("],\"scrubbed_lines\":");
     let scrubbed_vec: Vec<usize> = script.scrubbed.lines.iter().copied().collect();
     write_usize_array(output, &scrubbed_vec);
-    output.push_str(",\"env_names\":[");
+    output.push_str(",\"scrubbed_spans\":[");
+    for (idx, span) in script.scrubbed.spans.iter().enumerate() {
+        if idx > 0 {
+            output.push(',');
+        }
+        let _ = write!(
+            output,
+            "[{},{},{}]",
+            span.line, span.start_col, span.end_col
+        );
+    }
+    output.push_str("],\"env_names\":[");
     for (idx, name) in script.env_names.iter().enumerate() {
         if idx > 0 {
             output.push(',');

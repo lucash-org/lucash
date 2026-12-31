@@ -165,6 +165,24 @@ class YamlActionTests(unittest.TestCase):
         result = self.run_action(AUDIT_SHELLCHECK="true")
         self.assertEqual(0, result.returncode, result.stdout)
 
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_shellcheck_keeps_unrelated_constant_warning_on_interpolated_line(self):
+        self.file(
+            ".github/workflows/mixed-sc.yml",
+            (
+                "on: push\n"
+                "jobs:\n"
+                "  check:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          echo \"${{ github.sha }}\"; if [ 1 = 2 ]; then echo bad; fi\n"
+            ),
+        )
+        result = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("SC2050", result.stdout)
+
     def test_install_requires_extract_yaml_only_when_scan_yaml_enabled(self):
         fake = self.root / "fake-lsc"
         fake.write_text("#!/bin/sh\necho 'usage: lsc --ci --dialect'\n")

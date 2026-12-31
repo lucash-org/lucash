@@ -36,6 +36,16 @@ pub(super) struct Extraction {
     pub(super) fatal_error: Option<Diagnostic>,
 }
 
+impl Extraction {
+    pub(super) fn fatal(diag: Diagnostic) -> Self {
+        Self {
+            scripts: Vec::new(),
+            diagnostics: vec![diag.clone()],
+            fatal_error: Some(diag),
+        }
+    }
+}
+
 const RUNNER_ENV: &[&str] = &[
     "CI",
     "GITHUB_ACTION",

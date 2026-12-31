@@ -66,7 +66,10 @@ pub(super) fn empty_document(file: &str) -> super::context::Extraction {
 }
 
 /// Returns `true` if a step `if:` expression unambiguously restricts execution to Windows.
-pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
+pub(super) fn is_windows_only_condition(
+    condition: Option<&str>,
+    runner_matrix: Option<&str>,
+) -> bool {
     let Some(raw) = condition else {
         return false;
     };
@@ -86,10 +89,10 @@ pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
     {
         return false;
     }
-    is_windows_conjunction(body, 0)
+    is_windows_conjunction(body, runner_matrix, 0)
 }
 
-fn is_windows_conjunction(text: &str, depth: usize) -> bool {
+fn is_windows_conjunction(text: &str, runner_matrix: Option<&str>, depth: usize) -> bool {
     if depth >= 16 {
         return false;
     }
@@ -98,9 +101,9 @@ fn is_windows_conjunction(text: &str, depth: usize) -> bool {
     if terms.len() > 1 {
         return terms
             .into_iter()
-            .any(|term| is_windows_conjunction(term, depth.saturating_add(1)));
+            .any(|term| is_windows_conjunction(term, runner_matrix, depth.saturating_add(1)));
     }
-    is_windows_term(inner)
+    is_windows_term(inner, runner_matrix)
 }
 
 fn split_top_level_and(text: &str) -> Vec<&str> {
@@ -131,22 +134,43 @@ fn split_top_level_and(text: &str) -> Vec<&str> {
     terms
 }
 
-fn is_windows_term(inner: &str) -> bool {
-    matches!(
+fn is_windows_term(inner: &str, runner_matrix: Option<&str>) -> bool {
+    if matches!(
         inner,
-        "runner.os=='windows'"
-            | "startswith(runner.os,'windows')"
-            | "startswith(matrix.os,'windows')"
-            | "contains(matrix.os,'windows')"
-            | "startswith(matrix.platform,'windows')"
-            | "contains(matrix.platform,'windows')"
-            | "startswith(matrix.target.os,'windows')"
-            | "contains(matrix.target.os,'windows')"
-    ) || inner
-        .strip_prefix("matrix.os=='windows")
-        .or_else(|| inner.strip_prefix("matrix.platform=='windows"))
-        .or_else(|| inner.strip_prefix("matrix.target.os=='windows"))
+        "runner.os=='windows'" | "startswith(runner.os,'windows')"
+    ) {
+        return true;
+    }
+    let Some(field) = runner_matrix else {
+        return false;
+    };
+    if inner == format!("startswith({field},'windows')")
+        || inner == format!("contains({field},'windows')")
+    {
+        return true;
+    }
+    let prefix = format!("{field}=='windows");
+    inner
+        .strip_prefix(&prefix)
         .is_some_and(|rest| rest.ends_with('\'') && !rest.contains("=="))
+}
+
+/// Extracts the `matrix.<path>` key when a job's `runs-on:` directly selects
+/// its runner via a single `${{ matrix.<path> }}` expression.
+pub(super) fn runs_on_matrix_key(runs_on: Option<&Node>) -> Option<String> {
+    let raw = runs_on?.as_str()?.trim();
+    let inner = raw.strip_prefix("${{")?.strip_suffix("}}")?.trim();
+    let lower = inner.to_ascii_lowercase();
+    let suffix = lower.strip_prefix("matrix.")?;
+    if !suffix.is_empty()
+        && suffix
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+    {
+        Some(lower)
+    } else {
+        None
+    }
 }
 
 fn strip_outer_parens(mut text: &str) -> &str {

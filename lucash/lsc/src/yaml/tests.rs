@@ -5,7 +5,7 @@ use super::{
     expressions::scrub,
     extract_json,
     parse::{self, parse},
-    shell::{self, Dialect, ImplicitShell, Resolution, StepKind, StepShell},
+    shell::{self, Dialect, ImplicitShell, Resolution, StepGuard, StepKind, StepShell},
     trigger_rules, triggers,
 };
 use crate::Level;
@@ -88,11 +88,21 @@ fn implicit_runs_on_detects_windows_unix_array_mapping_and_dynamic() {
         ImplicitShell::Sh
     );
     assert_eq!(
-        shell::resolve_step(None, ImplicitShell::WindowsPwsh, StepKind::Workflow, None),
+        shell::resolve_step(
+            None,
+            ImplicitShell::WindowsPwsh,
+            StepKind::Workflow,
+            StepGuard::default()
+        ),
         StepShell::Skip("skipping run step with default Windows shell `pwsh`".into())
     );
     assert!(matches!(
-        shell::resolve_step(None, ImplicitShell::Bash, StepKind::Composite, None),
+        shell::resolve_step(
+            None,
+            ImplicitShell::Bash,
+            StepKind::Composite,
+            StepGuard::default()
+        ),
         StepShell::Error(_)
     ));
 }
@@ -205,7 +215,7 @@ fn windows_only_condition_handles_nested_negated_and_or_groups() {
         ("runner.os == 'Windows' && (a || b)", false),
     ] {
         assert_eq!(
-            classify::is_windows_only_condition(Some(expr)),
+            classify::is_windows_only_condition(Some(expr), Some("matrix.os")),
             expected,
             "{expr}"
         );

@@ -53,10 +53,52 @@ SCRUBBED_CONST_CODES = {2043, 2050, 2078, 2157, 2170, 2193, 2194, 2309}
 GHA_PLACEHOLDER = "__lucash_gha_expr"
 
 
-def ignore_yaml_shellcheck(item, env_names, scrubbed_lines):
+def in_scrubbed_clause(line_text, col, end_col, spans):
+    boundaries = clause_boundaries(line_text)
+    for start, end in spans:
+        if col <= end and end_col >= start:
+            return True
+        gap_start, gap_end = (end, col) if end <= col else (end_col, start)
+        if not any(gap_start <= pos < gap_end for pos in boundaries):
+            return True
+    return False
+
+
+def clause_boundaries(line_text):
+    boundaries = []
+    quote = None
+    escaped = False
+    for index, ch in enumerate(line_text, start=1):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":
+            escaped = True
+            continue
+        if quote is None:
+            if ch in ("'", '"'):
+                quote = ch
+            elif ch in (";", "&", "|", "]"):
+                boundaries.append(index)
+        elif ch == quote:
+            quote = None
+    return boundaries
+
+
+def ignore_yaml_shellcheck(item, env_names, scrubbed_lines, scrubbed_spans=None, scrubbed_text=None):
     code = item["code"]
-    if code in SCRUBBED_CONST_CODES and scrubbed_lines and item["line"] in scrubbed_lines:
-        return True
+    if code in SCRUBBED_CONST_CODES:
+        line_no = item["line"]
+        if scrubbed_spans is not None:
+            line_spans = scrubbed_spans.get(line_no)
+            if line_spans:
+                lines = scrubbed_text.split("\n") if scrubbed_text is not None else []
+                line_text = lines[line_no - 1] if 1 <= line_no <= len(lines) else ""
+                end_col = item.get("endColumn") or item["column"]
+                if in_scrubbed_clause(line_text, item["column"], end_col, line_spans):
+                    return True
+        elif scrubbed_lines and line_no in scrubbed_lines:
+            return True
     if code == 2154:
         match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*) is referenced but not assigned\b", item["message"])
         if match and (match.group(1) == GHA_PLACEHOLDER or (env_names and match.group(1) in env_names)):
@@ -64,14 +106,23 @@ def ignore_yaml_shellcheck(item, env_names, scrubbed_lines):
     return False
 
 
-def parse_shellcheck(result, relative, line_map=None, column_offsets=None, env_names=None, scrubbed_lines=None):
+def parse_shellcheck(
+    result,
+    relative,
+    line_map=None,
+    column_offsets=None,
+    env_names=None,
+    scrubbed_lines=None,
+    scrubbed_spans=None,
+    scrubbed_text=None,
+):
     blocking = False
     try:
         items = json.loads(result.stdout)["comments"]
         if not isinstance(items, list):
             raise ValueError("expected a list of findings")
         for item in items:
-            if ignore_yaml_shellcheck(item, env_names, scrubbed_lines):
+            if ignore_yaml_shellcheck(item, env_names, scrubbed_lines, scrubbed_spans, scrubbed_text):
                 continue
             code = item["code"]
             if code == 1091:
@@ -145,7 +196,23 @@ def shellcheck_yaml(root, binary, relative):
         result = command(args, root, input_text=script["scrubbed"])
         env_names = set(script.get("env_names") or [])
         scrubbed_lines = set(script.get("scrubbed_lines") or [])
-        failed |= parse_shellcheck(result, relative, line_map, column_offsets, env_names, scrubbed_lines)
+        raw_spans = script.get("scrubbed_spans")
+        scrubbed_spans = None
+        if isinstance(raw_spans, list):
+            scrubbed_spans = {}
+            for span in raw_spans:
+                if isinstance(span, list) and len(span) == 3:
+                    scrubbed_spans.setdefault(span[0], []).append((span[1], span[2]))
+        failed |= parse_shellcheck(
+            result,
+            relative,
+            line_map,
+            column_offsets,
+            env_names,
+            scrubbed_lines,
+            scrubbed_spans,
+            script["scrubbed"],
+        )
         checked += 1
     return failed, checked
 

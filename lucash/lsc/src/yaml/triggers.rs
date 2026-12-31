@@ -1,16 +1,19 @@
 //! High-signal dangerous trigger checks for GitHub Actions workflows.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use super::{
     parse::Node,
     trigger_rules::{
-        has_external_run_target, is_action, is_untrusted_ref, is_untrusted_repository,
-        run_checks_out_untrusted, run_downloads_artifact, script_downloads_artifact,
-        untrusted_env_vars,
+        EnvTaint, expr_inner, is_untrusted_ref, is_untrusted_repository, merge_env_taint,
+        normalize_context_access, run_checks_out_untrusted, run_downloads_artifact,
+        untrusted_names,
     },
 };
 use crate::Diagnostic;
+
+const MAX_TRIGGER_SCRIPTS: usize = 512;
+const MAX_TRIGGER_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TriggerRisk {
@@ -39,6 +42,29 @@ impl TriggerRisk {
     }
 }
 
+#[derive(Default)]
+struct TriggerBudget {
+    scripts: usize,
+    bytes: usize,
+    exhausted: bool,
+}
+
+impl TriggerBudget {
+    const fn consume(&mut self, byte_len: usize) -> bool {
+        if self.exhausted || self.scripts >= MAX_TRIGGER_SCRIPTS {
+            self.exhausted = true;
+            return false;
+        }
+        self.scripts = self.scripts.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(byte_len);
+        if self.bytes > MAX_TRIGGER_BYTES {
+            self.exhausted = true;
+            return false;
+        }
+        true
+    }
+}
+
 /// Inspects a GitHub Actions workflow root for pwn-request trigger patterns.
 pub(super) fn check(file: &str, root: &Node) -> Vec<Diagnostic> {
     let risk = detect_triggers(root.get("on"));
@@ -48,10 +74,24 @@ pub(super) fn check(file: &str, root: &Node) -> Vec<Diagnostic> {
     let Some(jobs) = root.get("jobs").and_then(Node::as_map) else {
         return Vec::new();
     };
-    let workflow_env = untrusted_env_vars(root.get("env"));
+    let workflow_env = merge_env_taint(&BTreeMap::new(), root.get("env"));
     let mut diagnostics = Vec::new();
+    let mut budget = TriggerBudget::default();
     for (_, job) in jobs {
-        let mut checker = JobChecker::new(file, risk, &workflow_env, &mut diagnostics);
+        if budget.exhausted {
+            break;
+        }
+        let mut checker = JobChecker {
+            file,
+            risk,
+            workflow_env: &workflow_env,
+            diagnostics: &mut diagnostics,
+            budget: &mut budget,
+            untrusted_checkout: None,
+            untrusted_artifact: None,
+            reported_checkout: false,
+            reported_artifact: false,
+        };
         checker.check_job(job);
     }
     diagnostics
@@ -97,47 +137,31 @@ fn mark_trigger(name: &str, has_prt: &mut bool, has_wrun: &mut bool) {
 struct JobChecker<'ctx> {
     file: &'ctx str,
     risk: TriggerRisk,
-    workflow_env: &'ctx BTreeSet<String>,
+    workflow_env: &'ctx BTreeMap<String, EnvTaint>,
     diagnostics: &'ctx mut Vec<Diagnostic>,
+    budget: &'ctx mut TriggerBudget,
     untrusted_checkout: Option<(usize, usize)>,
     untrusted_artifact: Option<(usize, usize)>,
     reported_checkout: bool,
     reported_artifact: bool,
 }
 
-impl<'ctx> JobChecker<'ctx> {
-    const fn new(
-        file: &'ctx str,
-        risk: TriggerRisk,
-        workflow_env: &'ctx BTreeSet<String>,
-        diagnostics: &'ctx mut Vec<Diagnostic>,
-    ) -> Self {
-        Self {
-            file,
-            risk,
-            workflow_env,
-            diagnostics,
-            untrusted_checkout: None,
-            untrusted_artifact: None,
-            reported_checkout: false,
-            reported_artifact: false,
-        }
-    }
-
+impl JobChecker<'_> {
     fn check_job(&mut self, job: &Node) {
         let Some(steps) = job.get("steps").and_then(Node::as_seq) else {
             return;
         };
-        let mut job_env = self.workflow_env.clone();
-        job_env.extend(untrusted_env_vars(job.get("env")));
+        let job_env = merge_env_taint(self.workflow_env, job.get("env"));
         for step in steps {
             if let Some(uses_node) = step.get("uses")
                 && let Some(uses) = uses_node.as_str()
             {
                 self.inspect_uses(step, uses_node, uses.trim());
             }
-            if let Some(run_node) = step.get("run") {
-                self.inspect_run(step, run_node, &job_env);
+            if let Some(run_node) = step.get("run")
+                && !self.inspect_run(step, run_node, &job_env)
+            {
+                return;
             }
         }
     }
@@ -189,11 +213,19 @@ impl<'ctx> JobChecker<'ctx> {
         }
     }
 
-    fn inspect_run(&mut self, step: &Node, run_node: &Node, job_env: &BTreeSet<String>) {
+    fn inspect_run(
+        &mut self,
+        step: &Node,
+        run_node: &Node,
+        job_env: &BTreeMap<String, EnvTaint>,
+    ) -> bool {
         if let Some(text) = run_node.as_str() {
-            let mut step_env = job_env.clone();
-            step_env.extend(untrusted_env_vars(step.get("env")));
-            if self.untrusted_checkout.is_none() && run_checks_out_untrusted(text, &step_env) {
+            if !self.budget.consume(text.len()) {
+                return false;
+            }
+            let step_env = merge_env_taint(job_env, step.get("env"));
+            let untrusted = untrusted_names(&step_env);
+            if self.untrusted_checkout.is_none() && run_checks_out_untrusted(text, &untrusted) {
                 self.untrusted_checkout = Some((run_node.line(), run_node.column()));
             }
             if self.risk.has_workflow_run()
@@ -208,6 +240,7 @@ impl<'ctx> JobChecker<'ctx> {
             self.risk.label()
         ));
         self.report_artifact();
+        true
     }
 
     fn report_checkout(&mut self, message: String) {
@@ -230,4 +263,30 @@ impl<'ctx> JobChecker<'ctx> {
                 .push(Diagnostic::at(self.file, line, col, message));
         }
     }
+}
+
+fn is_action(lower: &str, name: &str) -> bool {
+    lower == name || lower.starts_with(&format!("{name}@"))
+}
+
+fn has_external_run_target(step: &Node) -> bool {
+    let Some(with) = step.get("with") else {
+        return false;
+    };
+    if let Some(run_id) = with.get_ci("run-id").or_else(|| with.get_ci("run_id")) {
+        return run_id.as_str().is_none_or(|val| {
+            let norm = normalize_context_access(&val.to_ascii_lowercase());
+            expr_inner(&norm) != Some("github.run_id")
+        });
+    }
+    ["workflow", "commit", "pr", "branch"]
+        .iter()
+        .any(|key| with.get_ci(key).is_some())
+}
+
+fn script_downloads_artifact(step: &Node) -> bool {
+    step.get("with")
+        .and_then(|with| with.get_ci("script"))
+        .and_then(Node::as_str)
+        .is_some_and(|script| script.to_ascii_lowercase().contains("downloadartifact"))
 }

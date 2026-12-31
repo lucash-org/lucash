@@ -8,7 +8,7 @@ use super::{
     expressions,
     parse::{self, Node},
     remap::LineMap,
-    shell::{self, Dialect, Errexit, ImplicitShell, JobHost, StepKind, StepShell},
+    shell::{self, Dialect, Errexit, ImplicitShell, JobHost, StepGuard, StepKind, StepShell},
     triggers,
 };
 use crate::Diagnostic;
@@ -22,12 +22,12 @@ pub(super) fn extract(file: &str, source: &str) -> Extraction {
         Ok(Some(node)) => node,
         Ok(None) => return classify::empty_document(file),
         Err(error) => {
-            let diag = Diagnostic::at(file, error.line, error.column, error.message);
-            return Extraction {
-                scripts: Vec::new(),
-                diagnostics: vec![diag.clone()],
-                fatal_error: Some(diag),
-            };
+            return Extraction::fatal(Diagnostic::at(
+                file,
+                error.line,
+                error.column,
+                error.message,
+            ));
         }
     };
     let mut state = Extractor {
@@ -45,12 +45,10 @@ pub(super) fn extract(file: &str, source: &str) -> Extraction {
         TargetKind::CompositeAction => state.extract_composite(&root),
         TargetKind::NonCompositeAction => {}
         TargetKind::Unrecognized => {
-            let diag = Diagnostic::in_file(
+            return Extraction::fatal(Diagnostic::in_file(
                 file,
                 "not a recognized GitHub Actions workflow or composite action".to_owned(),
-            );
-            state.diagnostics.push(diag.clone());
-            state.fatal_error = Some(diag);
+            ));
         }
     }
     Extraction {
@@ -81,6 +79,7 @@ struct StepDefaults<'node> {
     shell: Option<&'node str>,
     working_dir: Option<&'node str>,
     implicit: ImplicitShell,
+    runner_matrix: Option<String>,
     env_names: BTreeSet<String>,
     safe_matrix: BTreeSet<String>,
     origin: StepKind,
@@ -92,7 +91,6 @@ impl Extractor<'_> {
             self.fatal(root, "invalid YAML: workflow root must be a mapping");
             return;
         }
-        self.diagnostics.extend(triggers::check(self.file, root));
         let Some(jobs_node) = root.get("jobs") else {
             self.fatal(root, "invalid YAML: workflow is missing `jobs`");
             return;
@@ -110,6 +108,9 @@ impl Extractor<'_> {
         };
         for (_, job) in jobs {
             self.extract_job(job, &defaults);
+        }
+        if !self.limit_hit {
+            self.diagnostics.extend(triggers::check(self.file, root));
         }
     }
 
@@ -131,11 +132,13 @@ impl Extractor<'_> {
         } else {
             JobHost::Runner
         };
+        let runs_on = job.get("runs-on");
         let defaults = StepDefaults {
             shell: context::default_run_field(job, "shell").or(workflow.shell),
             working_dir: context::default_run_field(job, "working-directory")
                 .or(workflow.working_dir),
-            implicit: classify::implicit_from_runs_on(job.get("runs-on"), host),
+            implicit: classify::implicit_from_runs_on(runs_on, host),
+            runner_matrix: classify::runs_on_matrix_key(runs_on),
             env_names,
             safe_matrix: context::safe_matrix_keys(job),
             origin: StepKind::Workflow,
@@ -160,6 +163,7 @@ impl Extractor<'_> {
             shell: None,
             working_dir: None,
             implicit: ImplicitShell::Bash,
+            runner_matrix: None,
             env_names: context::default_runner_env(),
             safe_matrix: BTreeSet::new(),
             origin: StepKind::Composite,
@@ -229,21 +233,24 @@ impl Extractor<'_> {
 
     fn check_limits(&mut self, run_node: &Node, byte_len: usize) -> bool {
         if self.run_steps >= MAX_SCRIPTS {
-            self.limit_hit = true;
-            self.error(
+            return self.hit_limit(
                 run_node,
                 "YAML file exceeds maximum of 512 embedded scripts",
             );
-            return false;
         }
         self.run_steps = self.run_steps.saturating_add(1);
         self.total_bytes = self.total_bytes.saturating_add(byte_len);
         if self.total_bytes > MAX_EXTRACTED_BYTES {
-            self.limit_hit = true;
-            self.error(run_node, "embedded YAML scripts exceed 16 MiB");
-            return false;
+            return self.hit_limit(run_node, "embedded YAML scripts exceed 16 MiB");
         }
         true
+    }
+
+    fn hit_limit(&mut self, run_node: &Node, message: &str) -> bool {
+        self.limit_hit = true;
+        self.scripts.clear();
+        self.fatal(run_node, message);
+        false
     }
 
     fn resolve_step_shell(
@@ -253,8 +260,11 @@ impl Extractor<'_> {
         defaults: &StepDefaults<'_>,
     ) -> Option<(Dialect, Errexit)> {
         let explicit = step.get("shell").and_then(Node::as_str).or(defaults.shell);
-        let step_if = step.get("if").and_then(Node::as_str);
-        match shell::resolve_step(explicit, defaults.implicit, defaults.origin, step_if) {
+        let guard = StepGuard {
+            step_if: step.get("if").and_then(Node::as_str),
+            runner_matrix: defaults.runner_matrix.as_deref(),
+        };
+        match shell::resolve_step(explicit, defaults.implicit, defaults.origin, guard) {
             StepShell::Supported(dialect, errexit, note) => {
                 if let Some(message) = note {
                     self.note(run_node, message);
@@ -279,16 +289,12 @@ impl Extractor<'_> {
     }
 
     fn error(&mut self, node: &Node, message: &str) {
-        self.diagnostics.push(Diagnostic::at(
-            self.file,
-            node.line(),
-            node.column(),
-            message.to_owned(),
-        ));
+        let diag = Diagnostic::at(self.file, node.line(), node.column(), message.to_owned());
+        self.diagnostics.push(diag);
     }
 
     fn note(&mut self, node: &Node, message: String) {
-        self.diagnostics
-            .push(Diagnostic::at(self.file, node.line(), node.column(), message).into_note());
+        let diag = Diagnostic::at(self.file, node.line(), node.column(), message).into_note();
+        self.diagnostics.push(diag);
     }
 }

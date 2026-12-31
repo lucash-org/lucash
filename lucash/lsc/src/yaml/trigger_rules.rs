@@ -1,35 +1,109 @@
-//! Pure predicates for dangerous GitHub Actions trigger detection.
+//! Action, reference, environment taint, and command predicates for dangerous triggers.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::parse::Node;
+use super::{parse::Node, trigger_shell};
 
-pub(super) fn untrusted_env_vars(node: Option<&Node>) -> BTreeSet<String> {
+/// Whether an environment binding currently holds an untrusted value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum EnvTaint {
+    Safe,
+    Untrusted,
+}
+
+/// Applies `env:` mapping entries from `node` on top of `base`, allowing safe
+/// overrides at job or step scope to clear inherited taint.
+pub(super) fn merge_env_taint(
+    base: &BTreeMap<String, EnvTaint>,
+    node: Option<&Node>,
+) -> BTreeMap<String, EnvTaint> {
+    let mut merged = base.clone();
     let Some(entries) = node.and_then(Node::as_map) else {
-        return BTreeSet::new();
+        return merged;
     };
-    entries
-        .iter()
-        .filter_map(|(key, val)| {
-            let name = key.as_str()?;
-            val.as_str()
-                .is_some_and(is_untrusted_env_value)
-                .then(|| name.to_ascii_lowercase())
-        })
+    for (key, val) in entries {
+        let Some(name) = key.as_str() else {
+            continue;
+        };
+        let state = if val.as_str().is_some_and(is_untrusted_env_value) {
+            EnvTaint::Untrusted
+        } else {
+            EnvTaint::Safe
+        };
+        merged.insert(name.to_ascii_lowercase(), state);
+    }
+    merged
+}
+
+/// Extracts the currently untrusted variable names from an effective `env:` map.
+pub(super) fn untrusted_names(env: &BTreeMap<String, EnvTaint>) -> BTreeSet<String> {
+    env.iter()
+        .filter(|(_, state)| matches!(state, EnvTaint::Untrusted))
+        .map(|(name, _)| name.clone())
         .collect()
 }
 
-fn is_untrusted_env_value(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("pull_request.head")
-        || lower.contains("github.head_ref")
-        || lower.contains("refs/pull/")
-        || lower.contains("workflow_run.head")
-        || lower.contains("github.event.inputs")
-    {
+/// Normalizes bracket-style GitHub expression property accesses such as
+/// `github['head_ref']` or `github["event"]["pull_request"]` into dot notation.
+pub(super) fn normalize_context_access(lower: &str) -> String {
+    let chars: Vec<char> = lower.chars().collect();
+    let mut out = String::with_capacity(lower.len());
+    let mut idx = 0usize;
+    while let Some(&ch) = chars.get(idx) {
+        if ch == '['
+            && let Some((key, next_idx)) = parse_bracket_key(&chars, idx + 1)
+        {
+            out.push('.');
+            out.push_str(&key);
+            idx = next_idx;
+            continue;
+        }
+        out.push(ch);
+        idx = idx.saturating_add(1);
+    }
+    out
+}
+
+fn parse_bracket_key(chars: &[char], mut idx: usize) -> Option<(String, usize)> {
+    while chars.get(idx).is_some_and(|ch| ch.is_whitespace()) {
+        idx = idx.saturating_add(1);
+    }
+    let quote = *chars.get(idx)?;
+    if quote != '\'' && quote != '"' {
+        return None;
+    }
+    idx = idx.saturating_add(1);
+    let mut key = String::new();
+    while let Some(&ch) = chars.get(idx) {
+        if ch == quote {
+            idx = idx.saturating_add(1);
+            while chars.get(idx).is_some_and(|ws| ws.is_whitespace()) {
+                idx = idx.saturating_add(1);
+            }
+            if chars.get(idx) == Some(&']') && !key.is_empty() {
+                return Some((key, idx.saturating_add(1)));
+            }
+            return None;
+        }
+        key.push(ch);
+        idx = idx.saturating_add(1);
+    }
+    None
+}
+
+fn has_untrusted_context(normalized: &str) -> bool {
+    normalized.contains("pull_request.head")
+        || normalized.contains("github.head_ref")
+        || normalized.contains("refs/pull/")
+        || normalized.contains("workflow_run.head")
+}
+
+pub(super) fn is_untrusted_env_value(value: &str) -> bool {
+    let normalized = normalize_context_access(&value.to_ascii_lowercase());
+    if has_untrusted_context(&normalized) || normalized.contains("github.event.inputs") {
         return true;
     }
-    let Some(inner) = expr_inner(&lower) else {
+    let Some(inner) = expr_inner(&normalized) else {
         return false;
     };
     if inner.rsplit('.').next() == Some("token") || inner.ends_with("_token") {
@@ -38,38 +112,8 @@ fn is_untrusted_env_value(value: &str) -> bool {
     inner.starts_with("inputs.") || inner.starts_with("steps.") || inner.starts_with("needs.")
 }
 
-pub(super) fn is_action(lower: &str, name: &str) -> bool {
-    lower == name || lower.starts_with(&format!("{name}@"))
-}
-
-pub(super) fn has_external_run_target(step: &Node) -> bool {
-    let Some(with) = step.get("with") else {
-        return false;
-    };
-    if let Some(run_id) = with.get_ci("run-id").or_else(|| with.get_ci("run_id")) {
-        return run_id
-            .as_str()
-            .is_none_or(|val| expr_inner(&val.to_ascii_lowercase()) != Some("github.run_id"));
-    }
-    ["workflow", "commit", "pr", "branch"]
-        .iter()
-        .any(|key| with.get_ci(key).is_some())
-}
-
-pub(super) fn script_downloads_artifact(step: &Node) -> bool {
-    step.get("with")
-        .and_then(|with| with.get_ci("script"))
-        .and_then(Node::as_str)
-        .is_some_and(|script| script.to_ascii_lowercase().contains("downloadartifact"))
-}
-
 pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<String>) -> bool {
-    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
-    let lower = joined.to_ascii_lowercase();
-    if lower.contains("gh pr checkout") {
-        return true;
-    }
-    let segments = split_shell_segments(&lower);
+    let segments = trigger_shell::executable_segments(text);
     let mut tracked = untrusted_env.clone();
     for segment in &segments {
         if segment_checks_out_untrusted(segment, &tracked) {
@@ -80,67 +124,35 @@ pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<Stri
     false
 }
 
-fn split_shell_segments(lower: &str) -> Vec<String> {
-    let chars: Vec<char> = lower.chars().collect();
-    let mut segments = Vec::new();
-    let mut current = String::new();
-    let mut in_expr = false;
-    let mut idx = 0usize;
-    while let Some(&ch) = chars.get(idx) {
-        if !in_expr
-            && ch == '$'
-            && chars.get(idx + 1) == Some(&'{')
-            && chars.get(idx + 2) == Some(&'{')
-        {
-            in_expr = true;
-            current.push_str("${{");
-            idx += 3;
-            continue;
+pub(super) fn run_downloads_artifact(text: &str) -> bool {
+    for segment in trigger_shell::executable_segments(text) {
+        let tokens = trigger_shell::tokenize_words(&segment);
+        let cmd = trigger_shell::command_slice(&tokens);
+        if is_gh_artifact_download(cmd) {
+            return true;
         }
-        if in_expr && ch == '}' && chars.get(idx + 1) == Some(&'}') {
-            in_expr = false;
-            current.push_str("}}");
-            idx += 2;
-            continue;
-        }
-        if !in_expr
-            && (matches!(ch, '\n' | ';' | '|') || (ch == '&' && chars.get(idx + 1) == Some(&'&')))
-        {
-            push_segment(&mut segments, &mut current);
-            idx += if ch == '&' { 2 } else { 1 };
-            continue;
-        }
-        current.push(ch);
-        idx += 1;
     }
-    push_segment(&mut segments, &mut current);
-    segments
-}
-
-fn push_segment(segments: &mut Vec<String>, current: &mut String) {
-    let trimmed = current.trim();
-    if !trimmed.is_empty() {
-        segments.push(trimmed.to_owned());
-    }
-    current.clear();
+    false
 }
 
 fn collect_script_untrusted_vars(segment: &str, tracked: &mut BTreeSet<String>) {
-    let body = segment
-        .strip_prefix("export ")
-        .or_else(|| segment.strip_prefix("local "))
-        .or_else(|| segment.strip_prefix("readonly "))
-        .unwrap_or(segment)
-        .trim_start();
+    const PREFIXES: &[&str] = &["then ", "else ", "do ", "export ", "local ", "readonly "];
+    let mut body = segment.trim_start();
+    for _ in 0..4 {
+        let Some(rest) = PREFIXES.iter().find_map(|prefix| body.strip_prefix(prefix)) else {
+            break;
+        };
+        body = rest.trim_start();
+    }
     let Some((lhs, raw_rhs)) = body.split_once('=') else {
         return;
     };
     let rhs = strip_matching_quotes(raw_rhs.trim());
-    let valid_name = !lhs.is_empty()
+    let valid = !lhs.is_empty()
         && lhs
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    if valid_name
+    if valid
         && (is_untrusted_env_value(rhs) || tracked.iter().any(|var| mentions_env_var(rhs, var)))
     {
         tracked.insert(lhs.to_owned());
@@ -158,42 +170,53 @@ fn strip_matching_quotes(text: &str) -> &str {
 }
 
 fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {
-    let tokens: Vec<&str> = segment.split_whitespace().collect();
-    let Some((sub, args)) = find_git_command(&tokens) else {
+    let tokens = trigger_shell::tokenize_words(segment);
+    let cmd = trigger_shell::command_slice(&tokens);
+    let Some(first) = cmd.first().map(|word| word.trim_start_matches(['(', '!'])) else {
         return false;
     };
-    let joined_args = args.join(" ");
-    if matches!(sub, "fetch" | "pull") && joined_args.contains("pull/") {
-        return true;
+    if first == "gh" {
+        return cmd.get(1).map(String::as_str) == Some("pr")
+            && cmd.get(2).map(String::as_str) == Some("checkout");
     }
-    if !matches!(sub, "checkout" | "switch" | "pull" | "clone" | "reset") {
+    if first != "git" {
         return false;
     }
-    joined_args.contains("pull_request.head")
-        || joined_args.contains("head_ref")
-        || joined_args.contains("workflow_run.head")
-        || joined_args.contains("fetch_head")
-        || joined_args.contains("refs/pull/")
+    let Some((sub, rest_idx)) = git_subcommand_after(cmd, 1) else {
+        return false;
+    };
+    let joined_args = cmd.get(rest_idx..).unwrap_or_default().join(" ");
+    let normalized = normalize_context_access(&joined_args);
+    if matches!(sub, "fetch" | "pull") && normalized.contains("pull/") {
+        return true;
+    }
+    if !matches!(
+        sub,
+        "checkout" | "switch" | "pull" | "fetch" | "clone" | "reset"
+    ) {
+        return false;
+    }
+    has_untrusted_context(&normalized)
+        || normalized.contains("head_ref")
+        || normalized.contains("fetch_head")
         || untrusted_env
             .iter()
             .any(|var| mentions_env_var(&joined_args, var))
 }
 
-fn find_git_command<'tok>(tokens: &'tok [&'tok str]) -> Option<(&'tok str, &'tok [&'tok str])> {
-    for (idx, token) in tokens.iter().enumerate() {
-        let cmd = token.trim_start_matches(['(', '!']);
-        if cmd != "git" {
-            continue;
-        }
-        if let Some((sub, rest_idx)) = git_subcommand_after(tokens, idx + 1) {
-            return Some((sub, tokens.get(rest_idx..).unwrap_or_default()));
-        }
+fn is_gh_artifact_download(cmd: &[String]) -> bool {
+    if cmd.first().map(|word| word.trim_start_matches(['(', '!'])) != Some("gh") {
+        return false;
     }
-    None
+    match cmd.get(1).map(String::as_str) {
+        Some("run") => cmd.get(2).map(String::as_str) == Some("download"),
+        Some("api") => cmd.iter().skip(2).any(|arg| arg.contains("/artifacts")),
+        _ => false,
+    }
 }
 
-fn git_subcommand_after<'tok>(tokens: &[&'tok str], mut pos: usize) -> Option<(&'tok str, usize)> {
-    while let Some(&word) = tokens.get(pos) {
+fn git_subcommand_after(tokens: &[String], mut pos: usize) -> Option<(&str, usize)> {
+    while let Some(word) = tokens.get(pos).map(String::as_str) {
         if matches!(word, "-c" | "--git-dir" | "--work-tree" | "--namespace") {
             pos = pos.saturating_add(2);
             continue;
@@ -226,8 +249,7 @@ fn has_bounded_match(haystack: &str, needle: &str) -> bool {
         {
             return true;
         }
-        let next_start = pos.saturating_add(1);
-        let Some(tail) = rest.get(next_start..) else {
+        let Some(tail) = rest.get(pos.saturating_add(1)..) else {
             break;
         };
         rest = tail;
@@ -235,12 +257,7 @@ fn has_bounded_match(haystack: &str, needle: &str) -> bool {
     false
 }
 
-pub(super) fn run_downloads_artifact(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.contains("gh run download") || (lower.contains("gh api") && lower.contains("/artifacts"))
-}
-
-fn expr_inner(lower: &str) -> Option<&str> {
+pub(super) fn expr_inner(lower: &str) -> Option<&str> {
     lower
         .trim()
         .strip_prefix("${{")
@@ -249,41 +266,34 @@ fn expr_inner(lower: &str) -> Option<&str> {
 }
 
 pub(super) fn is_untrusted_ref(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("pull_request.head")
-        || lower.contains("github.head_ref")
-        || lower.contains("refs/pull/")
-        || lower.contains("workflow_run.head")
-    {
-        return true;
-    }
-    lower.contains("${{")
-        && !matches!(
-            expr_inner(&lower),
-            Some(
-                "github.base_ref"
-                    | "github.event.pull_request.base.sha"
-                    | "github.event.pull_request.base.ref"
-                    | "github.event.repository.default_branch"
-                    | "github.sha"
-                    | "github.ref"
-                    | "github.ref_name"
-            )
-        )
+    let norm = normalize_context_access(&value.to_ascii_lowercase());
+    has_untrusted_context(&norm)
+        || (norm.contains("${{")
+            && !matches!(
+                expr_inner(&norm),
+                Some(
+                    "github.base_ref"
+                        | "github.event.pull_request.base.sha"
+                        | "github.event.pull_request.base.ref"
+                        | "github.event.repository.default_branch"
+                        | "github.sha"
+                        | "github.ref"
+                        | "github.ref_name"
+                )
+            ))
 }
 
 pub(super) fn is_untrusted_repository(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("pull_request.head") || lower.contains("workflow_run.head") {
-        return true;
-    }
-    lower.contains("${{")
-        && !matches!(
-            expr_inner(&lower),
-            Some(
-                "github.repository"
-                    | "github.event.repository.full_name"
-                    | "github.event.pull_request.base.repo.full_name"
-            )
-        )
+    let norm = normalize_context_access(&value.to_ascii_lowercase());
+    norm.contains("pull_request.head")
+        || norm.contains("workflow_run.head")
+        || (norm.contains("${{")
+            && !matches!(
+                expr_inner(&norm),
+                Some(
+                    "github.repository"
+                        | "github.event.repository.full_name"
+                        | "github.event.pull_request.base.repo.full_name"
+                )
+            ))
 }
