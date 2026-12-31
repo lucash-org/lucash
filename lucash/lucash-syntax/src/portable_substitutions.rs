@@ -65,6 +65,12 @@ fn check_text(
         ));
     }
     let Some(list) = tokens::of(text) else {
+        if let Some(line) = outer_line {
+            return Err(Error::at(
+                line,
+                "command substitution could not be tokenized for the Bash target",
+            ));
+        }
         return Ok(());
     };
     for (index, token) in list.iter().enumerate() {

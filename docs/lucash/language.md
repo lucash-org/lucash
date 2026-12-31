@@ -257,7 +257,7 @@ nameref variable) rather than reinterpreting text or writing through an
 indirect name; unset names, ordinary scalars, and plain exported scalars are
 accepted. Generated loop guards wrap the entire `for … done` command in a
 single `{ …; }` group so preceding `&&`, `||`, `|`, and `!` operators still
-govern the loop. Function parameter bindings use `local ... || builtin exit 2`,
+govern the loop; the guard resets `$?` before the first iteration runs. Function parameter bindings use `local ... || builtin exit 2`,
 which shadows outer attributes under default Bash options (do not enable
 `shopt -s localvar_inherit`) and fails closed if an outer readonly variable
 blocks binding. Status-sensitive declaration values are rejected because a
@@ -265,15 +265,16 @@ preceding guard changes command status. Runtime type metadata is not carried
 into Bash, and the compiler is not a proof of arbitrary shell behavior. The
 initial subset rejects forms needing dynamic type conversion or validation
 (including numeric parameters and mutable typed numeric or array declarations),
-assigning an array literal to a typed string variable, `const` inside loops or
-recursive functions, redeclared `const` in one function or script scope
-(including across branches or subshells), `const` names colliding with
-function parameters or active caller constants, exporting arrays, control
-bytes (`\0`, `\x01`, `\x7f`) in array literals, Lucash syntax inside command
-substitutions (`$( … )` or backticks, including unquoted heredocs and array
-subscripts), other contracts including `ensures`, nonconstant expressions
-requiring the runtime, Lucash expression conditions, method chains, block
-parameters, imports, packages, WASM, and `needs`. Use ordinary Bash conditions
+assigning or reading an array or array element into a typed string variable,
+`const` inside loops or recursive functions, redeclared `const` in one function
+or script scope (including across branches or subshells), `const` names
+colliding with function parameters, `local` declarations, or active caller
+constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
+literals, Lucash syntax or unparseable code inside command substitutions
+(`$( … )` or backticks, including unquoted heredocs and array subscripts),
+other contracts including `ensures`, nonconstant expressions requiring the
+runtime, Lucash expression conditions, method chains, block parameters,
+imports, packages, WASM, and `needs`. Use ordinary Bash conditions
 and commands in portable scripts. Do not use dynamic `eval` or `source` to load
 Lucash-only code; the target does not bundle or analyze arbitrary dynamically
 loaded code. The reserved runtime identifiers and JSON expansion syntax are

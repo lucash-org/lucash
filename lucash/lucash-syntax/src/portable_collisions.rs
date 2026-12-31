@@ -1,8 +1,6 @@
-//! Collision and export helpers for portable Bash static checks.
+//! Collision checks for portable Bash `const` and `local` declarations.
 
 use std::collections::{BTreeMap, BTreeSet};
-
-use brush_parser::ast::{AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand};
 
 use crate::portable::Error;
 
@@ -19,10 +17,22 @@ pub struct Metadata {
     pub scalar_vars: BTreeSet<String>,
 }
 
+/// Recorded `const` and `local` declarations plus call edges for collision
+/// checking.
+#[derive(Default)]
+pub struct Scopes {
+    /// Declared `const` names and lines per scope (`None` is top-level).
+    pub consts: BTreeMap<Option<String>, BTreeMap<String, usize>>,
+    /// Declared `local`/`declare`/`typeset` names and lines per function.
+    pub locals: BTreeMap<String, BTreeMap<String, usize>>,
+    /// Function call graph edges (`caller -> callees`).
+    pub calls: BTreeMap<String, BTreeSet<String>>,
+}
+
 /// Validates and records a lowered `const` declaration at `line`.
 pub fn record_const(
     meta: &Metadata,
-    scope_consts: &mut BTreeMap<Option<String>, BTreeMap<String, usize>>,
+    scopes: &mut Scopes,
     scope: (&Option<String>, usize),
     line: usize,
 ) -> Result<(), Error> {
@@ -41,7 +51,8 @@ pub fn record_const(
             "const name cannot collide with a function parameter in the Bash target",
         ));
     }
-    if scope_consts
+    if scopes
+        .consts
         .entry(scope.0.clone())
         .or_default()
         .insert(name.clone(), line)
@@ -55,42 +66,32 @@ pub fn record_const(
     Ok(())
 }
 
-/// Rejects exporting a declared portable array via `export`, `declare -x`, or
-/// `typeset -x`.
-pub fn check_export(
-    meta: &Metadata,
-    command: &SimpleCommand,
-    target: (&str, usize),
-    line: usize,
-) -> Result<(), Error> {
-    if !matches!(target.0, "export" | "declare" | "typeset") {
-        return Ok(());
-    }
-    if exported_targets(command, target.0, target.1)
-        .into_iter()
-        .any(|name| meta.array_names.contains(&name))
-    {
-        return Err(Error::at(
-            line,
-            "exporting an array is not supported by the Bash target",
-        ));
+/// Rejects `const` and `local` declarations that would fail on readonly
+/// re-entry or shadowing in Bash: local `const`/`local` shadowing a top-level
+/// `const`, recursive functions containing a `const`, and callees declaring a
+/// `const` or `local` with the same name as an active caller's `const`.
+pub fn check_const_collisions(scopes: &Scopes) -> Result<(), Error> {
+    check_global_local_shadowing(scopes)?;
+    for (scope, consts) in &scopes.consts {
+        let Some(function) = scope else {
+            continue;
+        };
+        check_function_consts(function, consts, scopes)?;
     }
     Ok(())
 }
 
-/// Rejects `const` declarations that would fail on readonly re-entry in Bash:
-/// local shadowing of a top-level `const`, recursive functions containing a
-/// `const`, and callees declaring a `const` with the same name as an active
-/// caller's `const`.
-pub fn check_const_collisions(
-    scope_consts: &BTreeMap<Option<String>, BTreeMap<String, usize>>,
-    calls: &BTreeMap<String, BTreeSet<String>>,
-) -> Result<(), Error> {
-    for (scope, consts) in scope_consts {
-        let Some(function) = scope else {
-            continue;
-        };
-        check_function_consts(function, consts, scope_consts, calls)?;
+fn check_global_local_shadowing(scopes: &Scopes) -> Result<(), Error> {
+    let Some(globals) = scopes.consts.get(&None) else {
+        return Ok(());
+    };
+    for locals in scopes.locals.values() {
+        if let Some(&line) = globals.keys().find_map(|name| locals.get(name)) {
+            return Err(Error::at(
+                line,
+                "local variable cannot shadow a top-level const in the Bash target",
+            ));
+        }
     }
     Ok(())
 }
@@ -98,21 +99,21 @@ pub fn check_const_collisions(
 fn check_function_consts(
     function: &str,
     consts: &BTreeMap<String, usize>,
-    scope_consts: &BTreeMap<Option<String>, BTreeMap<String, usize>>,
-    calls: &BTreeMap<String, BTreeSet<String>>,
+    scopes: &Scopes,
 ) -> Result<(), Error> {
-    if let Some(line) = scope_consts
+    if let Some(&line) = scopes
+        .consts
         .get(&None)
         .into_iter()
         .flat_map(BTreeMap::keys)
         .find_map(|name| consts.get(name))
     {
         return Err(Error::at(
-            *line,
+            line,
             "local const cannot shadow a top-level const in the Bash target",
         ));
     }
-    let reachable = reachable_functions(function, calls);
+    let reachable = reachable_functions(function, &scopes.calls);
     if reachable.contains(function)
         && let Some(&line) = consts.values().next()
     {
@@ -121,25 +122,37 @@ fn check_function_consts(
             "const inside a recursive function is not supported by the Bash target",
         ));
     }
-    check_callee_consts(consts, &reachable, scope_consts)
+    check_callee_shadowing(consts, &reachable, scopes)
 }
 
-fn check_callee_consts(
+fn check_callee_shadowing(
     caller_consts: &BTreeMap<String, usize>,
     reachable: &BTreeSet<&str>,
-    scope_consts: &BTreeMap<Option<String>, BTreeMap<String, usize>>,
+    scopes: &Scopes,
 ) -> Result<(), Error> {
     for callee in reachable {
-        let Some(inner_consts) = scope_consts.get(&Some((*callee).to_owned())) else {
-            continue;
-        };
-        if let Some(&line) = inner_consts
-            .iter()
+        if let Some(&line) = scopes
+            .consts
+            .get(&Some((*callee).to_owned()))
+            .into_iter()
+            .flat_map(BTreeMap::iter)
             .find_map(|(name, line)| caller_consts.contains_key(name).then_some(line))
         {
             return Err(Error::at(
                 line,
                 "const cannot shadow an active caller const in the Bash target",
+            ));
+        }
+        if let Some(&line) = scopes
+            .locals
+            .get(*callee)
+            .into_iter()
+            .flat_map(BTreeMap::iter)
+            .find_map(|(name, line)| caller_consts.contains_key(name).then_some(line))
+        {
+            return Err(Error::at(
+                line,
+                "local variable cannot shadow an active caller const in the Bash target",
             ));
         }
     }
@@ -165,82 +178,4 @@ fn reachable_functions<'calls>(
         }
     }
     seen
-}
-
-/// Unwraps leading `command` or `builtin` prefix words (and their options)
-/// to return the effective command name and the suffix index after it.
-pub fn unwrap_command<'cmd>(
-    command: &'cmd SimpleCommand,
-    initial: &'cmd str,
-) -> (&'cmd str, usize) {
-    let mut name = initial;
-    let mut index = 0;
-    let items = command
-        .suffix
-        .as_ref()
-        .map_or(&[][..], |suffix| suffix.0.as_slice());
-    while matches!(name, "command" | "builtin") {
-        let mut next_name = None;
-        while let Some(item) = items.get(index) {
-            index += 1;
-            let CommandPrefixOrSuffixItem::Word(word) = item else {
-                continue;
-            };
-            if word.value == "--" {
-                continue;
-            }
-            if word.value.starts_with('-') {
-                continue;
-            }
-            next_name = Some(word.value.as_str());
-            break;
-        }
-        let Some(unwrapped) = next_name else {
-            break;
-        };
-        name = unwrapped;
-    }
-    (name, index)
-}
-
-/// Returns the unquoted variable names exported by `export`, `declare -x`, or
-/// `typeset -x`.
-pub fn exported_targets(command: &SimpleCommand, command_name: &str, start: usize) -> Vec<String> {
-    let mut exporting = command_name == "export";
-    let mut skipped = false;
-    let mut targets = Vec::new();
-    let items = command
-        .suffix
-        .as_ref()
-        .map_or(&[][..], |suffix| suffix.0.as_slice());
-    for item in items.get(start..).unwrap_or_default() {
-        match item {
-            CommandPrefixOrSuffixItem::Word(word) => {
-                let unquoted = brush_parser::unquote_str(&word.value);
-                if let Some(flags) = unquoted.strip_prefix('-')
-                    && !flags.starts_with('-')
-                {
-                    exporting |= flags.contains('x');
-                    skipped |= flags.contains('f') || flags.contains('n');
-                } else if unquoted != "--" {
-                    let target = unquoted
-                        .split_once('=')
-                        .map_or(unquoted.as_str(), |(name, _)| name);
-                    targets.push(target.to_owned());
-                }
-            }
-            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _) => {
-                let (AssignmentName::VariableName(target)
-                | AssignmentName::ArrayElementName(target, _)) = &assignment.name;
-                targets.push(target.clone());
-            }
-            CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => {}
-        }
-    }
-    if exporting && !skipped {
-        targets
-    } else {
-        Vec::new()
-    }
 }

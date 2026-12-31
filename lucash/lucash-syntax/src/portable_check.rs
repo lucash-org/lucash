@@ -1,34 +1,32 @@
 //! Static AST checks on the emitted Bash for forms that Bash cannot safely
 //! represent with readonly declarations, array exports, or scalar types.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::BufReader,
-};
+mod compound;
+
+use std::io::BufReader;
 
 use brush_parser::{
     Parser, ParserOptions,
     ast::{
         AndOr, AndOrList, Assignment, AssignmentName, AssignmentValue, Command,
-        CommandPrefixOrSuffixItem, CompoundCommand, CompoundList, CompoundListItem,
-        FunctionDefinition, IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program,
-        RedirectList, SimpleCommand,
+        CommandPrefixOrSuffixItem, CompoundList, CompoundListItem, FunctionDefinition, Pipeline,
+        Program, SimpleCommand, UnexpandedArithmeticExpr, Word,
     },
 };
 
 use crate::{
     portable::Error,
-    portable_collisions::{
-        Metadata, check_const_collisions, check_export, record_const, unwrap_command,
-    },
+    portable_collisions::{Metadata, Scopes, check_const_collisions, record_const},
+    portable_commands::{check_export, check_read_array, local_targets, unwrap_command},
     portable_substitutions,
 };
 
 const MAX_SUBSTITUTION_DEPTH: usize = 32;
 
-/// Checks the emitted Bash AST (including command substitutions) for
-/// non-portable `const` lifetimes, array exports, and array assignments to
-/// typed string variables.
+/// Checks the emitted Bash AST (including command substitutions in every
+/// command and compound-command word position) for non-portable `const`
+/// lifetimes, local shadowing, array exports, and array writes to typed string
+/// variables.
 pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
     if meta.const_lines.is_empty() && meta.array_names.is_empty() && meta.scalar_vars.is_empty() {
         return Ok(());
@@ -39,7 +37,7 @@ pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
     };
     let mut checker = Checker::new(meta);
     checker.program(&program)?;
-    check_const_collisions(&checker.scope_consts, &checker.calls)
+    check_const_collisions(&checker.scopes)
 }
 
 struct Checker<'meta> {
@@ -48,25 +46,27 @@ struct Checker<'meta> {
     sub_depth: usize,
     outer_line: Option<usize>,
     function: Option<String>,
-    scope_consts: BTreeMap<Option<String>, BTreeMap<String, usize>>,
-    calls: BTreeMap<String, BTreeSet<String>>,
+    scopes: Scopes,
 }
 
 impl<'meta> Checker<'meta> {
-    const fn new(meta: &'meta Metadata) -> Self {
+    fn new(meta: &'meta Metadata) -> Self {
         Self {
             meta,
             loop_depth: 0,
             sub_depth: 0,
             outer_line: None,
             function: None,
-            scope_consts: BTreeMap::new(),
-            calls: BTreeMap::new(),
+            scopes: Scopes::default(),
         }
     }
 
     fn line_of(&self, parsed_line: usize) -> usize {
         self.outer_line.unwrap_or(parsed_line)
+    }
+
+    fn word_line(&self, word: &Word) -> usize {
+        self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line))
     }
 
     fn program(&mut self, program: &Program) -> Result<(), Error> {
@@ -94,16 +94,20 @@ impl<'meta> Checker<'meta> {
 
     fn pipeline(&mut self, pipeline: &Pipeline) -> Result<(), Error> {
         for command in &pipeline.seq {
-            match command {
-                Command::Simple(simple) => self.simple(simple)?,
-                Command::Compound(compound, redirects) => {
-                    self.compound(compound)?;
-                    self.redirect_list(redirects.as_ref())?;
-                }
-                Command::Function(definition) => self.function(definition)?,
-            }
+            self.command(command)?;
         }
         Ok(())
+    }
+
+    fn command(&mut self, command: &Command) -> Result<(), Error> {
+        match command {
+            Command::Simple(simple) => self.simple(simple),
+            Command::Compound(compound, redirects) => {
+                self.compound(compound)?;
+                self.redirect_list(redirects.as_ref())
+            }
+            Command::Function(definition) => self.function(definition),
+        }
     }
 
     fn function(&mut self, definition: &FunctionDefinition) -> Result<(), Error> {
@@ -120,26 +124,55 @@ impl<'meta> Checker<'meta> {
 
     fn simple(&mut self, command: &SimpleCommand) -> Result<(), Error> {
         if let Some(word) = &command.word_or_name {
-            let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
+            let line = self.word_line(word);
             self.check_word_substitutions(&word.value, line)?;
             let (target_name, rest_index) = unwrap_command(command, &word.value);
-            if self.outer_line.is_none() && target_name == "declare" {
-                record_const(
-                    self.meta,
-                    &mut self.scope_consts,
-                    (&self.function, self.loop_depth),
-                    line,
-                )?;
-            }
-            check_export(self.meta, command, (target_name, rest_index), line)?;
-            if let Some(caller) = &self.function {
-                self.calls
-                    .entry(caller.clone())
-                    .or_default()
-                    .insert(target_name.to_owned());
-            }
+            self.record_simple_effects(command, (&target_name, rest_index), line)?;
         }
         self.simple_items(command)
+    }
+
+    fn record_simple_effects(
+        &mut self,
+        command: &SimpleCommand,
+        target: (&str, usize),
+        line: usize,
+    ) -> Result<(), Error> {
+        if self.outer_line.is_none() && target.0 == "declare" {
+            record_const(
+                self.meta,
+                &mut self.scopes,
+                (&self.function, self.loop_depth),
+                line,
+            )?;
+        }
+        check_export(self.meta, command, target, line)?;
+        check_read_array(self.meta, command, target, line)?;
+        self.record_function_effects(command, target, line);
+        Ok(())
+    }
+
+    fn record_function_effects(
+        &mut self,
+        command: &SimpleCommand,
+        target: (&str, usize),
+        line: usize,
+    ) {
+        let Some(caller) = &self.function else {
+            return;
+        };
+        let is_const_decl = self.outer_line.is_none() && self.meta.const_lines.contains_key(&line);
+        if !is_const_decl {
+            let entry = self.scopes.locals.entry(caller.clone()).or_default();
+            for name in local_targets(command, target.0, target.1) {
+                entry.entry(name).or_insert(line);
+            }
+        }
+        self.scopes
+            .calls
+            .entry(caller.clone())
+            .or_default()
+            .insert(target.0.to_owned());
     }
 
     fn simple_items(&mut self, command: &SimpleCommand) -> Result<(), Error> {
@@ -151,13 +184,9 @@ impl<'meta> Checker<'meta> {
                 CommandPrefixOrSuffixItem::ProcessSubstitution(_, subshell) => {
                     self.list(&subshell.list)?;
                 }
-                CommandPrefixOrSuffixItem::Word(word) => {
-                    let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
-                    self.check_word_substitutions(&word.value, line)?;
-                }
+                CommandPrefixOrSuffixItem::Word(word) => self.check_word(word)?,
                 CommandPrefixOrSuffixItem::AssignmentWord(assignment, word) => {
-                    let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
-                    self.check_assignment(assignment, line)?;
+                    self.check_assignment(assignment, self.word_line(word))?;
                 }
             }
         }
@@ -165,8 +194,19 @@ impl<'meta> Checker<'meta> {
     }
 
     fn check_assignment(&mut self, assignment: &Assignment, line: usize) -> Result<(), Error> {
-        let (AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _)) =
-            &assignment.name;
+        let name = match &assignment.name {
+            AssignmentName::VariableName(name) => name,
+            AssignmentName::ArrayElementName(name, index) => {
+                if self.meta.scalar_vars.contains(name) {
+                    return Err(Error::at(
+                        line,
+                        "assigning an array element to a typed string variable is not supported by the Bash target",
+                    ));
+                }
+                self.check_word_substitutions(index, line)?;
+                name
+            }
+        };
         match &assignment.value {
             AssignmentValue::Scalar(word) => self.check_word_substitutions(&word.value, line),
             AssignmentValue::Array(items) => {
@@ -185,6 +225,21 @@ impl<'meta> Checker<'meta> {
                 Ok(())
             }
         }
+    }
+
+    fn check_word(&mut self, word: &Word) -> Result<(), Error> {
+        self.check_word_substitutions(&word.value, self.word_line(word))
+    }
+
+    fn check_arithmetic(
+        &mut self,
+        expr: Option<&UnexpandedArithmeticExpr>,
+        line: usize,
+    ) -> Result<(), Error> {
+        let Some(expr) = expr else {
+            return Ok(());
+        };
+        self.check_word_substitutions(&expr.value, self.line_of(line))
     }
 
     fn check_word_substitutions(&mut self, word: &str, line: usize) -> Result<(), Error> {
@@ -207,91 +262,22 @@ impl<'meta> Checker<'meta> {
         self.sub_depth += 1;
         let result = substitutions
             .iter()
-            .try_for_each(|text| self.walk_substitution_text(text));
+            .try_for_each(|text| self.walk_substitution_text(text, line));
         self.sub_depth -= 1;
         self.outer_line = previous_line;
         result
     }
 
-    fn walk_substitution_text(&mut self, text: &str) -> Result<(), Error> {
+    fn walk_substitution_text(&mut self, text: &str, line: usize) -> Result<(), Error> {
         let options = ParserOptions::default();
-        let Ok(program) = Parser::new(BufReader::new(text.as_bytes()), &options).parse_program()
-        else {
-            return Ok(());
-        };
+        let program = Parser::new(BufReader::new(text.as_bytes()), &options)
+            .parse_program()
+            .map_err(|_| {
+                Error::at(
+                    line,
+                    "command substitution could not be parsed for the Bash target",
+                )
+            })?;
         self.program(&program)
-    }
-
-    fn redirect_list(&mut self, list: Option<&RedirectList>) -> Result<(), Error> {
-        for redirect in list.iter().flat_map(|items| items.0.iter()) {
-            self.redirect(redirect)?;
-        }
-        Ok(())
-    }
-
-    fn redirect(&mut self, redirect: &IoRedirect) -> Result<(), Error> {
-        match redirect {
-            IoRedirect::File(_, _, IoFileRedirectTarget::ProcessSubstitution(_, subshell)) => {
-                self.list(&subshell.list)
-            }
-            IoRedirect::File(_, _, IoFileRedirectTarget::Filename(word))
-            | IoRedirect::HereString(_, word) => {
-                let line = self.line_of(word.loc.as_ref().map_or(1, |span| span.start.line));
-                self.check_word_substitutions(&word.value, line)
-            }
-            IoRedirect::HereDocument(_, doc) if doc.requires_expansion => {
-                let line = self.line_of(doc.doc.loc.as_ref().map_or(1, |span| span.start.line));
-                let subs = portable_substitutions::extract_from_heredoc(&doc.doc.value, line)?;
-                self.walk_substitutions(&subs, line)
-            }
-            IoRedirect::File(..)
-            | IoRedirect::HereDocument(..)
-            | IoRedirect::OutputAndError(..) => Ok(()),
-        }
-    }
-
-    fn compound(&mut self, compound: &CompoundCommand) -> Result<(), Error> {
-        match compound {
-            CompoundCommand::BraceGroup(group) => self.list(&group.list),
-            CompoundCommand::Subshell(subshell) => self.list(&subshell.list),
-            CompoundCommand::ForClause(clause) => self.in_loop(|this| this.list(&clause.body.list)),
-            CompoundCommand::ArithmeticForClause(clause) => {
-                self.in_loop(|this| this.list(&clause.body.list))
-            }
-            CompoundCommand::WhileClause(clause) | CompoundCommand::UntilClause(clause) => self
-                .in_loop(|this| {
-                    this.list(&clause.0)?;
-                    this.list(&clause.1.list)
-                }),
-            CompoundCommand::IfClause(clause) => self.if_clause(clause),
-            CompoundCommand::CaseClause(clause) => {
-                for list in clause.cases.iter().filter_map(|item| item.cmd.as_ref()) {
-                    self.list(list)?;
-                }
-                Ok(())
-            }
-            CompoundCommand::ExtendedTest(_)
-            | CompoundCommand::Arithmetic(_)
-            | CompoundCommand::Coprocess(_) => Ok(()),
-        }
-    }
-
-    fn in_loop(&mut self, body: impl FnOnce(&mut Self) -> Result<(), Error>) -> Result<(), Error> {
-        self.loop_depth += 1;
-        let result = body(self);
-        self.loop_depth -= 1;
-        result
-    }
-
-    fn if_clause(&mut self, clause: &IfClauseCommand) -> Result<(), Error> {
-        self.list(&clause.condition)?;
-        self.list(&clause.then)?;
-        for other in clause.elses.iter().flatten() {
-            if let Some(condition) = &other.condition {
-                self.list(condition)?;
-            }
-            self.list(&other.body)?;
-        }
-        Ok(())
     }
 }
