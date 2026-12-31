@@ -17,6 +17,7 @@ ACTION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ACTION))
 import audit
 import install
+from reporting import escape
 
 BINARY = Path(os.environ["LSC_TEST_BINARY"]).resolve()
 
@@ -115,8 +116,8 @@ class ActionTests(unittest.TestCase):
         self.assertIn("inside GITHUB_WORKSPACE", output.stdout)
 
     def test_workflow_command_escape(self):
-        self.assertEqual("a%25%0D%0A%2C%3A", audit.escape("a%\r\n,:", True))
-        self.assertEqual("a%25%0D%0A,:", audit.escape("a%\r\n,:"))
+        self.assertEqual("a%25%0D%0A%2C%3A", escape("a%\r\n,:", True))
+        self.assertEqual("a%25%0D%0A,:", escape("a%\r\n,:"))
         self.file("line\n::warning::injection.sh", "cp $src /tmp\n")
         output = self.run_action()
         self.assertEqual(1, output.returncode, output.stdout)

@@ -3,13 +3,13 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import re
+import shutil
 import subprocess
 import sys
 
 from discovery import discover
-from reporting import annotation, escape, lsc_findings
+from reporting import annotation, lsc_findings
 
 
 def command(args, root):
