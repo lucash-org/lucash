@@ -1,0 +1,44 @@
+name: "Text around associative array keys in arithmetic"
+cases:
+  - name: "Array names that an expansion completes in arithmetic"
+    stdin: |
+      declare -a a_t=(10 20 30); declare -A t=([red]=5 ["1+1"]=4)
+      a=a_; red=2; name=t; key='1+1'
+      echo "$(( ${a}t[1+1] )) $(( ${a}t[red] )) $(( "a_"t[1+1] )) $(( $(echo a_)t[red] ))"
+      echo "$(( ${name}[red] )) $(( ${name}[$key] )) $(( "t"[1+1] ))"
+      set -- "1+"; echo "$(( $1t[$key] ))"
+
+  - name: "Quotes and expansions around associative array keys in arithmetic"
+    stdin: |
+      declare -A t=([red]=5); x=1
+      t["a'b]c"]=6; t["{"]=7; t["}"]=8; t["it's"]=9
+      echo "$(( t[$'a\'b]c'] )) $(( t[${none:-{}] + t[}] ))"
+      echo "$(( ${x:-{t[red]} )) $(( ${none:-t[red]} )) $(( $[ t[red] ] ))"
+      echo "$(( t["`echo "it's"`"] + t["$(echo "it's")"] ))"
+      key='$x'; t[$key]=3; echo "$(( "$(echo "it's" | wc -l)" + t[$key] + "$(echo "it's" | wc -l)" ))"
+
+  - name: "Names like encoded keys in arithmetic"
+    ignore_whitespace: true
+    stdin: |
+      list=(10 20 30); declare -A t=([red]=5 [2]=7 [1]=8 [__lucash_key_32]=9)
+      __lucash_key_32=1; __lucash_key_=2; __lucash_key_foo=1
+      echo "$(( list[__lucash_key_32] )) $(( list[__lucash_key_] )) $(( t[__lucash_key_32] ))"
+      (( list[__lucash_key_32] = 99 )); echo "${list[@]}"
+      set -x
+      (( __lucash_key_foo + t[red] == 6 ))
+      (( list[__lucash_key_32] ))
+
+  - name: "Parse errors after associative array elements in arithmetic"
+    ignore_stderr: true
+    stdin: |
+      declare -A t=([red]=5)
+      (( t[red] + ))
+      echo "$? ${t[red]} ${#t[@]}"
+
+  - name: "Tracing associative array elements in arithmetic"
+    ignore_whitespace: true
+    stdin: |
+      declare -A t=([red]=5)
+      name=red
+      set -x
+      (( t[$name] == 5 ))

@@ -33,7 +33,7 @@ fn module_problem(script: &Script<'_>, specifier: &str) -> Option<String> {
         return None;
     }
     let module = module_path(script, specifier).ok()?;
-    match std::fs::read_to_string(&module) {
+    match crate::read_source::regular(&module) {
         Ok(text) if level(&text) >= Level::Strict => None,
         Ok(text) => declaration_problem(&module, &text, specifier),
         Err(error) if error.kind() == ErrorKind::NotFound => Some(format!(
@@ -45,7 +45,7 @@ fn module_problem(script: &Script<'_>, specifier: &str) -> Option<String> {
 
 /// Checks the declaration file of a module that is not strict or strong.
 fn declaration_problem(module: &Path, module_text: &str, specifier: &str) -> Option<String> {
-    let Ok(declaration) = std::fs::read_to_string(declaration_path(module)) else {
+    let Ok(declaration) = crate::read_source::regular(declaration_path(module)) else {
         return Some(format!(
             "module \"{specifier}\" is not strict or strong; add `# typed: strict` to it"
         ));

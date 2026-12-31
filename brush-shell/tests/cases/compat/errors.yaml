@@ -98,6 +98,16 @@ cases:
       [[ -% 3 ]]
       echo "after syntax error"
 
+  # The shell goes on to the next line, instead of waiting for more of this one.
+  - name: "Unexpected word after a parenthesis (interactive)"
+    ignore_stderr: true
+    args: ["-i"]
+    stdin: |
+      echo (hi
+      echo "after syntax error"
+      if ( fi
+      echo "after another"
+
   - name: "Special built-in error (command line)"
     ignore_stderr: true
     args:
@@ -444,7 +454,6 @@ cases:
   # Only the presence of escape sequences is compared, not the (differing) wording. The harness
   # passes --disable-color by default, which would hide the behavior under test.
   - name: "Error messages are uncolored when stderr is not a terminal"
-    known_failure: true # brush colors its error messages unless given --disable-color
     removed_default_args: ["--disable-color"]
     stdin: |
       out=$(missing_command 2>&1)

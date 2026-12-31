@@ -1,16 +1,22 @@
 [package]
 name = "lsc"
 description = "The lucash type checker: finds type errors before a script runs"
-version = "0.10.0"
+version = "0.11.0"
 authors = ["Lucas Carlson"]
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
+readme = "README.md"
 repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+]
 rust-version = "1.95.0"
-publish = false
 
 [lib]
 bench = false
@@ -21,11 +27,15 @@ path = "src/main.rs"
 bench = false
 
 [dependencies]
-brush-parser = { path = "../../brush-parser" }
-lucash-lv = { path = "../lucash-lv" }
-lucash-syntax = { path = "../lucash-syntax" }
-lucash-wasm = { path = "../lucash-wasm" }
+brush-parser = { version = "0.5.0", package = "lucash-brush-parser", path = "../../brush-parser" }
+lucash-lv = { version = "0.11.0", path = "../lucash-lv" }
+lucash-syntax = { version = "0.11.0", path = "../lucash-syntax" }
+lucash-wasm = { version = "0.11.0", path = "../lucash-wasm" }
 toml = "1.1.0"
+shlex = "2.0.1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
 
 [dev-dependencies]
 assert_cmd = "2.2.0"

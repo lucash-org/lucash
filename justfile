@@ -38,7 +38,7 @@ guardrails:
 
 # Check the standard library in lucash/std at the strong level, then run its lest tests with no network.
 std:
-    cargo build -q -p lucash-shell -p lsc
+    cargo build -q -p lucash -p lsc
     target/debug/lsc --level strong $(find lucash/std -name '*.lsh' -not -path '*/lucash_modules/*')
     if grep -rn --include='*.lsh' --exclude-dir=lucash_modules 'lsc-expect-error' lucash/std; then echo "std: the standard library has no escape hatch; remove each lsc-expect-error line" >&2; exit 1; fi
     cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/lucash-org/lest@*/bin/lest test

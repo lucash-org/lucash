@@ -35,9 +35,9 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 3. `lsc` translates a script, parses the bash with brush-parser, and checks it. It checks each literal argument of a typed call or a declared command, the literal values of typed names, the types of `const` and `var` values with narrowing in `if` branches, and the types that it infers for bash words. It reports a call that has too few arguments to hold the block of its function, and a call that gives too few or too many arguments when each argument gives exactly one word. It reports each name that an import lists and the module does not export. It reports unknown methods, properties and object fields where it knows the type. It checks the names in each contract clause and condition, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
 4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file. It keeps each check that passed in `<cache>/gate/`, keyed by the sha256 of each checked file, the version, and the level. With `--posix-bash`, the gate returns the text as it is, so no lucash form translates.
 5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, retracted versions, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands, with `lv search` and `lv lucash install`. The runtime import, lsc, and the gate call its `Resolver`. Its two origins are the module proxy for `gh:` packages and the `git` command. It checks each new `gh:` version against the checksum log, with Ed25519 from `ed25519-dalek` and its own SHA-256 and JSON reader, and it gets URLs with `curl`. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories and run a local proxy, log, and release server on `std::net::TcpListener`, so no test uses the network.
-6. `lucash/std` holds the standard library: lucash modules that a script imports with `std:NAME`, such as `std:cli`. `lucash-lv/src/std_library.rs` embeds each file with `include_str!`, so a new file of `lucash/std` needs a line in its `FILES` list (a unit test checks it). The runtime writes the modules once into `std/sha256-<hex>` of the cache. `lsc` reads them from the binary and never writes. Only the standard library calls `__lucash_signature` and `__lucash_check`.
+6. `lucash/std` holds the standard library: lucash modules that a script imports with `std:NAME`, such as `std:cli`. `lucash-lv/src/std_library.rs` embeds each file with `include_str!` from `lucash/lucash-lv/std`, so a new file of `lucash/std` needs a matching copy there and a line in its `FILES` list (a unit test checks both). The runtime writes the modules once into `std/sha256-<hex>` of the cache. `lsc` reads them from the binary and never writes. Only the standard library calls `__lucash_signature` and `__lucash_check`.
 
-The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
+The brush glue, all process-wide or opt-in, except where the table says "built in", so the `brush` binary stays pure bash:
 
 | Hook | File | Set by |
 |---|---|---|
@@ -48,6 +48,8 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 | `set_value_check`: the check of each assignment to a variable with a type tag | `brush-core/src/lucash/types.rs` | `lucash-runtime` (`set_hooks`) |
 | `set_json_text`: the text of `${name@J}` | `brush-core/src/lucash/json.rs` | `lucash-runtime` (`set_hooks`) |
 | `exported_json`: an exported variable with a lucash array or record gives its JSON text to a child process | `brush-core/src/lucash/export.rs` | built in, only for a variable with a type tag |
+| `encode_keys`: a key of an associative array in arithmetic, such as `red` in `(( t[red] ))`, reaches the parser as a name | `brush-core/src/lucash/subscripts.rs` | built in, a correction of bash behavior. A key that still has a quote, a backslash, or an expansion in stored text, in `let`, or in `unset` is an error |
+| `apply_assignment` expands the subscript of an element one time, after the value. A second expansion runs a command that is only data | `brush-core/src/interp.rs` | built in, a correction of bash behavior. Keep it after a merge |
 | `report_in_frame`: a type error in a function prints with the line of the function | `brush-core/src/lucash/frames.rs` | built in, only for a lucash type error |
 | `enable_json_transform`: the parser reads `${name@J}` | `brush-parser/src/lucash.rs` | `set_json_text`, and `lsc` |
 | `lucash::enable`: the builtins, and `lucash_runtime::set_hooks` | `brush-shell/src/lucash.rs` | `lucash-shell` |
@@ -83,7 +85,7 @@ Lucash merges upstream brush often. Its history contains each upstream commit, s
 
 A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Homebrew tap [cardmagic/homebrew-tap](https://github.com/cardmagic/homebrew-tap) with `brew install cardmagic/tap/lucash`. The tap formula installs the release binaries, so a user needs no Rust.
 
-1. Set the same `version` in the `Cargo.toml` of the six lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, `lucash-runtime`, `lucash-lv`, and `lucash-wasm`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
+1. Set the same `version` in the `Cargo.toml` of the six lucash crates: `lucash`, `lsc`, `lucash-syntax`, `lucash-runtime`, `lucash-lv`, and `lucash-wasm`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
 2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
 3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R lucash-org/lucash --latest=false --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
    - The workflow also builds `lucash.wasm` and `lsc.wasm` for WASI (`wasm32-wasip2`), and uploads `lucash-wasm32-wasip2.tar.gz` and `lucash-wasm32-wasip2.sha256`. The playground at play.lucash.org uses this archive. The Homebrew formula does not.
@@ -93,7 +95,7 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
    - If a build fails, fix the workflow on `main`, then build the tag again: `gh workflow run "lucash release" -R lucash-org/lucash --ref main -f tag=vX.Y.Z`. That run uses the workflow of `main` and the code of the tag, so the tag does not move.
    - The workflow attests the build provenance of each archive with `actions/attest-build-provenance` and uploads `lucash-<target>.sigstore.json`. The install script at https://lucash.org/install.sh (in `lucash-org/lucash-docs`) checks the attestation of each release after v0.4.0 with `gh attestation verify` when `gh` is logged in. It accepts an attestation from a run on the tag or, for a rebuild, on `main`.
    - When the secret `LUCASH_DOCS_DEPLOY_HOOK` is set, the `rebuild-site` job posts to that Workers Builds deploy hook after the uploads. lucash.org then builds again and shows the new release and its bash compatibility score. Without the secret, the job prints a warning, and the site changes only at its next deploy.
-4. Update `Formula/lucash.rb` in the tap. Its local clone is `~/Sites/personal/homebrew-tap`.
+4. The `distribute` job verifies the five release archives and starts the three destination workflows, waiting for each result. See [distribution CD](../docs/lucash/distribution-cd.md) for the required protected refs, scoped credentials and verify-only/retry procedure. If distribution is not configured, update `Formula/lucash.rb` in the tap manually (its local clone is `~/Sites/personal/homebrew-tap`).
    - Change the version in each of the four `url` lines.
    - Copy each `sha256` from the `.sha256` files: `gh release download vX.Y.Z -R lucash-org/lucash -p '*.sha256' -O -`.
    - Commit `fix: bump lucash to X.Y.Z`, and push. Homebrew reads a tap only from GitHub, so a local change has no effect.
@@ -112,7 +114,7 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 | `just compat-score` | To print the bash compatibility score. |
 | `just std` | After a change to the standard library. `just check` runs it too. |
 | `cargo test --test brush-compat-tests -- '<case name>'` | To run one compat case. |
-| `cargo test -p lucash-shell --test lucash-cases` | To run the lucash YAML cases. |
+| `cargo test -p lucash --test lucash-cases` | To run the lucash YAML cases. |
 | `scripts/lucash/wasm-smoke.sh` | After a change that can affect WASI, such as a new call to the platform. It needs `wasmtime`. On WASI, the standard library panics for `std::env::temp_dir()` and `std::process::id()`, so use `lucash_lv::temporary`. |
 
 The `justfile` unexports `RUSTUP_TOOLCHAIN`, so cargo uses `rust-toolchain.toml`. Outside `just`, run `env -u RUSTUP_TOOLCHAIN cargo …` if your environment sets that variable.

@@ -1,16 +1,22 @@
 [package]
 name = "lucash-wasm"
 description = "Bounded execution of numeric WebAssembly extensions for lucash"
-version = "0.10.0"
+version = "0.11.0"
 authors = ["Lucas Carlson"]
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
+readme = "README.md"
 repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+]
 rust-version = "1.95.0"
-publish = false
 
 [lib]
 bench = false

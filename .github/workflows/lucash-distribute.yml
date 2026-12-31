@@ -1,0 +1,127 @@
+name: Lucash distribution CD
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable latest Lucash tag to verify or retry distribution
+        required: true
+        type: string
+      verify_only:
+        description: Verify all assets and attestations without dispatching downstream workflows
+        type: boolean
+        default: true
+      channel:
+        description: Limit a retry to one distribution channel
+        type: choice
+        options: [all, homebrew, github-action, gitlab]
+        default: all
+  pull_request:
+    paths:
+      - '.github/workflows/lucash-distribute.yml'
+      - '.github/workflows/lucash-release.yml'
+      - 'scripts/lucash/distribute_release.py'
+      - 'scripts/lucash/tests/test_distribute_release.py'
+permissions: {}
+concurrency:
+  group: lucash-distribution-${{ github.event_name == 'pull_request' && github.ref || (inputs.verify_only && 'verify-only' || 'publish') }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts/lucash/tests -v
+  verify:
+    if: github.event_name != 'pull_request' && github.repository == 'lucash-org/lucash'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      manifest: ${{ steps.verify.outputs.manifest }}
+    steps:
+      - name: Require a protected source ref
+        env:
+          REF_PROTECTED: ${{ github.ref_protected }}
+          SOURCE_REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$REF_PROTECTED" != true ]; then
+            echo '::error::Protect the Lucash release tags and default branch before enabling distribution.'
+            exit 1
+          fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$SOURCE_REF" != refs/heads/main ]; then
+            echo '::error::Retry distribution from protected main only.'
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify exact latest release and all five provenance bundles
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 -B scripts/lucash/distribute_release.py verify --tag "$TAG" --output manifest.json
+          printf 'manifest=%s\n' "$(cat manifest.json)" >> "$GITHUB_OUTPUT"
+  distribute-homebrew:
+    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'homebrew') && github.repository == 'lucash-org/lucash'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: lucash-distributions
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dispatch and verify downstream workflow completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          DISPATCH_TOKEN: ${{ secrets.LUCASH_HOMEBREW_DISPATCH_TOKEN }}
+        run: python3 -B scripts/lucash/distribute_release.py dispatch --channel homebrew
+  distribute-github-action:
+    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'github-action') && github.repository == 'lucash-org/lucash'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    environment: lucash-distributions
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dispatch and verify downstream workflow completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          DISPATCH_TOKEN: ${{ secrets.LUCASH_ACTION_DISPATCH_TOKEN }}
+        run: python3 -B scripts/lucash/distribute_release.py dispatch --channel github-action
+  distribute-gitlab:
+    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'gitlab') && github.repository == 'lucash-org/lucash'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: lucash-distributions
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dispatch and verify downstream workflow completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          DISPATCH_TOKEN: ${{ secrets.LUCASH_GITLAB_TRIGGER_TOKEN }}
+        run: python3 -B scripts/lucash/distribute_release.py dispatch --channel gitlab

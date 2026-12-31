@@ -61,6 +61,34 @@ impl Translator {
         }
     }
 
+    /// Translates nested source (such as a command substitution) with the
+    /// declared names, imported bindings, and block-taking functions known in
+    /// the enclosing program.
+    pub(crate) fn translate_nested(&self, source: &str) -> String {
+        let mut nested = Self {
+            session: self.session.clone(),
+            blocks: Vec::new(),
+            block_takers: self.block_takers.clone(),
+        };
+        nested.translate_with_existing_block_takers(source)
+    }
+
+    fn translate_with_existing_block_takers(&mut self, source: &str) -> String {
+        self.block_takers.extend(functions::block_takers(source));
+        let mut trial = self.clone();
+        let plain = trial.translate_lines(source, &BTreeSet::new());
+        if plain == source {
+            *self = trial;
+            return plain;
+        }
+        let quoted = quoted_lines::inside_words(source);
+        if quoted.is_empty() {
+            *self = trial;
+            return plain;
+        }
+        self.translate_lines(source, &quoted)
+    }
+
     /// Returns the bash text of a program. A line inside a quoted string or
     /// a heredoc stays text. The search for these lines tokenizes the whole
     /// text, which costs memory for a large file, so it runs only when some

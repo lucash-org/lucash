@@ -141,7 +141,7 @@ mod cli {
             .stderr(USAGE);
     }
 
-    const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n";
+    const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --target bash [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE\n";
 
     #[test]
     fn lsc_help_prints_the_usage_and_exits_with_status_0() {

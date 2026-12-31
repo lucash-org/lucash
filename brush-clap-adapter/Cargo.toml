@@ -9,6 +9,7 @@ license.workspace = true
 readme.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+publish = false
 
 [lib]
 bench = false
@@ -17,7 +18,7 @@ bench = false
 workspace = true
 
 [dependencies]
-brush-core = { version = "^0.6.0", path = "../brush-core" }
+brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
 clap = { version = "4.6.0", features = ["derive", "wrap_help"] }
 
 [dev-dependencies]

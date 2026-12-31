@@ -1,5 +1,4 @@
-//! The errors of lucash type checks: their text, and their way through a
-//! builtin such as `read`.
+//! The errors of lucash type checks.
 
 use crate::{Shell, error, extensions::ShellExtensions};
 
@@ -8,9 +7,7 @@ pub(crate) fn type_error(message: String) -> error::Error {
     error::Error::from(error::ErrorKind::LucashTypeError(message)).into_fatal()
 }
 
-/// Returns `file:line: error: message` at the current command. In an
-/// interactive shell, the source `main` is the prompt, which has no file and
-/// no line, so the error starts with `error:`.
+/// Returns `file:line: error: message` at the current command.
 pub(crate) fn located_message(shell: &Shell<impl ShellExtensions>, message: &str) -> String {
     let frame = shell.call_stack().current_frame();
     let file = frame.map_or("", |frame| frame.source_info.source.as_str());

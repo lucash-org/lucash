@@ -2,10 +2,7 @@
 
 use crate::{ExecutionParameters, ExecutionResult, Shell, error, extensions::ShellExtensions};
 
-/// Shows a type error of a function body while the frame of the function is
-/// current, so the error names the line in the body and not the line of the
-/// call. The error becomes the result of the call: status 2, and the end of
-/// a shell that is not interactive. Each other result stays as it is.
+/// Shows a type error of a function body while the frame of the function is current.
 pub(crate) fn report_in_frame(
     shell: &Shell<impl ShellExtensions>,
     params: &ExecutionParameters,
