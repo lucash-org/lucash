@@ -16,17 +16,13 @@ on:
         options: [all, homebrew, github-action, gitlab]
         default: all
   pull_request:
-    paths:
-      - '.github/workflows/lucash-distribute.yml'
-      - '.github/workflows/lucash-release.yml'
-      - 'scripts/lucash/distribute_release.py'
-      - 'scripts/lucash/tests/test_distribute_release.py'
 permissions: {}
 concurrency:
   group: lucash-distribution-${{ github.event_name == 'pull_request' && github.ref || (inputs.verify_only && 'verify-only' || 'publish') }}
   cancel-in-progress: false
 jobs:
   tests:
+    name: Lucash distribution tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
