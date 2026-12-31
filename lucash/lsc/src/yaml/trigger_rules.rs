@@ -140,10 +140,10 @@ fn collect_script_untrusted_vars(segment: &str, tracked: &mut BTreeSet<String>) 
         && lhs
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    if valid_name && is_untrusted_env_value(rhs) {
+    if valid_name
+        && (is_untrusted_env_value(rhs) || tracked.iter().any(|var| mentions_env_var(rhs, var)))
+    {
         tracked.insert(lhs.to_owned());
-    } else if valid_name {
-        tracked.remove(lhs);
     }
 }
 

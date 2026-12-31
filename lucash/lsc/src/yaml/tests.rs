@@ -6,7 +6,7 @@ use super::{
     extract_json,
     parse::{self, parse},
     shell::{self, Dialect, ImplicitShell, Resolution, StepKind, StepShell},
-    triggers,
+    trigger_rules, triggers,
 };
 use crate::Level;
 
@@ -192,4 +192,43 @@ fn workflow_run_gh_run_download_and_dawidd6_trigger_diagnostic() {
             "{yaml}"
         );
     }
+}
+
+#[test]
+fn windows_only_condition_handles_nested_negated_and_or_groups() {
+    for (expr, expected) in [
+        ("(runner.os == 'Windows' && matrix.x)", true),
+        ("((matrix.x && (runner.os == 'Windows' && matrix.y)))", true),
+        ("(matrix.a) && (runner.os == 'Windows')", true),
+        ("!(runner.os == 'Windows' && matrix.x)", false),
+        ("(runner.os == 'Windows' && matrix.x) || matrix.y", false),
+        ("runner.os == 'Windows' && (a || b)", false),
+    ] {
+        assert_eq!(
+            classify::is_windows_only_condition(Some(expr)),
+            expected,
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn untrusted_var_tracking_preserves_taint_across_transforms_fallbacks_and_copies() {
+    let env = std::collections::BTreeSet::from(["ref".to_owned()]);
+    for script in [
+        "REF=\"${REF#refs/heads/}\"\ngit checkout \"$REF\"",
+        "if [ -z \"$REF\" ]; then\n  REF=main\nfi\ngit checkout \"$REF\"",
+        "REF=main git status\ngit checkout \"$REF\"",
+        "B=\"$REF\"\ngit checkout \"$B\"",
+    ] {
+        assert!(
+            trigger_rules::run_checks_out_untrusted(script, &env),
+            "{script}"
+        );
+    }
+    let empty = std::collections::BTreeSet::new();
+    assert!(!trigger_rules::run_checks_out_untrusted(
+        "REF=main\ngit checkout \"$REF\"\nREF=\"${{ github.event.pull_request.head.sha }}\"\necho \"$REF\"",
+        &empty
+    ));
 }
