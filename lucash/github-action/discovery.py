@@ -17,34 +17,43 @@ def env_command(words):
     """Extract the common env shebang forms, including -S and --split-string."""
     i = 0
     splits = 0
+    options = True
     while i < len(words):
         word = words[i]
-        if word in {"-u", "--unset", "-C", "--chdir"}:
+        if options and word in {"-u", "--unset", "-C", "--chdir", "-P"}:
             i += 2
             continue
         split = None
-        if word in {"-S", "--split-string"}:
+        if options and word in {"-S", "--split-string"}:
             i += 1
             if i == len(words):
                 return []
+            # The shebang has already been tokenized. Do not split a quoted
+            # assignment or option argument a second time. A single quoted
+            # payload is also accepted for conservative discovery.
+            if i + 1 < len(words):
+                continue
             split = words[i]
-        elif word.startswith("-S") and len(word) > 2:
+        elif options and word.startswith("-S") and len(word) > 2:
             split = word[2:]
-        elif word.startswith("--split-string="):
+        elif options and word.startswith("--split-string="):
             split = word.partition("=")[2]
         if split is not None:
             splits += 1
             if splits > 64:
                 return []
-            words = shlex.split(split) + words[i + 1:]
+            # An attached assignment may already be a quoted token; only
+            # split a standalone payload or one that is not an assignment.
+            key, separator, _ = split.partition("=")
+            already_tokenized = bool(i + 1 < len(words) and separator and key and not any(c.isspace() for c in key) and not key.startswith("-"))
+            words = ([split] if already_tokenized else shlex.split(split)) + words[i + 1:]
             i = 0
             continue
-        if word == "--":
-            return words[i + 1:]
-        if word.startswith("-") or "=" in word:
-            i += 1
-            continue
-        return words[i:]
+        if options and word == "--":
+            options = False
+        elif not ((options and word.startswith("-")) or "=" in word):
+            return words[i:]
+        i += 1
     return []
 
 
@@ -54,17 +63,21 @@ def shebang(first):
         return None
     try:
         words = shlex.split(first[2:].strip())
-        if words and Path(words[0]).name == "env":
-            words = env_command(words[1:])
-        if words and Path(words[0]).name == "busybox":
-            return "busybox" if len(words) > 1 and words[1] in {"sh", "ash"} else ""
-        if words and Path(words[0]).name == "with-contenv":
-            words = words[1:]
+        for _ in range(16):
+            if not words:
+                return None
+            name = Path(words[0]).name
+            if name == "env":
+                words = env_command(words[1:])
+            elif name == "busybox":
+                return "busybox" if len(words) > 1 and words[1] in {"sh", "ash"} else ""
+            elif name == "with-contenv":
+                words = words[1:]
+            else:
+                return SHELLS.get(name, "")
     except ValueError:
         return None
-    if not words:
-        return None
-    return SHELLS.get(Path(words[0]).name, "")
+    return None
 
 
 def candidate(path, relative):
@@ -101,6 +114,10 @@ def discover(root, excludes):
             if not stat.S_ISREG(path.lstat().st_mode) or not path.resolve().is_relative_to(root):
                 continue
         except FileNotFoundError:
+            continue
+        except (OSError, RuntimeError) as error:
+            annotation("error", f"Cannot inspect tracked file: {error}", relative)
+            yield relative, None
             continue
         try:
             dialect = candidate(path, relative)

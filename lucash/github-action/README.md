@@ -42,12 +42,14 @@ released 0.10.0 checker does not have these new CLI modes.
 - Git-tracked regular files with `.sh`, `.bash` or `.lsh` extensions, plus
   extensionless (or differently named) scripts with a supported shell shebang:
   Bash, sh, dash, ash and Lucash, including common `/usr/bin/env`, BusyBox
-  and with-contenv forms. A malformed shebang falls back to a shell
+  and with-contenv forms, including quoted environment assignments and
+  composed interpreter wrappers. A malformed shebang falls back to a shell
   extension. An explicit unsupported interpreter (Python, zsh, fish, etc.)
   is not treated as Bash; skips on shell-extension files are visible as
   notices. Untracked files, symlinks, submodules and missing sparse-checkout
-  files are not scanned. A script without an identifying extension or
-  shebang cannot be reliably discovered.
+  files are not scanned. Unexpected discovery/read errors fail the audit
+  while remaining files are checked. A script without an identifying
+  extension or shebang cannot be reliably discovered.
 - `lsc --ci` audits Bash hazards and type-checks original source with a
   minimum of basic (including explicit `# typed: off` files). It audits
   Lucash forms through the existing Bash lowering; on rewritten lines,
@@ -56,8 +58,9 @@ released 0.10.0 checker does not have these new CLI modes.
   typed declarations count in their actual scope. Lucash loop iterators
   still have Bash dynamic scope; declare them local in functions when
   appropriate. POSIX sh can isolate temporary writes in a subshell function.
-  The audit also checks parsed command substitutions, including basic checks
-  of their typed declarations; this is not a proof of nested contracts.
+  Parsed command substitutions, including declaration expressions, inherit
+  the outer type level and optional verifier. They are checked separately;
+  unsupported obligations still produce explicit notes, not proof claims.
 - `shellcheck: "true"` adds ShellCheck for ordinary Bash/sh scripts only.
   `lsc --dialect` identifies Lucash by extension, explicit shebang, or
   actual parsed Lucash syntax, including typed `.sh` files. A `# typed:`
@@ -74,12 +77,16 @@ released 0.10.0 checker does not have these new CLI modes.
 
 Errors are GitHub file/line annotations and fail the step. Locations are
 also in log messages, beyond the annotation display limit. All discovered
-files are attempted even if an earlier one has findings or times out. A
-repository containing no discoverable scripts passes and reports zero.
+files are attempted even if an earlier one has findings or times out. On
+POSIX runners a timed-out static checker and its process group are killed.
+A repository containing no discoverable scripts passes and reports zero.
 No script or shell substitution is executed. The analyzer may read imported
 regular files, declaration files and project metadata. The lsc CI source,
-declaration and configuration text readers are bounded to 16 MiB; package
-resolver/cache metadata has separate behavior. This is static analysis, not a
+declaration and configuration text readers are bounded to 16 MiB. The CI
+import walk rejects unreadable or unparseable reachable scripts, handles
+cycles and caps traversal at 64 levels and 1024 distinct paths. Command
+substitution checking is bounded to 32 levels. Reaching a limit fails CI.
+Package resolver/cache metadata has separate behavior. This is static analysis, not a
 sandbox or a guarantee of runtime behavior. Run on unprivileged ephemeral
 pull request workflows without secrets; do not use `pull_request_target`
 to audit untrusted pull requests.

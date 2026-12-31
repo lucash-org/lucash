@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -12,11 +13,29 @@ from discovery import discover
 from reporting import annotation, lsc_findings
 
 
-def command(args, root):
-    return subprocess.run(
+def command(args, root, timeout=120, input_text=None):
+    # Every POSIX checker owns a separate process group, including any solver
+    # or other child it starts. Killing only its leader can leave work running.
+    own_group = os.name == "posix"
+    with subprocess.Popen(
         args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, encoding="utf-8", errors="replace", check=False, timeout=120,
-    )
+        stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+        text=True, encoding="utf-8", errors="replace", start_new_session=own_group,
+    ) as process:
+        try:
+            out, err = process.communicate(input=input_text, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                if own_group:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            # The timeout is a hard failure; do not drain pipes after it.
+            # Context-manager cleanup closes the pipes and reaps the leader.
+            raise
+        return subprocess.CompletedProcess(args, process.returncode, out, err)
 
 
 def shellcheck_file(root, relative, dialect):
@@ -45,7 +64,9 @@ def shellcheck_file(root, relative, dialect):
                 kind = "error" if item["level"] == "error" else "warning"
             annotation(kind, f'SC{code}: {item["message"]}', relative, item["line"], item["column"])
     except (ValueError, TypeError, KeyError):
-        annotation("error", "ShellCheck returned an invalid diagnostic report", relative)
+        annotation("error", f"ShellCheck returned an invalid diagnostic report (status {result.returncode})", relative)
+        if result.stderr:
+            annotation("error", result.stderr.strip(), relative)
         return True
     if result.stderr:
         annotation("error" if result.returncode else "notice", result.stderr.strip(), relative)
@@ -99,10 +120,7 @@ def audit(root, binary, excludes, verify, shellcheck, level):
 
 
 def check_solver(root):
-    result = subprocess.run(
-        ["z3", "-in", "-smt2"], cwd=root, input="(check-sat)\n", text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=10,
-    )
+    result = command(["z3", "-in", "-smt2"], root, timeout=10, input_text="(check-sat)\n")
     if result.returncode or result.stdout.strip() != "sat":
         raise ValueError("Z3 verification requested but solver health check failed")
 

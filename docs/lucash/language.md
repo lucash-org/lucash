@@ -224,9 +224,12 @@ intentional globals at script scope. CI inputs and analyzer dependency
 reads are regular files capped at 16 MiB. On changed lines an audit
 diagnostic points to the source line's first column. The type checker has
 at least a basic floor, including files opting out with `# typed: off`;
-higher CLI, environment and project levels still apply. `--verify`
-enables the same opt-in verification and notes about skipped obligations
-as the ordinary checker. No source is executed.
+higher CLI, environment and project levels still apply. Parsed command
+substitutions, including in declaration expressions, inherit the outer
+type level and verifier. CI checks the readability and syntax of reachable
+script imports (including cycles), with bounded traversal. Exceeding the
+limits fails CI. `--verify` enables the same opt-in verification and notes
+about unsupported obligations as the ordinary checker. No source is executed.
 
 `lsc --dialect FILE` prints `lucash` if the file uses a Lucash extension,
 shebang or actual Lucash syntax (including JSON expansions); otherwise

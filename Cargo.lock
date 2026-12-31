@@ -2893,6 +2893,8 @@ dependencies = [
  "lucash-lv",
  "lucash-syntax",
  "lucash-wasm",
+ "rustix",
+ "shlex",
  "tempfile",
  "toml",
 ]

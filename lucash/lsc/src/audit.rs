@@ -18,18 +18,49 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
 
 /// Audit the production lowering, recognizing generated declarations only.
 pub fn check_lowered(file: &str, source: &str, lowered: &str) -> Vec<Diagnostic> {
+    let raw = raw_helper_lines(source);
     let changed = source
         .lines()
         .zip(lowered.lines())
         .enumerate()
-        .filter_map(|(index, (before, after))| {
-            (before != after
-                && !before.contains("__lucash_declare")
-                && !before.contains("__lucash_type"))
-            .then_some(index + 1)
-        })
+        .filter_map(|(index, (before, after))| (before != after).then_some(index + 1))
+        .filter(|line| !raw.contains(line))
         .collect::<BTreeSet<_>>();
     check_with_scope(file, lowered, Some(&changed))
+}
+
+/// Raw helper commands must not acquire generated-declaration provenance.
+/// A mention inside a string or comment is not a command. If original typed
+/// syntax cannot be parsed as Bash, conservatively inspect its raw tokens.
+fn raw_helper_lines(source: &str) -> BTreeSet<usize> {
+    if let Ok(program) = parse(source) {
+        return calls::walk(&program)
+            .commands
+            .iter()
+            .filter_map(|command| command.word_or_name.as_ref())
+            .filter(|word| helper(&word.value))
+            .filter_map(|word| word.loc.as_ref().map(|span| span.start.line))
+            .collect();
+    }
+    source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let raw = brush_parser::tokenize_str(line).map_or_else(
+                |_| line.contains("__lucash_declare") || line.contains("__lucash_type"),
+                |tokens| {
+                    tokens.iter().any(
+                        |token| matches!(token, brush_parser::Token::Word(word, _) if helper(word)),
+                    )
+                },
+            );
+            raw.then_some(index + 1)
+        })
+        .collect()
+}
+
+fn helper(word: &str) -> bool {
+    matches!(word, "__lucash_declare" | "__lucash_type")
 }
 
 fn check_with_scope(
@@ -114,25 +145,13 @@ fn word_errors(
     indirect.chain(nested).chain(conditional).collect()
 }
 
-/// Nested substitutions execute separate source in Lucash. In CI, lower them
-/// using their own provenance, and check newly introduced types at least at
-/// basic level. The raw Bash audit still never interprets Lucash keywords.
+/// The raw Bash audit handles nested words itself. CI delegates nested source
+/// to the shared Bash/Lucash expression traversal with type and proof checks.
 fn nested_errors(file: &str, text: &str, generated: Option<&BTreeSet<usize>>) -> Vec<Diagnostic> {
     if generated.is_none() {
         return check(file, text);
     }
-    let lowered = lucash_syntax::translate(text);
-    let mut errors = check_lowered(file, text, &lowered);
-    if lowered != text {
-        errors.extend(crate::check_script(&crate::Script {
-            name: file,
-            path: std::path::Path::new(file),
-            source: text,
-            floor: crate::Level::Basic,
-            packages: crate::Mode::ReadOnly,
-        }));
-    }
-    errors
+    Vec::new()
 }
 
 fn dynamic(file: &str, word: &Word, message: &str) -> Option<Diagnostic> {

@@ -29,6 +29,18 @@ def annotation(kind, message, path=None, line=None, column=None):
     print(f"::{kind}{' ' + prefix if prefix else ''}::{escape(message)}")
 
 
+def verification_failed(message, verify):
+    if not verify:
+        return False
+    # Verification messages can name imported files. Match the diagnostic
+    # payload, not a path that happens to contain the word "inconclusive".
+    for line in message.splitlines():
+        payload = re.split(r": (?:error|note): ", line, maxsplit=1)[-1]
+        if "z3 not found or unavailable" in payload or "inconclusive" in payload:
+            return True
+    return False
+
+
 def lsc_findings(result, relative, verify):
     failed = bool(result.returncode)
     emitted_error = False
@@ -42,17 +54,22 @@ def lsc_findings(result, relative, verify):
             match = pattern.fullmatch(chunk[len(prefix):].strip())
             if match:
                 row, column, kind, message = match.groups()
-                if verify and ("z3 not found or unavailable" in message or "inconclusive" in message):
+                if verification_failed(message, verify):
                     failed = True
                     kind = "error"
                 emitted_error |= kind == "error"
                 failed |= kind == "error"
                 annotation("error" if kind == "error" else "notice", message, relative, row, column)
                 continue
-        annotation("notice", chunk.rstrip("\n"), relative)
+        blocked = verification_failed(chunk, verify)
+        failed |= blocked
+        emitted_error |= blocked
+        annotation("error" if blocked else "notice", chunk.rstrip("\n"), relative)
     if result.stderr:
-        annotation("error" if result.returncode else "notice", result.stderr.strip(), relative)
-        emitted_error |= bool(result.returncode)
+        blocked = bool(result.returncode) or verification_failed(result.stderr, verify)
+        failed |= blocked
+        emitted_error |= blocked
+        annotation("error" if blocked else "notice", result.stderr.strip(), relative)
     if failed and not emitted_error:
         annotation("error", f"lsc exited with status {result.returncode}", relative)
     return failed

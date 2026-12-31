@@ -34,7 +34,11 @@ struct Read {
 
 /// Returns an error for each environment variable whose first read is not
 /// in a typed declaration.
-pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
+pub fn environment_errors(
+    script: &crate::Script<'_>,
+    found: &Found<'_>,
+    inherited: &BTreeSet<String>,
+) -> Vec<Diagnostic> {
     let file = script.name;
     let declared = declared(found);
     let mut reads = bash_reads(found, &typed_names(found));
@@ -52,7 +56,7 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
     reads
         .into_iter()
         .filter(|read| is_environment_name(&read.name))
-        .filter(|read| !declared.contains(read.name.as_str()) && !SHELL_VARIABLES.contains(&read.name.as_str()))
+        .filter(|read| !inherited.contains(&read.name) && !declared.contains(read.name.as_str()) && !SHELL_VARIABLES.contains(&read.name.as_str()))
         .filter(|read| seen.insert(read.name.clone()))
         .filter(|read| !read.typed)
         .map(|read| {
@@ -81,7 +85,7 @@ fn is_environment_name(name: &str) -> bool {
 }
 
 /// Returns each name that the file declares or sets.
-fn declared<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
+pub fn declared<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
     let mut names = declared_names(found);
     names.extend(
         found
