@@ -117,7 +117,8 @@ fn element(value: &Expression) -> Option<String> {
     (!text.contains(['\0', '\x01', '\x7f'])).then(|| single_quoted(&text))
 }
 
-fn json(value: &Expression) -> Option<String> {
+/// Compact JSON from a proven value.
+pub fn json(value: &Expression) -> Option<String> {
     match value {
         Expression::Text(text) => json_string(text),
         Expression::Number(number) if canonical_number(number) => Some(number.clone()),

@@ -310,7 +310,33 @@ Use a standalone Bash process without user overrides of shell builtins.
 Erased numeric declaration commands also support exact `$?` initializers:
 the status is captured before any attribute guard runs. Initial numeric
 declarations normalize surrounding ASCII whitespace without arithmetic
-evaluation (later Bash assignments do not). Text loop predicates may use
+evaluation (later Bash assignments do not).
+
+For an unconditional initial scalar sequence, the checker also recognizes
+proven assignments to an **inferred** (unannotated) var: the original type
+tag is retained, but text that cannot convert to that tag remains text.
+This does not relax explicit type annotations or continue through arbitrary
+effects, conditional writes, calls or loops. Erasure can fold dependent
+scalar declarations through this sequence, using only proven bounded
+canonical integer addition and subtraction for ordinary arithmetic assignments.
+No untrusted arithmetic text is evaluated by the emitted Bash.
+
+A closed straight-line script may also use JSON boundary projection in erasure
+mode. A quoted `${name@J}` or literal-index variant in an output-only command
+can be lowered from proven scalar or homogeneous collection values. An
+otherwise unknown name must be absent at runtime. When collections are
+observed only through these JSON boundaries or passed as exported JSON to
+literal external commands, the target can store their compact JSON text as
+a scalar, including on Bash 3.2. This preserves real child environments
+without a JSON utility. The entire script must satisfy the closed proof:
+direct shell collection reads or writes, dynamic commands, arbitrary effects,
+and unproved export state are rejected, rather than silently producing a
+different representation. Ordinary Bash arrays stay arrays and do not
+become JSON exports. External commands must resolve to files, not shell
+builtins or functions. These are deliberately limited optimizations, not a
+general runtime implementation of JSON transforms or collection export.
+
+Text loop predicates may use
 a literal readonly array that dominates the loop even when earlier statements
 have run; inferred iterator facts are confined to the loop body and discarded
 if a redeclaration makes them ambiguous.

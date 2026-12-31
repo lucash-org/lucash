@@ -132,3 +132,26 @@ fn exact_literal_division_is_integer_but_non_exact_division_is_number() {
         );
     }
 }
+
+#[test]
+fn inferred_var_refinement_is_a_proven_assignment_not_a_relaxed_operator_check() {
+    assert_eq!(
+        messages("var count = 3\ncount=many\nconst label = count + \"!\"\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        messages("var count = 3\ncount=many\nconst invalid = count + 1\n"),
+        [
+            "deploy.lsh:3:1: error: `+` adds two numbers or joins two strings, but the values are a string and a number"
+        ]
+    );
+    for source in [
+        "var count = 3\nif false; then count=many; fi\nconst label = count + \"!\"\n",
+        "var count = 3\ncount=$(echo many)\nconst label = count + \"!\"\n",
+        "var count = 3\ncount=many\neval 'count=1'\nconst label = count + \"!\"\n",
+        "var count: number = 3\ncount=many\nconst label = count + \"!\"\n",
+        "var count = 3\ncount=$((count + 1))\nconst label = count + \"!\"\n",
+    ] {
+        assert!(!messages(source).is_empty(), "{source}");
+    }
+}

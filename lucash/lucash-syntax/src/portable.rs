@@ -70,10 +70,18 @@ pub fn transpile(source: &str) -> Result<String, Error> {
 /// The caller must type-check the original, unmodified source first.
 /// Runtime validation and conversion of annotated inputs are not retained.
 pub fn transpile_erased(source: &str) -> Result<String, Error> {
-    crate::portable_reserved::check_reserved(source)?;
+    if source.contains("__lucash_") || source.contains('\0') {
+        crate::portable_reserved::check_reserved(source)?;
+    }
     if crate::portable_json_arrays::has_scratch(source) {
         return Err(Error::at(1, "reserved portable JSON scratch name"));
     }
+    let boundary = crate::portable_boundary::rewrite(source);
+    let source = boundary.as_deref().unwrap_or(source);
+    crate::portable_reserved::check_reserved(source)?;
+    let flow = crate::scalar_flow::analyze(source).rewrite(source);
+    let source = flow.as_deref().unwrap_or(source);
+    crate::portable_reserved::check_reserved(source)?;
     let erased = crate::portable_erase::contracts(source)?;
     transpile_mode(&erased, RuntimeChecks::Erase)
 }
