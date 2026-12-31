@@ -20,10 +20,13 @@ pub(super) fn prune(
         if text_loops.contains(&line) {
             continue;
         }
-        let loop_name = loop_variable(text);
+        // A typed redeclaration changes the name for the rest of the enclosing
+        // body, even when the same line also opens a loop over that name.
+        for name in typed_redeclarations(text) {
+            remove_from(map, line, &name);
+        }
         for shadowed in shadowed_names(text) {
-            if loop_name.as_deref() == Some(shadowed.as_str())
-                && let Some(&(_, end)) = spans.get(&line)
+            if let Some(&(_, end)) = spans.get(&line)
                 && let Some(before) = bash.get(..end)
             {
                 remove_range(map, line + 1, before.lines().count(), &shadowed);
@@ -50,21 +53,19 @@ fn remove_from(map: &mut BTreeMap<usize, BTreeSet<String>>, line: usize, name: &
     }
 }
 
-fn loop_variable(text: &str) -> Option<String> {
-    let words = tokens::of(text)?;
-    for (index, token) in words.iter().enumerate() {
-        let Token::Word(word, _) = token else {
-            continue;
-        };
-        if tokens::starts_command(tokens::before(&words, index, 1))
-            && brush_parser::unquote_str(word) == "for"
-            && let Some(Token::Word(name, _)) = words.get(index + 1)
-            && let Some(valid) = identifier(name)
+fn typed_redeclarations(text: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    if let Some(decl) = crate::declaration::parse(text.trim()) {
+        names.insert(decl.name().to_owned());
+    }
+    for edit in typed_local::edits(text) {
+        if let Some(slice) = text.get(edit.start..edit.end)
+            && let Some(local) = typed_local::parse(slice)
         {
-            return Some(valid.to_owned());
+            names.insert(local.name().to_owned());
         }
     }
-    None
+    names
 }
 
 fn shadowed_names(text: &str) -> BTreeSet<String> {
@@ -76,16 +77,7 @@ fn shadowed_names(text: &str) -> BTreeSet<String> {
     if let Some(head) = each::parse(trimmed) {
         names.insert(head.name().to_owned());
     }
-    if let Some(decl) = crate::declaration::parse(trimmed) {
-        names.insert(decl.name().to_owned());
-    }
-    for edit in typed_local::edits(text) {
-        if let Some(slice) = text.get(edit.start..edit.end)
-            && let Some(local) = typed_local::parse(slice)
-        {
-            names.insert(local.name().to_owned());
-        }
-    }
+    names.extend(typed_redeclarations(text));
     collect_plain_shadows(text, &mut names);
     names
 }
