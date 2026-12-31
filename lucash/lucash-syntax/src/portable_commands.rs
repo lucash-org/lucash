@@ -87,12 +87,22 @@ pub fn check_read_array(
     Ok(())
 }
 
+/// Returns the variable names declared by `declare` or `readonly` (excluding
+/// inspection forms like `-p`, `-f`, `-F`).
+pub fn declared_targets(command: &SimpleCommand, start: usize) -> Vec<String> {
+    declaration_targets(command, start, &['p', 'f', 'F'])
+}
+
 /// Returns the variable names declared locally by `local`, `declare`, or
 /// `typeset` (excluding inspection forms like `-p`, `-f`, `-F` and global `-g`).
 pub fn local_targets(command: &SimpleCommand, name: &str, start: usize) -> Vec<String> {
     if !matches!(name, "local" | "declare" | "typeset") {
         return Vec::new();
     }
+    declaration_targets(command, start, &['p', 'f', 'F', 'g'])
+}
+
+fn declaration_targets(command: &SimpleCommand, start: usize, skip_flags: &[char]) -> Vec<String> {
     let mut targets = Vec::new();
     let mut end_of_flags = false;
     for item in suffix_slice(command).get(start..).unwrap_or_default() {
@@ -101,9 +111,7 @@ pub fn local_targets(command: &SimpleCommand, name: &str, start: usize) -> Vec<S
                 let unquoted = decode_word(&word.value);
                 if !end_of_flags && unquoted == "--" {
                     end_of_flags = true;
-                } else if !end_of_flags
-                    && is_short_flag(&unquoted)
-                    && unquoted.contains(['p', 'f', 'F', 'g'])
+                } else if !end_of_flags && is_short_flag(&unquoted) && unquoted.contains(skip_flags)
                 {
                     return Vec::new();
                 } else if end_of_flags || !is_short_flag(&unquoted) {
@@ -216,15 +224,19 @@ fn mapfile_target(command: &SimpleCommand, start: usize) -> String {
         if !end_of_flags
             && let Some(flags) = word.strip_prefix('-').filter(|flag| !flag.starts_with('-'))
         {
-            skip_next = flags
-                .chars()
-                .last()
-                .is_some_and(|ch| matches!(ch, 'd' | 'n' | 'O' | 's' | 'u' | 'C' | 'c'));
+            skip_next = mapfile_takes_next(flags);
             continue;
         }
         return word;
     }
     String::from("MAPFILE")
+}
+
+fn mapfile_takes_next(flags: &str) -> bool {
+    let mut chars = flags.chars();
+    chars
+        .find(|ch| matches!(ch, 'd' | 'n' | 'O' | 's' | 'u' | 'C' | 'c'))
+        .is_some_and(|_| chars.as_str().is_empty())
 }
 
 fn printf_array_target(command: &SimpleCommand, start: usize) -> Option<String> {
@@ -238,9 +250,7 @@ fn printf_array_target(command: &SimpleCommand, start: usize) -> Option<String> 
         } else {
             word.strip_prefix("-v").map(str::to_owned)
         };
-        if let Some(name) = target
-            && let Some((base, _)) = name.split_once('[')
-        {
+        if let Some((base, _)) = target.as_deref().and_then(|name| name.split_once('[')) {
             return Some(base.to_owned());
         }
     }
@@ -262,20 +272,13 @@ fn suffix_words(command: &SimpleCommand, start: usize) -> Vec<String> {
 }
 
 fn decode_word(word: &str) -> String {
-    if let Some(inner) = word
-        .strip_prefix("$'")
+    word.strip_prefix("$'")
         .and_then(|rest| rest.strip_suffix('\''))
-    {
-        return inner.to_owned();
-    }
-    brush_parser::unquote_str(word)
+        .map_or_else(|| brush_parser::unquote_str(word), str::to_owned)
 }
 
 fn suffix_slice(command: &SimpleCommand) -> &[CommandPrefixOrSuffixItem] {
-    command
-        .suffix
-        .as_ref()
-        .map_or(&[][..], |suffix| suffix.0.as_slice())
+    command.suffix.as_ref().map_or(&[], |suffix| &suffix.0)
 }
 
 fn is_short_flag(word: &str) -> bool {

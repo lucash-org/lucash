@@ -17,7 +17,9 @@ use brush_parser::{
 use crate::{
     portable::Error,
     portable_collisions::{Metadata, Scopes, check_const_collisions, record_const},
-    portable_commands::{check_export, check_read_array, local_targets, unwrap_command},
+    portable_commands::{
+        check_export, check_read_array, declared_targets, local_targets, unwrap_command,
+    },
     portable_substitutions,
 };
 
@@ -144,7 +146,14 @@ impl<'meta> Checker<'meta> {
             } else {
                 &self.function
             };
-            record_const(self.meta, &mut self.scopes, (scope, self.loop_depth), line)?;
+            for name in declared_targets(command, target.1) {
+                record_const(
+                    self.meta,
+                    &mut self.scopes,
+                    (scope, self.loop_depth),
+                    (&name, line),
+                )?;
+            }
         }
         check_export(self.meta, command, target, line)?;
         check_read_array(self.meta, command, target, line)?;
@@ -161,10 +170,16 @@ impl<'meta> Checker<'meta> {
         let Some(caller) = &self.function else {
             return;
         };
-        let is_const_decl = self.outer_line.is_none() && self.meta.const_lines.contains_key(&line);
-        if !is_const_decl {
-            let entry = self.scopes.locals.entry(caller.clone()).or_default();
-            for name in local_targets(command, target.0, target.1) {
+        let line_consts = self
+            .outer_line
+            .is_none()
+            .then(|| self.meta.const_lines.get(&line))
+            .flatten();
+        let entry = self.scopes.locals.entry(caller.clone()).or_default();
+        for name in local_targets(command, target.0, target.1) {
+            let is_lowered_const =
+                target.0 == "declare" && line_consts.is_some_and(|names| names.contains(&name));
+            if !is_lowered_const {
                 entry.entry(name).or_insert(line);
             }
         }

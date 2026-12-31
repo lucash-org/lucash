@@ -265,7 +265,8 @@ preceding guard changes command status. Runtime type metadata is not carried
 into Bash, and the compiler is not a proof of arbitrary shell behavior. The
 initial subset rejects forms needing dynamic type conversion or validation
 (including numeric parameters and mutable typed numeric or array declarations),
-assigning or reading an array or array element into a typed string variable,
+direct array or element assignments and array-reading builtins (`read -a`,
+`mapfile`, `readarray`, `printf -v 'name[...]'`) targeting a typed string variable,
 `const` inside loops or recursive functions, redeclared `const` in one function
 or script scope (including across branches or subshells), `const` names
 colliding with function parameters, `local` declarations, or active caller

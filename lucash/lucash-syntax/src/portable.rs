@@ -85,31 +85,20 @@ pub fn transpile(source: &str) -> Result<String, Error> {
 }
 
 fn check_reserved(source: &str) -> Result<(), Error> {
-    if let Some((index, _)) = source
-        .lines()
-        .enumerate()
-        .find(|(_, line)| has_reserved(line))
-    {
-        return Err(Error::at(
-            index + 1,
-            "reserved Lucash runtime syntax is not portable",
-        ));
+    for (index, line) in source.lines().enumerate() {
+        check_reserved_at(line, index + 1)?;
     }
     Ok(())
 }
 
 pub(crate) fn check_reserved_at(text: &str, line: usize) -> Result<(), Error> {
-    if has_reserved(text) {
+    if text.contains("__lucash_") || text.contains("@J}") || text.contains('\0') {
         return Err(Error::at(
             line,
             "reserved Lucash runtime syntax is not portable",
         ));
     }
     Ok(())
-}
-
-fn has_reserved(text: &str) -> bool {
-    text.contains("__lucash_") || text.contains("@J}") || text.contains('\0')
 }
 
 struct LowerState<'state> {
@@ -188,7 +177,9 @@ impl LowerState<'_> {
         if declaration.is_const() {
             self.meta
                 .const_lines
-                .insert(line, declaration.name().to_owned());
+                .entry(line)
+                .or_default()
+                .insert(declaration.name().to_owned());
         } else if declaration.type_text() == "string" {
             self.meta.scalar_vars.insert(declaration.name().to_owned());
         }
@@ -204,7 +195,7 @@ impl LowerState<'_> {
             return None;
         }
         let mut names = Vec::new();
-        let mut readonly_name = None;
+        let mut readonly_names = Vec::new();
         let replacements = edits
             .iter()
             .map(|edit| {
@@ -212,7 +203,7 @@ impl LowerState<'_> {
                 let bash = declaration.portable_bash()?;
                 names.push(declaration.name().to_owned());
                 if declaration.is_readonly() {
-                    readonly_name = Some(declaration.name().to_owned());
+                    readonly_names.push(declaration.name().to_owned());
                 }
                 Some(typed_local::Edit {
                     start: edit.start,
@@ -222,8 +213,12 @@ impl LowerState<'_> {
             })
             .collect::<Option<Vec<_>>>()?;
         self.meta.scalar_vars.extend(names);
-        if let Some(name) = readonly_name {
-            self.meta.const_lines.insert(line, name);
+        if !readonly_names.is_empty() {
+            self.meta
+                .const_lines
+                .entry(line)
+                .or_default()
+                .extend(readonly_names);
         }
         Some(typed_local::apply(input, &replacements))
     }

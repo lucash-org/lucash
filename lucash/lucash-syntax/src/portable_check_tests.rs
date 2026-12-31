@@ -36,10 +36,18 @@ fn local_declarations_cannot_shadow_top_level_or_caller_const() {
             "local variable cannot shadow a top-level const",
         ),
         (
+            "const region: string = \"us\"\nfunction deploy(target: string) {\n  local region=$target; readonly stamp: string = \"v1\"\n  printf 'deploy %s %s\\n' \"$region\" \"$stamp\"\n}\n",
+            "local variable cannot shadow a top-level const",
+        ),
+        (
             "function inner() {\n  local dir=$1\n  echo \"$dir\"\n}\nfunction outer() {\nconst dir: string = \"/tmp\"\n  inner /other\n}\n",
             "local variable cannot shadow an active caller const",
         ),
     ]);
+    assert!(
+        portable::transpile("readonly a: string = \"p\"; readonly b: string = \"q\"\n").is_ok()
+    );
+    assert!(portable::transpile("readonly a: string = \"p\"; declare y=1\n").is_ok());
 }
 
 #[test]
@@ -130,6 +138,10 @@ fn typed_string_array_writes_are_rejected() {
         ),
         (
             "var x: string = \"a\"\nmapfile -t x < <(printf '1\\n2\\n')\n",
+            "reading an array into a typed string variable",
+        ),
+        (
+            "var x: string = \"a\"\nmapfile -dn x < <(printf '1n2n')\n",
             "reading an array into a typed string variable",
         ),
         (

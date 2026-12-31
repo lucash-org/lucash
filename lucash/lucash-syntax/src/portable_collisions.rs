@@ -7,8 +7,9 @@ use crate::portable::Error;
 /// Facts gathered while lowering lines for the portable target.
 #[derive(Default)]
 pub struct Metadata {
-    /// One-based line number to the name of a lowered `const` declaration.
-    pub const_lines: BTreeMap<usize, String>,
+    /// One-based line number to the names of lowered `const`/`readonly`
+    /// declarations on that line.
+    pub const_lines: BTreeMap<usize, BTreeSet<String>>,
     /// Names declared as portable string arrays or rest parameters.
     pub array_names: BTreeSet<String>,
     /// Names bound as parameters of typed functions.
@@ -29,16 +30,22 @@ pub struct Scopes {
     pub calls: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Validates and records a lowered `const` declaration at `line`.
+/// Validates and records a lowered `const` or `readonly` declaration of `name`
+/// at `line`.
 pub fn record_const(
     meta: &Metadata,
     scopes: &mut Scopes,
     scope: (&Option<String>, usize),
-    line: usize,
+    decl: (&str, usize),
 ) -> Result<(), Error> {
-    let Some(name) = meta.const_lines.get(&line) else {
+    let (name, line) = decl;
+    if !meta
+        .const_lines
+        .get(&line)
+        .is_some_and(|names| names.contains(name))
+    {
         return Ok(());
-    };
+    }
     if scope.1 > 0 {
         return Err(Error::at(
             line,
@@ -55,7 +62,7 @@ pub fn record_const(
         .consts
         .entry(scope.0.clone())
         .or_default()
-        .insert(name.clone(), line)
+        .insert(name.to_owned(), line)
         .is_some()
     {
         return Err(Error::at(
