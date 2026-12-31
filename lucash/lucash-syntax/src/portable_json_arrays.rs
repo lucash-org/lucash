@@ -6,11 +6,15 @@ use brush_parser::{
     word::{Parameter, ParameterExpr, WordPiece},
 };
 
-const TEXT: &str = "_lsh_portable_json_text";
-const ITEM: &str = "_lsh_portable_json_item";
-const PART: &str = "_lsh_portable_json_part";
+/// Parser input scratch.
+pub const TEXT: &str = "_lsh_portable_json_text";
+/// Parsed scalar scratch.
+pub const ITEM: &str = "_lsh_portable_json_item";
+/// Numeric validation scratch.
+pub const PART: &str = "_lsh_portable_json_part";
 
-const FAIL: &str =
+/// Fail closed for unsupported JSON input.
+pub const FAIL: &str =
     "builtin printf '%s\\n' 'Bash target: unsupported JSON array input' >&2; builtin exit 2";
 
 const TRIM: &str = r#"while builtin :; do case "$TEXT" in ([$' \t\r\n']*) TEXT=${TEXT#?};; (*) break;; esac; done"#;
@@ -51,6 +55,19 @@ fn element_decoder(ty: &str) -> Option<&'static str> {
     }
 }
 
+/// Whitespace trimming for the same bounded JSON text grammar.
+pub fn trim_command() -> String {
+    expand(TRIM)
+}
+
+/// Decode one flat object field using the array scalar grammar with an
+/// object delimiter. No field key is evaluated as shell code.
+pub fn object_decoder(ty: &str) -> Option<String> {
+    let decoder = element_decoder(&format!("{ty}[]"))?;
+    let atom = ATOM.replace(r"\]*", r"\}*");
+    Some(expand(&decoder.replace("ATOM", &atom)))
+}
+
 /// A single ordinary parameter or command substitution (optionally quoted).
 /// Unsupported literal JSON must continue failing at compile time.
 pub fn dynamic_word(raw: &str) -> bool {
@@ -77,10 +94,29 @@ pub fn binding(keyword: &str, name: &str, raw: &str, ty: &str) -> Option<String>
     if portable_records::special(name) || !matches!(keyword, "local" | "declare" | "typeset") {
         return None;
     }
+    binding_with_guard((keyword, name), raw, ty, &attribute_guard(name))
+}
+
+/// A previously initialized ordinary indexed local may be replaced safely.
+pub fn local_repeated_binding(name: &str, raw: &str, ty: &str) -> Option<String> {
+    if portable_records::special(name) {
+        return None;
+    }
+    let guard = format!(
+        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- '*|'declare -x '*|'declare -a '*) ;; (*) {FAIL};; esac"
+    );
+    binding_with_guard(("local", name), raw, ty, &guard)
+}
+
+fn binding_with_guard(
+    (keyword, name): (&str, &str),
+    raw: &str,
+    ty: &str,
+    guard: &str,
+) -> Option<String> {
     let decoder = element_decoder(ty)?.replace("ATOM", ATOM);
     let decoder = expand(&decoder);
     let trim = expand(TRIM);
-    let guard = attribute_guard(name);
     let scratch = scratch_declaration(keyword, raw);
     let parser = format!(
         r#"{trim}; case "${{{TEXT}}}" in (\[*) {TEXT}=${{{TEXT}#?}};; (*) {FAIL};; esac;
@@ -95,7 +131,8 @@ case "${{{TEXT}}}" in (\]*) {TEXT}=${{{TEXT}#?}}; break;; (,*) {TEXT}=${{{TEXT}#
     ))
 }
 
-fn scratch_declaration(keyword: &str, raw: &str) -> String {
+/// Capture a single shell assignment word under scratch attribute guards.
+pub fn scratch_declaration(keyword: &str, raw: &str) -> String {
     let guards = [TEXT, ITEM, PART]
         .iter()
         .map(|name| {

@@ -303,7 +303,16 @@ assigning values. In scripts that lower records, only checked declarations,
 assignments, literal-format output and simple commands are supported;
 arithmetic and indirect expansions, dynamic commands, function definitions,
 record rebinding, ordinal/key iteration and other potentially reinterpreted
-operations fail closed. A closed, immutable array chain can be iterated
+operations fail closed. A separate sealed one-function subset can instead
+project required flat object parameters and function-local records to
+ordinary scalar fields when the entire script uses only proven literal
+field reads. This works even in Bash 3.2; the projection refuses dynamic
+keys, whole-record reads, mutation, indirect commands and unproved scope.
+It can reinitialize flat JSON array and record locals in a nonempty literal
+iteration, and a bounded nonnegative decimal successor is implemented
+using character operations rather than evaluating stored arithmetic text.
+Malformed JSON, missing or duplicate keys and unsupported input fail
+closed. A closed, immutable array chain can be iterated
 as literal quoted words; only a statically output-only one-line iteration
 may occur between initial immutable declarations. Associative arrays are not emulated in Bash 3.2.
 Use a standalone Bash process without user overrides of shell builtins.

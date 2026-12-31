@@ -8,7 +8,8 @@ use brush_parser::{
     word::{WordPiece, WordPieceWithSource},
 };
 
-pub(super) fn literal(word: &str) -> Option<String> {
+/// Decode a literal shell word without evaluating it.
+pub fn literal(word: &str) -> Option<String> {
     let parts = brush_parser::word::parse(word, &ParserOptions::default()).ok()?;
     literal_parts(&parts, Quoting::Unquoted, 0)
 }

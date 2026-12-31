@@ -47,6 +47,7 @@ mod tests {
             .arg(path)
             .env_remove("BASH_ENV")
             .env_remove("LUCASH_LEVEL")
+            .env_remove("seen")
             .current_dir(path.parent().unwrap())
             .output()
             .unwrap()
@@ -76,5 +77,31 @@ const second = count + "!"
 echo "$first $second"
 "#;
         compare(source, b"12 label!\n");
+    }
+
+    #[test]
+    fn native_object_parameter_projection_agrees_with_literal_scalar_field_reads() {
+        let source = r#"function connect(server: { host: string; port: number }) {
+  echo "${server[host]}:${server[port]}"
+}
+connect '{"port":22,"host":"web1"}'
+"#;
+        compare(source, b"web1:22\n");
+    }
+
+    #[test]
+    fn native_repeated_structured_locals_agree_with_field_projection() {
+        let source = r#"show() {
+  local host
+  for host in web1 db1; do
+    local server: Record<string, string> = "{\"host\": \"$host\"}"
+    local names: string[] = "[\"$host\", \"$host-2\"]"
+    local seen: number = $((seen + 1))
+    echo "${server[host]} ${names[0]} ${names[1]} ${#names[@]} $seen"
+  done
+}
+show
+"#;
+        compare(source, b"web1 web1 web1-2 2 1\ndb1 db1 db1-2 2 2\n");
     }
 }

@@ -56,6 +56,7 @@ mod portable_guards;
 mod portable_json_arrays;
 mod portable_loops;
 mod portable_prefix;
+mod portable_record_projection;
 mod portable_records;
 mod portable_reserved;
 mod portable_runtime_commands;

@@ -44,6 +44,16 @@ impl TypedLocal<'_> {
         self.type_text
     }
 
+    /// The shell declaration command.
+    pub(crate) const fn keyword(&self) -> &str {
+        self.keyword
+    }
+
+    /// The unexpanded shell initializer, if present.
+    pub(crate) const fn raw_value(&self) -> Option<&str> {
+        self.value
+    }
+
     /// Returns whether this declaration uses `readonly`.
     pub(crate) const fn is_readonly(&self) -> bool {
         self.keyword.len() == 8

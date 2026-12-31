@@ -83,7 +83,11 @@ pub fn transpile_erased(source: &str) -> Result<String, Error> {
     let source = flow.as_deref().unwrap_or(source);
     crate::portable_reserved::check_reserved(source)?;
     let erased = crate::portable_erase::contracts(source)?;
-    transpile_mode(&erased, RuntimeChecks::Erase)
+    let projected = crate::portable_record_projection::rewrite(&erased);
+    transpile_mode(
+        projected.as_deref().unwrap_or(&erased),
+        RuntimeChecks::Erase,
+    )
 }
 
 fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> {

@@ -3,7 +3,7 @@
 //! representation. Unknown effects, mutations and dynamic commands reject
 //! the entire transformation, not just individual lines.
 
-mod shell;
+pub mod shell;
 mod values;
 
 use std::collections::{BTreeMap, BTreeSet};
