@@ -83,7 +83,7 @@ A repository containing no discoverable scripts passes and reports zero.
 No script or shell substitution is executed. The analyzer may read imported
 regular files, declaration files and project metadata. The lsc CI source,
 declaration and configuration text readers are bounded to 16 MiB. The CI
-import walk rejects unreadable or unparseable reachable scripts, handles
+import walk rejects unreachable source reads or script syntax errors, handles
 cycles and caps traversal at 64 levels and 1024 distinct paths. Command
 substitution checking is bounded to 32 levels. Reaching a limit fails CI.
 Package resolver/cache metadata has separate behavior. This is static analysis, not a

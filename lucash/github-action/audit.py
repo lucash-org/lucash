@@ -31,6 +31,7 @@ def command(args, root, timeout=120, input_text=None):
                 else:
                     process.kill()
             except ProcessLookupError:
+                # The checker exited between the timeout and kill; no process remains.
                 pass
             # The timeout is a hard failure; do not drain pipes after it.
             # Context-manager cleanup closes the pipes and reaps the leader.
