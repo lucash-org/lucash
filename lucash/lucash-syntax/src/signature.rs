@@ -1,5 +1,7 @@
 //! Typed function signatures: `function name(param: type, …): type {`.
 
+mod portable;
+
 use crate::{
     brackets,
     declaration::single_quoted,
@@ -132,38 +134,6 @@ impl Signature<'_> {
             self.bindings(),
             self.body
         )
-    }
-
-    /// Emits a plain Bash signature; rejects required conversion unless erased.
-    /// Fresh locals shadow outer attributes and binding failures exit 2.
-    pub(crate) fn portable_bash(
-        &self,
-        checks: crate::portable::RuntimeChecks,
-        aliases: &crate::portable_erase::Aliases,
-    ) -> Option<String> {
-        if self
-            .parameters
-            .iter()
-            .zip(1..)
-            .any(|(parameter, position)| {
-                parameter.to_check(self.name, position).is_some()
-                    && !(checks.erased()
-                        && crate::portable_erase::primitive_alias(&parameter.type_text, aliases))
-            })
-        {
-            return None;
-        }
-        if self.parameters.is_empty() {
-            return Some(format!(
-                "{}function {} {{{}",
-                self.indent, self.name, self.body
-            ));
-        }
-        let binding_command = self.binding_command();
-        Some(format!(
-            "{}function {} {{ {binding_command} || builtin exit 2;{}",
-            self.indent, self.name, self.body
-        ))
     }
 
     fn binding_command(&self) -> String {

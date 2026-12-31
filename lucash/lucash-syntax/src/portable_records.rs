@@ -17,7 +17,7 @@ pub fn initial_sites(source: &str) -> BTreeSet<usize> {
             || standalone_declare(text)
         {
             sites.insert(line + 1);
-        } else {
+        } else if crate::portable_loops::output_only_each(text).is_none() {
             break;
         }
     }

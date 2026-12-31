@@ -31,13 +31,14 @@ pub fn fold_chain(
     text: &str,
     lowered: &str,
     prefix: &crate::portable_prefix::Prefix,
+    line: usize,
 ) -> Option<(String, String)> {
     let head = each::parse(text)?;
     let opening = head.loop_opening();
     if !opening.contains("__lucash_values") || !lowered.starts_with(&opening) {
         return None;
     }
-    let words = prefix.array_words(&head.receiver_expression()?)?;
+    let words = prefix.array_words(&head.receiver_expression()?, line)?;
     let indent = text.strip_suffix(text.trim_start())?;
     let name = head.name();
     let output = format!(
@@ -45,6 +46,24 @@ pub fn fold_chain(
         lowered.strip_prefix(&opening)?
     );
     Some((name.to_owned(), output.trim_end_matches('\n').to_owned()))
+}
+
+/// A closed single-line iteration whose body contains only an ordinary
+/// echo command. The emitted AST is checked independently before publication.
+pub fn output_only_each(text: &str) -> Option<crate::each::Each<'_>> {
+    let head = each::parse(text)?;
+    let body = head.rest().trim_end().strip_suffix('}')?.trim();
+    if !head.to_bash().ends_with(" done") || crate::portable_records::special(head.name()) {
+        return None;
+    }
+    let words = tokens::of(body)?;
+    if matches!(words.first(), Some(Token::Word(word, _)) if word == "echo")
+        && words.iter().all(|token| matches!(token, Token::Word(word, _) if !["$(", "${", "$["].iter().any(|pattern| word.contains(pattern)) && !word.contains('`')))
+    {
+        Some(head)
+    } else {
+        None
+    }
 }
 
 /// Map lines in simple, translated loops over proven immutable text arrays
@@ -72,7 +91,7 @@ pub fn text_scopes(
         } else {
             continue;
         };
-        if prefix.array_words(&expr).is_none() {
+        if !prefix.text_array(&expr, line) {
             continue;
         }
         let Some((index, _)) = find_for(&list, line) else {

@@ -44,6 +44,11 @@ impl TypedLocal<'_> {
             )?;
             return Some((PortableLocal::Record, format!("{}{guarded}", self.indent)));
         }
+        if checks.erased()
+            && let Some(binding) = self.dynamic_json_array(&ty)
+        {
+            return Some((PortableLocal::Array, format!("{}{binding}", self.indent)));
+        }
         let (array, command) = self.portable_command(checks, aliases)?;
         let command = if numeric && self.value.is_some() {
             trim_numeric_binding(self.name, &command)
@@ -57,6 +62,17 @@ impl TypedLocal<'_> {
             PortableLocal::Scalar
         };
         Some((kind, format!("{}{guarded}", self.indent)))
+    }
+
+    fn dynamic_json_array(&self, ty: &str) -> Option<String> {
+        let raw = self.value?;
+        if crate::portable_values::reads_status(raw)
+            || !crate::portable_json_arrays::dynamic_word(raw)
+            || !crate::portable_json_arrays::supported(ty)
+        {
+            return None;
+        }
+        crate::portable_json_arrays::binding(self.keyword, self.name, raw, ty)
     }
 
     fn portable_command(

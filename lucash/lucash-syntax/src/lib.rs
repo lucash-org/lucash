@@ -51,6 +51,7 @@ mod portable_eval_methods;
 mod portable_eval_order;
 mod portable_eval_size;
 mod portable_guards;
+mod portable_json_arrays;
 mod portable_loops;
 mod portable_prefix;
 mod portable_records;

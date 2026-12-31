@@ -71,6 +71,9 @@ pub fn transpile(source: &str) -> Result<String, Error> {
 /// Runtime validation and conversion of annotated inputs are not retained.
 pub fn transpile_erased(source: &str) -> Result<String, Error> {
     crate::portable_reserved::check_reserved(source)?;
+    if crate::portable_json_arrays::has_scratch(source) {
+        return Err(Error::at(1, "reserved portable JSON scratch name"));
+    }
     let erased = crate::portable_erase::contracts(source)?;
     transpile_mode(&erased, RuntimeChecks::Erase)
 }
@@ -166,7 +169,8 @@ impl LowerState<'_> {
         }
         if trimmed.starts_with("__lucash_declare ") {
             return self.lower_declaration(line, input).or_else(|| {
-                let (name, bash) = portable_loops::fold_chain(input, lowered, self.prefix)?;
+                let (name, bash) = portable_loops::fold_chain(input, lowered, self.prefix, line)?;
+                self.meta.folded_loops.insert(line, name.clone());
                 self.loops.insert(line, name);
                 Some(bash)
             });
@@ -200,6 +204,11 @@ impl LowerState<'_> {
         let bash = signature.portable_bash(self.checks, &self.aliases)?;
         for name in signature.parameter_names() {
             self.meta.param_names.insert(name.to_owned());
+        }
+        if self.checks.erased() {
+            self.meta
+                .array_names
+                .extend(signature.json_array_parameters(&self.aliases));
         }
         if let Some(rest) = signature.rest_parameter_name() {
             self.meta.array_names.insert(rest.to_owned());

@@ -13,6 +13,19 @@ use brush_parser::{
     word::{Parameter, ParameterExpr, WordPiece, WordPieceWithSource},
 };
 
+/// The exact form of a folded loop word is shell-quoted literal text.
+pub(super) fn literal_loop_word(word: &str) -> bool {
+    word.starts_with('\'')
+        && brush_parser::word::parse(word, &ParserOptions::default()).is_ok_and(|pieces| {
+            pieces.iter().all(|piece| {
+                matches!(
+                    piece.piece,
+                    WordPiece::SingleQuotedText(_) | WordPiece::EscapeSequence(_)
+                )
+            })
+        })
+}
+
 impl Checker<'_> {
     pub(in crate::portable_check) fn check_record_word(
         &self,

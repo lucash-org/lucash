@@ -39,7 +39,7 @@ impl Checker<'_> {
             CompoundCommand::BraceGroup(group) => self.list(&group.list),
             CompoundCommand::Subshell(subshell) => self.list(&subshell.list),
             CompoundCommand::ForClause(clause) => {
-                self.no_record_context("for loop", clause.loc.start.line)?;
+                self.check_record_loop(clause)?;
                 for word in clause.values.iter().flatten() {
                     self.check_word(word)?;
                 }

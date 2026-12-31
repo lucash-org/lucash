@@ -100,6 +100,44 @@ echo "$line"
     }
 
     #[test]
+    fn closed_nested_record_iteration_after_proven_output_only_loop() {
+        let source = r#"const groups = [["a", "b"], ["c"]]
+groups[0].each { |item| echo "host $item" }
+const ports: Record<string, number[]> = { web: [80, 443] }
+ports["web"].each do |port|
+  echo "port $port"
+done
+"#;
+        let output = compile(source, ERASE);
+        assert!(output.status.success(), "{output:?}");
+        let script = String::from_utf8(output.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let result = run(shell, &script, "");
+            if supports_records(shell) {
+                assert_eq!(result.stdout, b"host a\nhost b\nport 80\nport 443\n");
+                assert!(result.status.success(), "{result:?}");
+                assert_eq!(result.stderr, b"");
+            } else {
+                assert_eq!(result.stdout, b"host a\nhost b\n");
+                assert_eq!(result.status.code(), Some(2));
+                assert!(String::from_utf8_lossy(&result.stderr).contains("Bash 5.2"));
+            }
+        }
+    }
+
+    #[test]
+    fn record_iteration_never_uses_forward_or_effectful_bindings() {
+        for source in [
+            "const groups = [[\"a\"]]\ngroups[0].each { |h| echo $h; false }\nconst rec = { a: 1 }\n",
+            "const groups = [[\"a\"]]\ngroups[0].each { |h| echo $(printf effect) }\nconst rec = { a: 1 }\n",
+            "const groups = [[\"a\"]]\ngroups[0].each { |rec| echo $rec }\nconst rec = { a: 1 }\n",
+            "const groups = [[\"a\"]]\nconst rec = { a: 1 }\ngroups[0].each { |h| for h in \"$1\"; do echo $h; done }\n",
+        ] {
+            assert!(!compile(source, ERASE).status.success(), "{source}");
+        }
+    }
+
+    #[test]
     fn records_reject_arithmetic_indirection_rebinding_or_unproved_lifetimes() {
         for tail in [
             "echo \"$((rec[a]))\"\n",

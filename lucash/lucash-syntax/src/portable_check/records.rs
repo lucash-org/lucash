@@ -6,7 +6,8 @@
 mod words;
 
 use brush_parser::ast::{
-    Assignment, AssignmentName, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand,
+    Assignment, AssignmentName, AssignmentValue, CommandPrefixOrSuffixItem, ForClauseCommand,
+    SimpleCommand,
 };
 
 use super::Checker;
@@ -20,6 +21,32 @@ impl Checker<'_> {
             Ok(())
         } else {
             Err(record_error(line, context))
+        }
+    }
+
+    pub(super) fn check_record_loop(&self, clause: &ForClauseCommand) -> Result<(), Error> {
+        if self.meta.record_lines.is_empty() {
+            return Ok(());
+        }
+        let line = self.line_of(clause.loc.start.line);
+        if self.outer_line.is_none()
+            && self.meta.folded_loops.get(&line) == Some(&clause.variable_name)
+            && !self.meta.record_lines.contains_key(&clause.variable_name)
+            && !self
+                .meta
+                .const_lines
+                .values()
+                .any(|names| names.contains(&clause.variable_name))
+            && !portable_records::special(&clause.variable_name)
+            && clause.values.as_ref().is_some_and(|values| {
+                values
+                    .iter()
+                    .all(|word| words::literal_loop_word(&word.value))
+            })
+        {
+            Ok(())
+        } else {
+            Err(record_error(line, "for loop"))
         }
     }
 

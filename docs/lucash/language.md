@@ -285,8 +285,15 @@ supports closed nested indexed-array literals by encoding their elements
 as compact JSON text, literal null initializers of nullable scalar declaration
 commands, and a checked subset of single-quoted JSON array literals in
 typed declaration commands, including resolved array aliases. The latter
-accepts only bounded canonicalizable JSON literals without shell interpolation;
-dynamic JSON input remains unsupported. The opt-in target also supports
+accepts bounded canonicalizable JSON literals without shell interpolation.
+Simple dynamic JSON arrays of strings, numbers or booleans also lower in
+erasure mode, including required array parameters and typed declaration
+commands. The standalone decoder uses quoted shell data operations, not
+eval, arithmetic or an external JSON utility. Input is bounded to 65,536
+characters; only flat arrays with unescaped, non-control string values,
+plain decimal JSON numbers and exact booleans are supported. Unsupported
+input exits with status 2. The scratch variable prefix
+`_lsh_portable_json_` is reserved in erasure mode. The opt-in target also supports
 closed associative-record literals and checked canonical object JSON
 initializers in the unconditional initial declaration prefix, with an
 explicit Bash 5.2-or-newer version guard. Record keys at initialization
@@ -296,7 +303,9 @@ assigning values. In scripts that lower records, only checked declarations,
 assignments, literal-format output and simple commands are supported;
 arithmetic and indirect expansions, dynamic commands, function definitions,
 record rebinding, ordinal/key iteration and other potentially reinterpreted
-operations fail closed. Associative arrays are not emulated in Bash 3.2.
+operations fail closed. A closed, immutable array chain can be iterated
+as literal quoted words; only a statically output-only one-line iteration
+may occur between initial immutable declarations. Associative arrays are not emulated in Bash 3.2.
 Use a standalone Bash process without user overrides of shell builtins.
 Erased numeric declaration commands also support exact `$?` initializers:
 the status is captured before any attribute guard runs. Initial numeric

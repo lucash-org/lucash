@@ -12,6 +12,8 @@ pub struct Prefix {
     lines: BTreeMap<usize, Expression>,
     bindings: BTreeMap<String, Expression>,
     record_sites: BTreeSet<usize>,
+    bindings_at: BTreeMap<String, usize>,
+    checks: crate::portable::RuntimeChecks,
 }
 
 impl Prefix {
@@ -26,45 +28,69 @@ impl Prefix {
     }
 
     /// Fold a pure array chain over preceding immutable top-level bindings.
-    pub fn array_words(&self, expr: &Expression) -> Option<String> {
-        let Expression::Array(values) =
-            portable_eval::evaluate(expr, &self.bindings, &mut 4096, 0)?
-        else {
-            return None;
-        };
+    pub fn array_words(&self, expr: &Expression, line: usize) -> Option<String> {
+        let values = self.array_elements(expr, line)?;
         let words = values
             .iter()
             .map(|value| {
-                let Expression::Text(text) = value else {
-                    return None;
+                let text = match value {
+                    Expression::Text(text) => text.clone(),
+                    Expression::Number(number) if self.checks.erased() => number.clone(),
+                    Expression::Template(_)
+                    | Expression::Number(_)
+                    | Expression::Boolean(_)
+                    | Expression::Null
+                    | Expression::Array(_)
+                    | Expression::Record(_)
+                    | Expression::Name(_)
+                    | Expression::Member { .. }
+                    | Expression::Index { .. }
+                    | Expression::Optional(_)
+                    | Expression::Call { .. }
+                    | Expression::FunctionCall { .. }
+                    | Expression::Arrow { .. }
+                    | Expression::Not(_)
+                    | Expression::Negate(_)
+                    | Expression::TypeOf(_)
+                    | Expression::Conditional { .. }
+                    | Expression::Binary { .. } => return None,
                 };
-                (!text.contains(['\0', '\x01', '\x7f'])).then(|| declaration::single_quoted(text))
+                (!text.contains(['\0', '\x01', '\x7f'])).then(|| declaration::single_quoted(&text))
             })
             .collect::<Option<Vec<_>>>()?;
         Some(words.join(" "))
+    }
+
+    /// Text-only facts; numeric loop words cannot be used as text type hints.
+    pub fn text_array(&self, expr: &Expression, line: usize) -> bool {
+        self.array_elements(expr, line).is_some_and(|values| {
+            values.iter().all(|value| matches!(value, Expression::Text(text) if !text.contains(['\0', '\x01', '\x7f'])))
+        })
+    }
+
+    fn array_elements(&self, expr: &Expression, line: usize) -> Option<Vec<Expression>> {
+        let earlier = self
+            .bindings
+            .iter()
+            .filter(|(name, _)| {
+                self.bindings_at
+                    .get(*name)
+                    .is_some_and(|declared| *declared < line)
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let Expression::Array(values) = portable_eval::evaluate(expr, &earlier, &mut 4096, 0)?
+        else {
+            return None;
+        };
+        Some(values)
     }
 }
 
 /// Collect the literal prefix and retain bindings for later loop chains only
 /// if the emitted program has no dynamic scope or code-loading commands.
 pub fn constants(source: &str, bash: &str, checks: crate::portable::RuntimeChecks) -> Prefix {
-    let aliases = crate::portable_erase::aliases(source, bash, checks);
-    let record_sites = if checks.erased() {
-        crate::portable_records::initial_sites(source)
-    } else {
-        BTreeSet::new()
-    };
-    let mut builder = Builder {
-        prefix: Prefix {
-            lines: BTreeMap::new(),
-            bindings: BTreeMap::new(),
-            record_sites,
-        },
-        aliases,
-        checks,
-        budget: 4096,
-        size: 0,
-    };
+    let mut builder = Builder::new(source, bash, checks);
     for (text, line) in source.lines().zip(1..) {
         let text = text.trim();
         if text.is_empty() || text.starts_with('#') {
@@ -73,6 +99,15 @@ pub fn constants(source: &str, bash: &str, checks: crate::portable::RuntimeCheck
         if checks.erased()
             && let Some(alias) = crate::type_alias::parse(text)
             && builder.aliases.contains_key(alias.name())
+        {
+            continue;
+        }
+        if checks.erased()
+            && let Some(head) = crate::portable_loops::output_only_each(text)
+            && !builder.prefix.bindings.contains_key(head.name())
+            && head
+                .receiver_expression()
+                .is_some_and(|expr| builder.prefix.array_words(&expr, line).is_some())
         {
             continue;
         }
@@ -98,6 +133,28 @@ struct Builder {
 }
 
 impl Builder {
+    fn new(source: &str, bash: &str, checks: crate::portable::RuntimeChecks) -> Self {
+        let aliases = crate::portable_erase::aliases(source, bash, checks);
+        let record_sites = if checks.erased() {
+            crate::portable_records::initial_sites(source)
+        } else {
+            BTreeSet::new()
+        };
+        Self {
+            prefix: Prefix {
+                lines: BTreeMap::new(),
+                bindings: BTreeMap::new(),
+                record_sites,
+                bindings_at: BTreeMap::new(),
+                checks,
+            },
+            aliases,
+            checks,
+            budget: 4096,
+            size: 0,
+        }
+    }
+
     fn add(&mut self, line: usize, decl: &declaration::Declaration<'_>) -> Option<()> {
         if !decl.is_const()
             || special(decl.name())
@@ -114,6 +171,7 @@ impl Builder {
         self.prefix
             .bindings
             .insert(decl.name().to_owned(), value.clone());
+        self.prefix.bindings_at.insert(decl.name().to_owned(), line);
         self.prefix.lines.insert(line, value);
         Some(())
     }
