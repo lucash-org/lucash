@@ -158,6 +158,8 @@ class YamlActionTests(unittest.TestCase):
                 "          if [[ \"${{ matrix.os }}\" == ubuntu* ]]; then echo ok; fi\n"
                 "          if [ \"${{ matrix.os }}\" ]; then echo ok; fi\n"
                 "          for target in ${{ matrix.target }}; do echo \"$target\"; done\n"
+                "          echo $(( ${{ github.run_number }} + 1 ))\n"
+                "          if [[ ${{ github.run_number }} -eq 1 ]]; then echo ok; fi\n"
             ),
         )
         result = self.run_action(AUDIT_SHELLCHECK="true")

@@ -1,6 +1,5 @@
 //! Shell dialect resolution for GitHub Actions `shell:` and `runs-on:` fields.
 
-use super::parse::Node;
 use crate::ci_check::shebang;
 
 /// Supported shell dialects for embedded YAML scripts.
@@ -145,24 +144,63 @@ fn strip_command_wrappers(words: &[String]) -> &[String] {
             break;
         };
         let name = first.rsplit(['/', '\\']).next().unwrap_or(first.as_str());
-        if !matches!(name, "sudo" | "nice") {
-            break;
-        }
-        slice = skip_wrapper_flags(slice.get(1..).unwrap_or_default());
+        slice = match name {
+            "sudo" => skip_sudo_flags(slice.get(1..).unwrap_or_default()),
+            "nice" => skip_nice_flags(slice.get(1..).unwrap_or_default()),
+            _ => break,
+        };
     }
     slice
 }
 
-fn skip_wrapper_flags(mut words: &[String]) -> &[String] {
+const SUDO_VALUE_FLAGS: &[&str] = &[
+    "-u",
+    "--user",
+    "-g",
+    "--group",
+    "-C",
+    "-D",
+    "--chdir",
+    "-h",
+    "--host",
+    "-p",
+    "--prompt",
+    "-r",
+    "--role",
+    "-t",
+    "--type",
+    "-T",
+    "--command-timeout",
+];
+
+fn skip_sudo_flags(mut words: &[String]) -> &[String] {
     while let Some(word) = words.first() {
         if word == "--" {
             return words.get(1..).unwrap_or_default();
         }
-        if matches!(word.as_str(), "-u" | "-g" | "-n" | "-C") {
+        if SUDO_VALUE_FLAGS.contains(&word.as_str()) {
             words = words.get(2..).unwrap_or_default();
             continue;
         }
         if word.starts_with('-') || word.contains('=') {
+            words = words.get(1..).unwrap_or_default();
+            continue;
+        }
+        break;
+    }
+    words
+}
+
+fn skip_nice_flags(mut words: &[String]) -> &[String] {
+    while let Some(word) = words.first() {
+        if word == "--" {
+            return words.get(1..).unwrap_or_default();
+        }
+        if matches!(word.as_str(), "-n" | "--adjustment") {
+            words = words.get(2..).unwrap_or_default();
+            continue;
+        }
+        if word.starts_with('-') {
             words = words.get(1..).unwrap_or_default();
             continue;
         }
@@ -186,45 +224,12 @@ fn has_errexit_flag(words: &[String]) -> bool {
     short_e || opt_errexit
 }
 
-/// Infers the default GitHub Actions shell when `shell:` is omitted in a workflow job.
-pub(super) fn implicit_from_runs_on(runs_on: Option<&Node>, host: JobHost) -> ImplicitShell {
-    if matches!(host, JobHost::Container) {
-        return ImplicitShell::Sh;
-    }
-    let mut labels = Vec::new();
-    if let Some(node) = runs_on {
-        collect_labels(node, &mut labels);
-    }
-    if labels.is_empty() {
-        return ImplicitShell::AmbiguousBash;
-    }
-    let mut has_windows = false;
-    let mut has_unix = false;
-    let mut has_dynamic = false;
-    for label in labels {
-        let lower = label.trim().to_ascii_lowercase();
-        if lower.contains("${{") {
-            has_dynamic = true;
-        } else if lower.contains("windows") {
-            has_windows = true;
-        } else if lower.contains("ubuntu") || lower.contains("macos") || lower.contains("linux") {
-            has_unix = true;
-        }
-    }
-    if has_windows && !has_unix && !has_dynamic {
-        ImplicitShell::WindowsPwsh
-    } else if has_dynamic && !has_unix {
-        ImplicitShell::AmbiguousBash
-    } else {
-        ImplicitShell::Bash
-    }
-}
-
 /// Resolves the shell for one workflow or composite action `run:` step.
 pub(super) fn resolve_step(
     explicit: Option<&str>,
     implicit: ImplicitShell,
     composite: StepKind,
+    step_if: Option<&str>,
 ) -> StepShell {
     if let Some(spec) = explicit {
         return match resolve(spec) {
@@ -238,6 +243,11 @@ pub(super) fn resolve_step(
     if matches!(composite, StepKind::Composite) {
         return StepShell::Error("composite action `run` step is missing required `shell`".into());
     }
+    if matches!(implicit, ImplicitShell::AmbiguousBash)
+        && super::classify::is_windows_only_condition(step_if)
+    {
+        return StepShell::Skip("skipping Windows-only run step with default shell `pwsh`".into());
+    }
     match implicit {
         ImplicitShell::Bash => StepShell::Supported(Dialect::Bash, Errexit::DefaultOn, None),
         ImplicitShell::Sh => StepShell::Supported(Dialect::Sh, Errexit::DefaultOn, None),
@@ -249,23 +259,5 @@ pub(super) fn resolve_step(
             Errexit::DefaultOn,
             Some("implicit shell for dynamic `runs-on`; auditing as `bash`".into()),
         ),
-    }
-}
-
-fn collect_labels<'node>(node: &'node Node, labels: &mut Vec<&'node str>) {
-    if let Some(text) = node.as_str() {
-        labels.push(text);
-        return;
-    }
-    if let Some(items) = node.as_seq() {
-        for item in items {
-            if let Some(text) = item.as_str() {
-                labels.push(text);
-            }
-        }
-        return;
-    }
-    if let Some(inner) = node.get("labels") {
-        collect_labels(inner, labels);
     }
 }

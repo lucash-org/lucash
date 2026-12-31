@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use super::parse::Node;
+use super::{
+    parse::Node,
+    shell::{ImplicitShell, JobHost},
+};
 
 /// Supported GitHub Actions YAML document kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +62,78 @@ pub(super) fn empty_document(file: &str) -> super::context::Extraction {
         scripts: Vec::new(),
         diagnostics: Vec::new(),
         fatal_error: None,
+    }
+}
+
+/// Returns `true` if a step `if:` expression restricts execution to Windows.
+pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
+    let Some(raw) = condition else {
+        return false;
+    };
+    let compact: String = raw
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    if compact.contains("!=") || compact.contains("||") {
+        return false;
+    }
+    compact.contains("runner.os=='windows'")
+        || compact.contains("matrix.os=='windows")
+        || compact.contains("startswith(matrix.os,'windows'")
+        || compact.contains("contains(matrix.os,'windows'")
+        || compact.contains("startswith(runner.os,'windows'")
+}
+
+/// Infers the default GitHub Actions shell when `shell:` is omitted in a workflow job.
+pub(super) fn implicit_from_runs_on(runs_on: Option<&Node>, host: JobHost) -> ImplicitShell {
+    if matches!(host, JobHost::Container) {
+        return ImplicitShell::Sh;
+    }
+    let mut labels = Vec::new();
+    if let Some(node) = runs_on {
+        collect_labels(node, &mut labels);
+    }
+    if labels.is_empty() {
+        return ImplicitShell::AmbiguousBash;
+    }
+    let mut has_windows = false;
+    let mut has_unix = false;
+    let mut has_dynamic = false;
+    for label in labels {
+        let lower = label.trim().to_ascii_lowercase();
+        if lower.contains("${{") {
+            has_dynamic = true;
+        } else if lower.contains("windows") {
+            has_windows = true;
+        } else if lower.contains("ubuntu") || lower.contains("macos") || lower.contains("linux") {
+            has_unix = true;
+        }
+    }
+    if has_windows && !has_unix && !has_dynamic {
+        ImplicitShell::WindowsPwsh
+    } else if has_dynamic && !has_unix {
+        ImplicitShell::AmbiguousBash
+    } else {
+        ImplicitShell::Bash
+    }
+}
+
+fn collect_labels<'node>(node: &'node Node, labels: &mut Vec<&'node str>) {
+    if let Some(text) = node.as_str() {
+        labels.push(text);
+        return;
+    }
+    if let Some(items) = node.as_seq() {
+        for item in items {
+            if let Some(text) = item.as_str() {
+                labels.push(text);
+            }
+        }
+        return;
+    }
+    if let Some(inner) = node.get("labels") {
+        collect_labels(inner, labels);
     }
 }
 

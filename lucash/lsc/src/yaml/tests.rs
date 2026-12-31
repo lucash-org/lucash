@@ -1,7 +1,7 @@
 //! Unit tests for YAML parsing, shell classification, expressions, remapping, and triggers.
 
 use super::{
-    check,
+    check, classify,
     expressions::scrub,
     extract_json,
     parse::{self, parse},
@@ -70,29 +70,29 @@ fn shell_resolution_rejects_unsupported_and_invalid_specs() {
 fn implicit_runs_on_detects_windows_unix_array_mapping_and_dynamic() {
     let win = parse("my-windows-runner").unwrap().unwrap();
     assert_eq!(
-        shell::implicit_from_runs_on(Some(&win), shell::JobHost::Runner),
+        classify::implicit_from_runs_on(Some(&win), shell::JobHost::Runner),
         ImplicitShell::WindowsPwsh
     );
     let dyn_matrix = parse("${{ matrix.os }}").unwrap().unwrap();
     assert_eq!(
-        shell::implicit_from_runs_on(Some(&dyn_matrix), shell::JobHost::Runner),
+        classify::implicit_from_runs_on(Some(&dyn_matrix), shell::JobHost::Runner),
         ImplicitShell::AmbiguousBash
     );
     let mapped = parse("labels: [self-hosted, linux]").unwrap().unwrap();
     assert_eq!(
-        shell::implicit_from_runs_on(Some(&mapped), shell::JobHost::Runner),
+        classify::implicit_from_runs_on(Some(&mapped), shell::JobHost::Runner),
         ImplicitShell::Bash
     );
     assert_eq!(
-        shell::implicit_from_runs_on(Some(&mapped), shell::JobHost::Container),
+        classify::implicit_from_runs_on(Some(&mapped), shell::JobHost::Container),
         ImplicitShell::Sh
     );
     assert_eq!(
-        shell::resolve_step(None, ImplicitShell::WindowsPwsh, StepKind::Workflow),
+        shell::resolve_step(None, ImplicitShell::WindowsPwsh, StepKind::Workflow, None),
         StepShell::Skip("skipping run step with default Windows shell `pwsh`".into())
     );
     assert!(matches!(
-        shell::resolve_step(None, ImplicitShell::Bash, StepKind::Composite),
+        shell::resolve_step(None, ImplicitShell::Bash, StepKind::Composite, None),
         StepShell::Error(_)
     ));
 }
@@ -178,13 +178,18 @@ fn github_extractor_handles_empty_reusable_and_malformed_steps() {
 }
 
 #[test]
-fn workflow_run_gh_run_download_triggers_diagnostic() {
-    let gh_dl = "on: [workflow_run]\njobs:\n  dl:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh run download\n";
-    let root = parse(gh_dl).unwrap().unwrap();
-    let trigger_diags = triggers::check(".github/workflows/dl.yml", &root);
-    assert!(
-        trigger_diags
-            .iter()
-            .any(|diag| diag.to_string().contains("[gha-dangerous-trigger]"))
-    );
+fn workflow_run_gh_run_download_and_dawidd6_trigger_diagnostic() {
+    for yaml in [
+        "on: [workflow_run]\njobs:\n  dl:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh run download\n",
+        "on: workflow_run\njobs:\n  dl:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: dawidd6/action-download-artifact@v3\n        with:\n          pr: ${{ github.event.workflow_run.pull_requests[0].number }}\n      - run: echo ok\n",
+    ] {
+        let root = parse(yaml).unwrap().unwrap();
+        let trigger_diags = triggers::check(".github/workflows/dl.yml", &root);
+        assert!(
+            trigger_diags
+                .iter()
+                .any(|diag| diag.to_string().contains("[gha-dangerous-trigger]")),
+            "{yaml}"
+        );
+    }
 }

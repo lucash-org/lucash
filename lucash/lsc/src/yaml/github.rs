@@ -135,7 +135,7 @@ impl Extractor<'_> {
             shell: context::default_run_field(job, "shell").or(workflow.shell),
             working_dir: context::default_run_field(job, "working-directory")
                 .or(workflow.working_dir),
-            implicit: shell::implicit_from_runs_on(job.get("runs-on"), host),
+            implicit: classify::implicit_from_runs_on(job.get("runs-on"), host),
             env_names,
             safe_matrix: context::safe_matrix_keys(job),
             origin: StepKind::Workflow,
@@ -253,7 +253,8 @@ impl Extractor<'_> {
         defaults: &StepDefaults<'_>,
     ) -> Option<(Dialect, Errexit)> {
         let explicit = step.get("shell").and_then(Node::as_str).or(defaults.shell);
-        match shell::resolve_step(explicit, defaults.implicit, defaults.origin) {
+        let step_if = step.get("if").and_then(Node::as_str);
+        match shell::resolve_step(explicit, defaults.implicit, defaults.origin, step_if) {
             StepShell::Supported(dialect, errexit, note) => {
                 if let Some(message) = note {
                     self.note(run_node, message);

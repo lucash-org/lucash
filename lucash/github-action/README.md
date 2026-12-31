@@ -65,8 +65,10 @@ released 0.10.0 checker does not have these new CLI modes.
   contracts, and optional ShellCheck with diagnostics mapped back to the YAML
   line. Non-shell steps (`pwsh`, `powershell`, `cmd`, `python`, or default
   Windows runners) skip only Bash/Lucash/ShellCheck analysis with a visible
-  notice; they are still checked for `${{ ... }}` script injection. Third-party
-  actions invoked after an untrusted checkout are not modeled; for full
+  notice; they are still checked for `${{ ... }}` script injection. In matrix
+  jobs with dynamic `runs-on:` and no explicit `shell:`, steps without a
+  Windows-only `if:` condition are audited as `bash` (set an explicit `shell:`
+  for PowerShell steps). Third-party actions invoked after an untrusted checkout are not modeled; for full
   workflow permissions, OIDC, and action SHA-pinning audits, pair this action
   with `zizmor`. Note: `scan-yaml: "true"` requires an `lsc` release
   supporting `--extract-yaml` or `version: source`; older pinned releases

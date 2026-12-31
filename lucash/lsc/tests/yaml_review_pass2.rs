@@ -143,4 +143,74 @@ mod tests {
         assert!(json.contains("\"dialect\":\"bash\""), "{json}");
         assert!(json.contains("\"default_errexit\":true"), "{json}");
     }
+
+    #[test]
+    fn git_pull_reset_clone_dash_c_caught_while_secrets_and_prefix_vars_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, cmd) in [
+            ("pull.yml", "git pull origin \"$HEAD_REF\""),
+            (
+                "reset.yml",
+                "git fetch origin \"$HEAD_REF\"\n          git reset --hard FETCH_HEAD",
+            ),
+            (
+                "clone.yml",
+                "git clone -b \"$HEAD_REF\" https://example.com/r.git",
+            ),
+            ("dashc.yml", "git -C src checkout \"$HEAD_REF\""),
+        ] {
+            let wf = write_workflow(
+                &dir,
+                name,
+                &format!(
+                    "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n          HEAD_REF: ${{{{ github.head_ref }}}}\n        run: |\n          {cmd}\n"
+                ),
+            );
+            let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+            assert!(
+                String::from_utf8_lossy(&out.get_output().stdout)
+                    .contains("[gha-dangerous-trigger]"),
+                "{name}"
+            );
+        }
+        let safe = write_workflow(
+            &dir,
+            "safe-token.yml",
+            "on: workflow_run\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          HEAD: ${{ github.event.workflow_run.head_sha }}\n        run: |\n          git checkout gh-pages\n          echo \"$GH_TOKEN\" \"$HEADER\"\n",
+        );
+        lsc(&dir)
+            .args(["--ci", &safe])
+            .assert()
+            .success()
+            .stdout("");
+    }
+
+    #[test]
+    fn windows_only_step_if_skips_bash_and_sudo_flags_resolve_bash() {
+        let dir = tempfile::tempdir().unwrap();
+        let win_step = write_workflow(
+            &dir,
+            "win-step.yml",
+            concat!(
+                "on: push\n",
+                "jobs:\n",
+                "  m:\n",
+                "    runs-on: ${{ matrix.os }}\n",
+                "    steps:\n",
+                "      - if: runner.os == 'Windows'\n",
+                "        run: |\n",
+                "          $ErrorActionPreference = 'Stop'\n",
+                "          if ($true) { Write-Host ok }\n",
+                "      - shell: sudo -n bash -e {0}\n",
+                "        run: cp $a /tmp\n",
+                "      - shell: sudo --user root bash {0}\n",
+                "        run: cp $b /tmp\n",
+            ),
+        );
+        let out = lsc(&dir).args(["--ci", &win_step]).assert().code(1);
+        let text = String::from_utf8_lossy(&out.get_output().stdout);
+        assert!(!text.contains("[gha-shell-mismatch]"), "{text}");
+        assert!(!text.contains("syntax error"), "{text}");
+        assert!(text.contains(":11:") && text.contains(":13:"), "{text}");
+    }
 }

@@ -13,10 +13,26 @@ pub(super) fn untrusted_env_vars(node: Option<&Node>) -> BTreeSet<String> {
         .filter_map(|(key, val)| {
             let name = key.as_str()?;
             val.as_str()
-                .is_some_and(is_untrusted_ref)
+                .is_some_and(is_untrusted_env_value)
                 .then(|| name.to_ascii_lowercase())
         })
         .collect()
+}
+
+fn is_untrusted_env_value(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    if lower.contains("pull_request.head")
+        || lower.contains("github.head_ref")
+        || lower.contains("refs/pull/")
+        || lower.contains("workflow_run.head")
+        || lower.contains("github.event.inputs")
+    {
+        return true;
+    }
+    let Some(inner) = expr_inner(&lower) else {
+        return false;
+    };
+    inner.starts_with("inputs.") || inner.starts_with("steps.") || inner.starts_with("needs.")
 }
 
 pub(super) fn is_action(lower: &str, name: &str) -> bool {
@@ -46,21 +62,81 @@ pub(super) fn script_downloads_artifact(step: &Node) -> bool {
 
 pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<String>) -> bool {
     let lower = text.to_ascii_lowercase();
-    if lower.contains("gh pr checkout")
-        || ((lower.contains("git fetch") || lower.contains("git pull")) && lower.contains("pull/"))
-    {
+    if lower.contains("gh pr checkout") {
         return true;
     }
-    if !lower.contains("git checkout") && !lower.contains("git switch") {
+    let has_git_fetch = has_git_subcommand(&lower, &["fetch", "pull"]);
+    if has_git_fetch && lower.contains("pull/") {
+        return true;
+    }
+    if !has_git_subcommand(&lower, &["checkout", "switch", "pull", "clone", "reset"]) {
         return false;
     }
     lower.contains("pull_request.head")
         || lower.contains("head_ref")
         || lower.contains("workflow_run.head")
         || lower.contains("fetch_head")
+        || lower.contains("refs/pull/")
         || untrusted_env
             .iter()
-            .any(|var| lower.contains(&format!("${var}")) || lower.contains(&format!("${{{var}")))
+            .any(|var| mentions_env_var(&lower, var))
+}
+
+fn has_git_subcommand(lower: &str, subcommands: &[&str]) -> bool {
+    let tokens: Vec<&str> = lower.split_whitespace().collect();
+    for (idx, token) in tokens.iter().enumerate() {
+        let cmd = token.trim_start_matches(['(', ';', '&', '|']);
+        if cmd != "git" {
+            continue;
+        }
+        if git_subcommand_after(&tokens, idx + 1).is_some_and(|sub| subcommands.contains(&sub)) {
+            return true;
+        }
+    }
+    false
+}
+
+fn git_subcommand_after<'tok>(tokens: &[&'tok str], mut pos: usize) -> Option<&'tok str> {
+    while let Some(&word) = tokens.get(pos) {
+        if matches!(word, "-c" | "--git-dir" | "--work-tree" | "--namespace") {
+            pos = pos.saturating_add(2);
+            continue;
+        }
+        if word.starts_with('-') {
+            pos = pos.saturating_add(1);
+            continue;
+        }
+        return Some(word);
+    }
+    None
+}
+
+fn mentions_env_var(lower: &str, var: &str) -> bool {
+    let plain = format!("${var}");
+    let braced = format!("${{{var}");
+    has_bounded_match(lower, &plain) || has_bounded_match(lower, &braced)
+}
+
+fn has_bounded_match(haystack: &str, needle: &str) -> bool {
+    let mut rest = haystack;
+    while let Some(pos) = rest.find(needle) {
+        let after = rest
+            .get(pos.saturating_add(needle.len())..)
+            .unwrap_or_default();
+        if !after
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            return true;
+        }
+        let next_start = pos.saturating_add(1);
+        let Some(tail) = rest.get(next_start..) else {
+            break;
+        };
+        rest = tail;
+    }
+    false
 }
 
 pub(super) fn run_downloads_artifact(text: &str) -> bool {

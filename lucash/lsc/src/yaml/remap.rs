@@ -188,6 +188,8 @@ fn build_approximate(
     }
 }
 
+const MAX_MATCH_LOOKAHEAD: usize = 64;
+
 fn find_matching_line(
     yaml_lines: &[&str],
     start: usize,
@@ -199,7 +201,8 @@ fn find_matching_line(
         return None;
     }
     let prefix: String = needle.chars().take(24).collect();
-    (start..=end).find(|&line_no| {
+    let limit = end.min(start.saturating_add(MAX_MATCH_LOOKAHEAD));
+    (start..=limit).find(|&line_no| {
         yaml_lines
             .get(line_no.saturating_sub(1))
             .is_some_and(|raw| raw.contains(prefix.as_str()))
