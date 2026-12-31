@@ -47,7 +47,7 @@ fn check_with_scope(
         errors.extend(command_errors(file, command));
     }
     for word in all_words(&found) {
-        errors.extend(word_errors(file, word, &word.value));
+        errors.extend(word_errors(file, word, &word.value, generated));
     }
     errors.sort();
     errors.dedup();
@@ -92,7 +92,12 @@ fn split_errors(file: &str, tool: &str, word: &Word) -> Vec<Diagnostic> {
         .collect()
 }
 
-fn word_errors(file: &str, word: &Word, source: &str) -> Vec<Diagnostic> {
+fn word_errors(
+    file: &str,
+    word: &Word,
+    source: &str,
+    generated: Option<&BTreeSet<usize>>,
+) -> Vec<Diagnostic> {
     let Some(start) = word.loc.as_ref().map(|span| &span.start) else {
         return Vec::new();
     };
@@ -101,12 +106,33 @@ fn word_errors(file: &str, word: &Word, source: &str) -> Vec<Diagnostic> {
         .filter_map(|text| dynamic(file, word, &format!("`{text}` reads a variable by name")));
     let nested = expansions::substitutions(source)
         .into_iter()
-        .flat_map(|text| check(file, &text))
+        .flat_map(|text| nested_errors(file, &text, generated))
         .map(|error| error.moved_to(start.line, start.column));
     let conditional = expansions::conditional_words(source)
         .into_iter()
-        .flat_map(|value| word_errors(file, word, &value));
+        .flat_map(|value| word_errors(file, word, &value, generated));
     indirect.chain(nested).chain(conditional).collect()
+}
+
+/// Nested substitutions execute separate source in Lucash. In CI, lower them
+/// using their own provenance, and check newly introduced types at least at
+/// basic level. The raw Bash audit still never interprets Lucash keywords.
+fn nested_errors(file: &str, text: &str, generated: Option<&BTreeSet<usize>>) -> Vec<Diagnostic> {
+    if generated.is_none() {
+        return check(file, text);
+    }
+    let lowered = lucash_syntax::translate(text);
+    let mut errors = check_lowered(file, text, &lowered);
+    if lowered != text {
+        errors.extend(crate::check_script(&crate::Script {
+            name: file,
+            path: std::path::Path::new(file),
+            source: text,
+            floor: crate::Level::Basic,
+            packages: crate::Mode::ReadOnly,
+        }));
+    }
+    errors
 }
 
 fn dynamic(file: &str, word: &Word, message: &str) -> Option<Diagnostic> {

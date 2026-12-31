@@ -121,7 +121,11 @@ pub fn check(
     let mut findings = check_with_solver(&script, solver);
     if !crate::declaration_file::is_declaration_file(Path::new(path)) {
         let lowered = lucash_syntax::translate(source);
-        findings.extend(ci_dependency_errors(&script, &lowered));
+        findings.extend(remap(
+            source,
+            &lowered,
+            ci_dependency_errors(&script, &lowered),
+        ));
         let type_failed = findings.iter().any(Diagnostic::is_error);
         findings.extend(
             source_audit(path, source, &lowered)
@@ -164,9 +168,13 @@ fn ci_dependency_errors(script: &Script<'_>, lowered: &str) -> Vec<Diagnostic> {
 }
 
 fn source_audit(path: &str, source: &str, lowered: &str) -> Vec<Diagnostic> {
+    remap(source, lowered, audit::check_lowered(path, source, lowered))
+}
+
+fn remap(source: &str, lowered: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let original: Vec<_> = source.lines().collect();
     let translated: Vec<_> = lowered.lines().collect();
-    audit::check_lowered(path, source, lowered)
+    diagnostics
         .into_iter()
         .map(|diagnostic| {
             if let Some(line) = diagnostic.line()

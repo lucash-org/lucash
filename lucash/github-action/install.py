@@ -71,7 +71,7 @@ def release(version, temporary):
     if digest.lower() != fields[0].lower():
         raise ValueError("Lucash release checksum mismatch")
     digest = subprocess.check_output(
-        ["gh", "api", f"repos/{REPOSITORY}/commits/{version}", "--jq", ".sha"],
+        ["gh", "api", f"repos/{REPOSITORY}/commits/tags/{version}", "--jq", ".sha"],
         text=True, timeout=30,
     ).strip()
     if not re.fullmatch(r"[a-f0-9]{40}", digest):

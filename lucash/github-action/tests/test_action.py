@@ -240,6 +240,25 @@ class ActionTests(unittest.TestCase):
         self.assertIn("Skipping file with an explicit unsupported interpreter", result.stdout)
         self.assertIn("Malformed shebang", result.stdout)
 
+    def test_env_split_string_options_and_assignments_do_not_hide_scripts(self):
+        lines = ["#!/usr/bin/env -S FOO=1 bash", "#!/usr/bin/env -S -i bash",
+                 "#!/usr/bin/env -S -u FOO bash", "#!/usr/bin/env --split-string='FOO=1 bash'"]
+        for i, sb in enumerate(lines):
+            for suffix in ["", ".sh"]:
+                self.file(f"bad{i}{suffix}", sb + "\ncp $src /tmp\n")
+        result = self.run_action()
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("checked 8 tracked shell", result.stdout)
+        self.assertEqual(8, result.stdout.count("[unsafe-split]"))
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_ash_and_busybox_dialects_allow_local(self):
+        for name, sb in [("ash.sh", "#!/bin/ash"), ("busybox.sh", "#!/bin/busybox sh")]:
+            self.file(name, sb + "\nf() { local x=1; echo \"$x\"; }\nf\n")
+        result = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("ShellCheck checked 2", result.stdout)
+
     def test_every_finding_keeps_file_location_in_message(self):
         for i in range(15):
             self.file(f"bad{i}.sh", "cp $src /tmp\n")

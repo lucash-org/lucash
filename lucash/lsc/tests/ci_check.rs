@@ -204,4 +204,22 @@ mod tests {
         let output = command(&dir).args(["--ci", "main.lsh"]).assert().code(1);
         assert!(String::from_utf8_lossy(&output.get_output().stdout).contains("cannot import"));
     }
+    #[test]
+    fn typed_parameters_and_nested_declarations_are_checked_without_false_scope_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = "function f(name: string) {\n  name=other\n  echo \"$name\"\n}\nf hi\nout=$(\nfunction g() {\n  var step: number = 1\n  step=2\n}\ng\n)\n";
+        fs::write(dir.path().join("typed.sh"), good).unwrap();
+        command(&dir)
+            .args(["--ci", "typed.sh"])
+            .assert()
+            .success()
+            .stdout("");
+        fs::write(
+            dir.path().join("typed.sh"),
+            good.replace("step=2", "step=wrong"),
+        )
+        .unwrap();
+        let result = command(&dir).args(["--ci", "typed.sh"]).assert().code(1);
+        assert!(String::from_utf8_lossy(&result.get_output().stdout).contains("must be a number"));
+    }
 }

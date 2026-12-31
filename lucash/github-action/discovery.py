@@ -9,27 +9,36 @@ import subprocess
 
 from reporting import annotation
 
-SHELLS = {"bash": "bash", "sh": "sh", "dash": "dash", "ash": "sh", "lucash": "lucash"}
+SHELLS = {"bash": "bash", "sh": "sh", "dash": "dash", "ash": "dash", "lucash": "lucash"}
 SUFFIXES = {".sh", ".bash", ".lsh"}
 
 
 def env_command(words):
     """Extract the common env shebang forms, including -S and --split-string."""
     i = 0
+    splits = 0
     while i < len(words):
         word = words[i]
         if word in {"-u", "--unset", "-C", "--chdir"}:
             i += 2
             continue
+        split = None
         if word in {"-S", "--split-string"}:
             i += 1
             if i == len(words):
                 return []
-            return shlex.split(words[i]) + words[i + 1:]
-        if word.startswith("-S") and len(word) > 2:
-            return shlex.split(word[2:]) + words[i + 1:]
-        if word.startswith("--split-string="):
-            return shlex.split(word.partition("=")[2]) + words[i + 1:]
+            split = words[i]
+        elif word.startswith("-S") and len(word) > 2:
+            split = word[2:]
+        elif word.startswith("--split-string="):
+            split = word.partition("=")[2]
+        if split is not None:
+            splits += 1
+            if splits > 64:
+                return []
+            words = shlex.split(split) + words[i + 1:]
+            i = 0
+            continue
         if word == "--":
             return words[i + 1:]
         if word.startswith("-") or "=" in word:
@@ -47,7 +56,9 @@ def shebang(first):
         words = shlex.split(first[2:].strip())
         if words and Path(words[0]).name == "env":
             words = env_command(words[1:])
-        if words and Path(words[0]).name in {"busybox", "with-contenv"}:
+        if words and Path(words[0]).name == "busybox":
+            return "busybox" if len(words) > 1 and words[1] in {"sh", "ash"} else ""
+        if words and Path(words[0]).name == "with-contenv":
             words = words[1:]
     except ValueError:
         return None
@@ -71,6 +82,8 @@ def candidate(path, relative):
         if first.startswith("#!"):
             annotation("notice", "Malformed shebang; auditing by shell file extension", relative)
         return "lucash" if suffix == ".lsh" else "bash"
+    if first.startswith("#!"):
+        annotation("notice", "Malformed shebang without a shell extension; cannot identify interpreter", relative)
     return None
 
 

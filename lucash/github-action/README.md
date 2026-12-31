@@ -56,13 +56,16 @@ released 0.10.0 checker does not have these new CLI modes.
   typed declarations count in their actual scope. Lucash loop iterators
   still have Bash dynamic scope; declare them local in functions when
   appropriate. POSIX sh can isolate temporary writes in a subshell function.
+  The audit also checks parsed command substitutions, including basic checks
+  of their typed declarations; this is not a proof of nested contracts.
 - `shellcheck: "true"` adds ShellCheck for ordinary Bash/sh scripts only.
   `lsc --dialect` identifies Lucash by extension, explicit shebang, or
   actual parsed Lucash syntax, including typed `.sh` files. A `# typed:`
   directive alone does not disable ShellCheck. Skips are visible. ShellCheck
   runs with `--norc`, without external-source following; inline ShellCheck
   directives still apply. The SC1091 not-followed-source finding is a
-  visible coverage notice, not a failure by itself. Tracked source files
+  visible coverage notice, not a failure by itself. Recognized ash and
+  BusyBox sh/ash shebangs use their corresponding ShellCheck dialects. Tracked source files
   are audited independently. Other ShellCheck findings remain blocking.
 - `verify: "true"` also runs the verifier using Z3 and checks the solver
   health. Unsupported proof obligations are reported as notes, not claims
@@ -73,8 +76,9 @@ also in log messages, beyond the annotation display limit. All discovered
 files are attempted even if an earlier one has findings or times out. A
 repository containing no discoverable scripts passes and reports zero.
 No script or shell substitution is executed. The analyzer may read imported
-regular files, declaration files and project metadata; CI inputs and source
-dependency reads are bounded to 16 MiB. This is static analysis, not a
+regular files, declaration files and project metadata. The lsc CI source,
+declaration and configuration text readers are bounded to 16 MiB; package
+resolver/cache metadata has separate behavior. This is static analysis, not a
 sandbox or a guarantee of runtime behavior. Run on unprivileged ephemeral
 pull request workflows without secrets; do not use `pull_request_target`
 to audit untrusted pull requests.
