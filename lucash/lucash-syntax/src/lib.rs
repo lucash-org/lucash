@@ -41,6 +41,10 @@ mod portable_commands;
 mod portable_conditions;
 mod portable_constants;
 mod portable_erase;
+mod portable_erase_conditions;
+mod portable_erase_scope;
+#[cfg(test)]
+mod portable_erase_scope_tests;
 mod portable_eval;
 mod portable_eval_methods;
 mod portable_eval_order;

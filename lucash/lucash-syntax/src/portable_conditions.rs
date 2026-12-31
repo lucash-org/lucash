@@ -7,7 +7,12 @@ use std::collections::BTreeSet;
 
 /// Replace only the condition calls derived from parsed original syntax.
 /// Reject a line containing any other unsupported Lucash runtime call.
-pub fn lower(input: &str, translated: &str, names: Option<&BTreeSet<String>>) -> Option<String> {
+pub fn lower(
+    input: &str,
+    translated: &str,
+    names: Option<&BTreeSet<String>>,
+    hints: Option<&crate::portable_erase_conditions::Hints>,
+) -> Option<String> {
     let sites = condition::conditions(input);
     if sites.is_empty() {
         return None;
@@ -16,7 +21,8 @@ pub fn lower(input: &str, translated: &str, names: Option<&BTreeSet<String>>) ->
     for site in sites {
         let expression = expression::parse(&site.expression).ok()?;
         let replacement = portable_constants::test(&expression)
-            .or_else(|| portable_text_predicates::lower(&expression, names?, 0))?;
+            .or_else(|| portable_text_predicates::lower(&expression, names?, 0))
+            .or_else(|| crate::portable_erase_conditions::lower(&expression, hints?, 0))?;
         let call = format!(
             "__lucash_condition {} \"${{BASH_SOURCE[0]:-$0}}\" \"$LINENO\"",
             single_quoted(&site.expression)

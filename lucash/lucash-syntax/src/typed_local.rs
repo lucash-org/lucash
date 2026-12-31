@@ -36,6 +36,11 @@ impl TypedLocal<'_> {
         self.name
     }
 
+    /// Returns the declared type text.
+    pub(crate) const fn type_text(&self) -> &str {
+        self.type_text
+    }
+
     /// Returns whether this declaration uses `readonly`.
     pub(crate) const fn is_readonly(&self) -> bool {
         self.keyword.len() == 8

@@ -274,6 +274,11 @@ and conversions such as trimming may differ even on valid inputs. Do not
 rely on erased contracts as authorization or other production guards; write
 those guards in ordinary Bash. This option is never implicit. Unsupported
 expressions, native packed arenas, WASM and module operations still fail closed.
+For primitive conditional expressions, scope-proven booleans and signed decimal
+integers of at most 18 digits lower to quoted Bash comparisons in erasure mode;
+unsupported or malformed operand text exits with status 2 rather than being
+evaluated as shell arithmetic. Dynamic decimals and wider numbers remain
+unsupported in this limited subset.
 
 The default portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion

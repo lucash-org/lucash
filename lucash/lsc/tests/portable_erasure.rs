@@ -81,4 +81,43 @@ greet "$1" "$2"
             assert_eq!(rejected.stdout, b"");
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn erased_primitive_comparisons_short_circuit_and_never_evaluate_numeric_text() {
+        let source = r#"shopt -s nocasematch
+[[ old =~ (old) ]]
+function f(flag: boolean, n: number) {
+  if (flag || n >= 2) { echo yes; } else { echo no; }
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+f "$1" "$2"
+"#;
+        let result = compile(source, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        let script = String::from_utf8(result.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let run = |flag: &str, n: &str| {
+                process::Command::new(shell)
+                    .args(["--noprofile", "--norc", "-c", &script, "test.sh", flag, n])
+                    .env_remove("BASH_ENV")
+                    .output()
+                    .unwrap()
+            };
+            assert_eq!(run("true", "anything").stdout, b"yes\nold\n");
+            assert_eq!(run("false", "08").stdout, b"yes\nold\n");
+            assert_eq!(run("false", "-2").stdout, b"no\nold\n");
+            assert_invalid_numeric_operands(run);
+            assert_eq!(run("TRUE", "2").status.code(), Some(2));
+        }
+    }
+
+    #[cfg(unix)]
+    fn assert_invalid_numeric_operands(run: impl Fn(&str, &str) -> process::Output) {
+        for n in ["1.5", "1000000000000000000", "a[$(printf INJECTED >&2)]"] {
+            let rejected = run("false", n);
+            assert_eq!(rejected.status.code(), Some(2), "{rejected:?}");
+            assert_eq!(rejected.stdout, b"");
+            assert!(!String::from_utf8_lossy(&rejected.stderr).contains("INJECTED"));
+        }
+    }
 }

@@ -100,7 +100,8 @@ fn scope_safe(bash: &str) -> bool {
     })
 }
 
-fn special(name: &str) -> bool {
+/// Names whose shell-managed values cannot be treated as ordinary text.
+pub fn special(name: &str) -> bool {
     name.starts_with("BASH_")
         || matches!(
             name,

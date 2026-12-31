@@ -93,8 +93,10 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
     }
     let prefix = portable_prefix::constants(source, &bash);
     let scopes = portable_loops::text_scopes(source, &bash, &prefix);
+    let hints = crate::portable_erase_scope::hints(source, &bash, checks);
     let mut state = LowerState {
         checks,
+        hints: &hints,
         scopes: &scopes,
         prefix: &prefix,
         quoted: &quoted,
@@ -115,6 +117,7 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
 
 struct LowerState<'state> {
     checks: RuntimeChecks,
+    hints: &'state BTreeMap<usize, crate::portable_erase_conditions::Hints>,
     scopes: &'state BTreeMap<usize, BTreeSet<String>>,
     prefix: &'state portable_prefix::Prefix,
     quoted: &'state BTreeSet<usize>,
@@ -172,7 +175,12 @@ impl LowerState<'_> {
         if lowered.contains("__lucash_type ") {
             return self.lower_locals(line, input, lowered);
         }
-        portable_conditions::lower(input, lowered, self.scopes.get(&line))
+        portable_conditions::lower(
+            input,
+            lowered,
+            self.scopes.get(&line),
+            self.hints.get(&line),
+        )
     }
 
     fn lower_signature(&mut self, input: &str, lowered: &str) -> Option<String> {
