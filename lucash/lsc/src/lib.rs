@@ -1,13 +1,11 @@
 //! The lucash type checker: finds type errors before a script runs.
 
-use std::{
-    io::{BufReader, Write},
-    path::Path,
-};
+use std::{collections::BTreeSet, io::Write, path::Path};
 
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
 
+use parse_source::{parse, unparsed};
 use words::arguments;
 
 pub use dependencies::dependencies;
@@ -24,6 +22,7 @@ mod block_calls;
 mod block_columns;
 mod calls;
 mod check_files;
+mod ci_check;
 mod clause_comparison;
 mod commands;
 mod conditions;
@@ -54,7 +53,9 @@ mod numbers;
 mod operator_types;
 mod options;
 mod packages;
+mod parse_source;
 mod project;
+mod read_source;
 mod shell_variables;
 mod strict;
 mod strict_positionals;
@@ -169,6 +170,14 @@ fn check_with_solver(
     script: &Script<'_>,
     solver: Option<&mut verify_solver::Solver>,
 ) -> Vec<Diagnostic> {
+    check_with_environment(script, solver, &BTreeSet::new())
+}
+
+fn check_with_environment(
+    script: &Script<'_>,
+    solver: Option<&mut verify_solver::Solver>,
+    inherited: &BTreeSet<String>,
+) -> Vec<Diagnostic> {
     brush_parser::lucash::enable_json_transform();
     let Script {
         name: file, source, ..
@@ -192,7 +201,7 @@ fn check_with_solver(
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let checked = normal_checks(script, &found, &functions, level);
+    let checked = normal_checks(script, &found, &functions, (level, inherited));
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     if let Some(solver) = solver
@@ -209,7 +218,7 @@ fn normal_checks(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
-    level: Level,
+    (level, inherited): (Level, &BTreeSet<String>),
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let source = script.source;
@@ -221,7 +230,7 @@ fn normal_checks(
     diagnostics.extend(packages::check(script, found));
     diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, found, functions));
+        diagnostics.extend(strict::check(script, found, functions, inherited));
     }
     if level >= Level::Strong {
         diagnostics.extend(strong_errors(script, found, functions));
@@ -243,29 +252,6 @@ fn strong_errors(
     diagnostics.extend(substitutions::check(script.name, found, &names));
     diagnostics.extend(imports::check(script, found));
     diagnostics
-}
-
-/// Returns the errors of a script whose bash does not parse. A contract
-/// error, such as a signature without its `{`, explains the parse error
-/// better, so it comes instead of the parse error.
-fn unparsed(
-    file: &str,
-    source: &str,
-    error: &brush_parser::ParseError,
-    contract_errors: Vec<Diagnostic>,
-) -> Vec<Diagnostic> {
-    if contract_errors.is_empty() {
-        return vec![Diagnostic::in_file(file, error.to_string())];
-    }
-    let mut diagnostics = expect::apply(file, source, contract_errors);
-    diagnostics.sort();
-    diagnostics
-}
-
-/// Parses bash text into a program.
-fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-    let options = brush_parser::ParserOptions::default();
-    brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program()
 }
 
 /// Runs the command line of `lsc`.

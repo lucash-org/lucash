@@ -211,6 +211,33 @@ Most findings point to the start of a word. Loop headers and arithmetic commands
 
 The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 
+**Combined CI checks.** Run `lsc --ci [--verify] [--level LEVEL] FILE...` to
+audit shell hazards and type-check the original source in one invocation.
+The checker uses the language's existing Bash lowering for the audit, so
+typed shell forms can be checked as well as ordinary Bash. Non-executable
+`.d.lsh` declaration files are checked as declarations only. Generated `var`,
+`const` and typed local bindings count in their actual scope. Loop iterators
+still use Bash dynamic scoping: declare them `local` in a function before a
+Lucash loop if a caller's variable must not change. For POSIX sh, use a
+subshell function body to isolate temporary assignments, or declare
+intentional globals at script scope. CI inputs and analyzer dependency
+reads are regular files capped at 16 MiB. On changed lines an audit
+diagnostic points to the source line's first column. The type checker has
+at least a basic floor, including files opting out with `# typed: off`;
+higher CLI, environment and project levels still apply. Parsed command
+substitutions, including in declaration expressions, inherit the outer
+type level and verifier. CI checks the readability and syntax of reachable
+script imports (including cycles), with bounded traversal. Exceeding the
+limits fails CI. `--verify` enables the same opt-in verification and notes
+about unsupported obligations as the ordinary checker. No source is executed.
+
+`lsc --dialect FILE` prints `lucash` if the file uses a Lucash extension,
+shebang or actual Lucash syntax (including JSON expansions); otherwise
+it prints `bash`. A typing directive alone does not change the shell
+dialect. It takes one file, cannot be combined with check flags, and is
+useful for tooling that must avoid sending Lucash-only syntax to Bash-only
+linters. It is not a syntax validity check.
+
 #### 2.4.7 Compiling to standalone Bash
 
 The experimental `lsc --target bash FILE` command type-checks one file at

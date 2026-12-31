@@ -46,6 +46,10 @@ impl Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) fn file(&self) -> &str {
+        &self.file
+    }
+
     pub(crate) const fn position(&self) -> Option<(usize, usize)> {
         self.location
     }

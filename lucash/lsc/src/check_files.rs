@@ -1,5 +1,5 @@
 use crate::{
-    Diagnostic, Mode, Script, audit, check_with_solver,
+    Diagnostic, Mode, Script, audit, check_with_solver, ci_check,
     options::{self, Check},
     verify_solver,
 };
@@ -15,8 +15,12 @@ pub fn check_files(
     let mut status = 0;
     let mut solver = verify_solver::Solver::default();
     for path in &options.paths {
-        match std::fs::read_to_string(path) {
+        match read(&options.check, path) {
             Ok(source) => {
+                if matches!(options.check, Check::Dialect) {
+                    let _ = writeln!(output, "{}", ci_check::dialect(path, &source));
+                    continue;
+                }
                 for diagnostic in check_file(&options.check, path, &source, &mut solver) {
                     let _ = writeln!(output, "{diagnostic}");
                     status |= u8::from(diagnostic.is_error());
@@ -31,6 +35,14 @@ pub fn check_files(
     status
 }
 
+fn read(check: &Check, path: &str) -> std::io::Result<String> {
+    if matches!(check, Check::Ci(..) | Check::Dialect) {
+        crate::read_source::regular(path)
+    } else {
+        std::fs::read_to_string(path)
+    }
+}
+
 fn check_file(
     check: &Check,
     path: &str,
@@ -39,6 +51,10 @@ fn check_file(
 ) -> Vec<Diagnostic> {
     let (floor, solver) = match check {
         Check::Audit => return audit::check(path, source),
+        Check::Ci(level, verify) => {
+            return ci_check::check(path, source, *level, verify.then_some(solver));
+        }
+        Check::Dialect => return Vec::new(),
         Check::Types(level) => (*level, None),
         Check::Verify(level) => (*level, Some(solver)),
     };

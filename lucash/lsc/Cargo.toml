@@ -32,6 +32,10 @@ lucash-lv = { version = "0.10.0", path = "../lucash-lv" }
 lucash-syntax = { version = "0.10.0", path = "../lucash-syntax" }
 lucash-wasm = { version = "0.10.0", path = "../lucash-wasm" }
 toml = "1.1.0"
+shlex = "2.0.1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
 
 [dev-dependencies]
 assert_cmd = "2.2.0"

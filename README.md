@@ -173,30 +173,20 @@ web.each { |h| ./deploy.sh "$h" }
 
 ## CI
 
-Install Lucash in the job, then run `lsc`. A finding exits with status 1, which fails the job:
+Use the [Lucash audit GitHub Action](lucash/github-action/README.md) to
+automatically discover tracked Bash and Lucash scripts, audit hazards and
+check types without running scripts. ShellCheck and Z3 are optional. The
+preview builds the pinned action checkout; a published checker that supports
+CI mode can instead be selected by exact release tag.
 
-```yaml
-name: Check shell scripts
-on:
-  pull_request:
-jobs:
-  lsc:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Lucash
-        run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Audit Bash and type-check Lucash files
-        run: |
-          sh_files=$(git ls-files '*.sh')
-          lsh_files=$(git ls-files '*.lsh')
-          status=0
-          if [ -n "$sh_files" ]; then lsc --audit $sh_files || status=1; fi
-          if [ -n "$lsh_files" ]; then lsc $lsh_files || status=1; fi
-          exit "$status"
-```
+For other CI systems, install a compatible checker and run:
+
+~~~sh
+lsc --ci scripts/deploy.sh scripts/check.lsh
+~~~
+
+For older releases, run `lsc --audit` on ordinary Bash files and `lsc` on
+Lucash files separately. A finding exits with status 1, which fails the job.
 
 ## Learn more
 
