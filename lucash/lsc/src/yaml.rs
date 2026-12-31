@@ -7,6 +7,7 @@ use std::{
 
 use crate::{Diagnostic, Level, Mode, Script, ci_check, verify_solver::Solver};
 
+mod budget;
 mod classify;
 mod context;
 mod expr_rules;

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::{
+    budget::budget_error,
     classify::{self, TargetKind},
     context::{self, ExtractedScript, Extraction, WorkingDir},
     expressions,
@@ -12,9 +13,6 @@ use super::{
     triggers,
 };
 use crate::Diagnostic;
-
-const MAX_SCRIPTS: usize = 512;
-const MAX_EXTRACTED_BYTES: usize = 16 * 1024 * 1024;
 
 /// Parses and extracts embedded shell scripts from a GitHub Actions YAML file.
 pub(super) fn extract(file: &str, source: &str) -> Extraction {
@@ -30,17 +28,18 @@ pub(super) fn extract(file: &str, source: &str) -> Extraction {
             ));
         }
     };
+    let target = classify::classify(file, &root);
+    if let Some(error) = budget_error(file, &root, target) {
+        return Extraction::fatal(error);
+    }
     let mut state = Extractor {
         file,
         yaml_lines: LineMap::split_yaml_lines(source),
         scripts: Vec::new(),
         diagnostics: Vec::new(),
         fatal_error: None,
-        run_steps: 0,
-        total_bytes: 0,
-        limit_hit: false,
     };
-    match classify::classify(file, &root) {
+    match target {
         TargetKind::Workflow => state.extract_workflow(&root),
         TargetKind::CompositeAction => state.extract_composite(&root),
         TargetKind::NonCompositeAction => {}
@@ -64,9 +63,6 @@ struct Extractor<'src> {
     scripts: Vec<ExtractedScript>,
     diagnostics: Vec<Diagnostic>,
     fatal_error: Option<Diagnostic>,
-    run_steps: usize,
-    total_bytes: usize,
-    limit_hit: bool,
 }
 
 struct WorkflowDefaults<'node> {
@@ -109,9 +105,7 @@ impl Extractor<'_> {
         for (_, job) in jobs {
             self.extract_job(job, &defaults);
         }
-        if !self.limit_hit {
-            self.diagnostics.extend(triggers::check(self.file, root));
-        }
+        self.diagnostics.extend(triggers::check(self.file, root));
     }
 
     fn extract_job(&mut self, job: &Node, workflow: &WorkflowDefaults<'_>) {
@@ -174,9 +168,6 @@ impl Extractor<'_> {
     }
 
     fn extract_step(&mut self, step: &Node, defaults: &StepDefaults<'_>) {
-        if self.limit_hit {
-            return;
-        }
         let Some(run_node) = step.get("run") else {
             return;
         };
@@ -184,9 +175,6 @@ impl Extractor<'_> {
             self.error(run_node, "invalid YAML: `run` must be a string");
             return;
         };
-        if !self.check_limits(run_node, raw_script.len()) {
-            return;
-        }
         let line_map = LineMap::build(&self.yaml_lines, raw_script, style, run_node.span);
         let scrubbed = expressions::scrub(raw_script, &defaults.safe_matrix);
         self.diagnostics.extend(context::injection_diagnostics(
@@ -229,28 +217,6 @@ impl Extractor<'_> {
             }
             Some(dir) => WorkingDir::Static(dir.to_owned()),
         }
-    }
-
-    fn check_limits(&mut self, run_node: &Node, byte_len: usize) -> bool {
-        if self.run_steps >= MAX_SCRIPTS {
-            return self.hit_limit(
-                run_node,
-                "YAML file exceeds maximum of 512 embedded scripts",
-            );
-        }
-        self.run_steps = self.run_steps.saturating_add(1);
-        self.total_bytes = self.total_bytes.saturating_add(byte_len);
-        if self.total_bytes > MAX_EXTRACTED_BYTES {
-            return self.hit_limit(run_node, "embedded YAML scripts exceed 16 MiB");
-        }
-        true
-    }
-
-    fn hit_limit(&mut self, run_node: &Node, message: &str) -> bool {
-        self.limit_hit = true;
-        self.scripts.clear();
-        self.fatal(run_node, message);
-        false
     }
 
     fn resolve_step_shell(

@@ -76,6 +76,26 @@ mod tests {
     }
 
     #[test]
+    fn script_count_budget_is_checked_before_any_analysis() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut yaml = String::from(
+            "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ github.head_ref }}\n",
+        );
+        for _ in 0..512 {
+            yaml.push_str("      - run: echo ok\n");
+        }
+        let wf = write_workflow(&dir, "too-many.yml", &yaml);
+        let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+        let text = String::from_utf8_lossy(&out.get_output().stdout);
+        assert!(text.contains("maximum of 512 embedded scripts"), "{text}");
+        assert_eq!(
+            text.lines().count(),
+            1,
+            "budget must precede analysis: {text}"
+        );
+    }
+
+    #[test]
     fn aliased_large_run_scalar_respects_budget_before_trigger_analysis() {
         let dir = tempfile::tempdir().unwrap();
         let payload = format!("echo {}\n", "a".repeat(2_000)).repeat(500);
