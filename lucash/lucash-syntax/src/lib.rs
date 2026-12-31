@@ -36,6 +36,7 @@ mod parameters;
 mod parse_error;
 pub mod portable;
 mod portable_check;
+mod portable_collections;
 mod portable_collisions;
 mod portable_commands;
 mod portable_conditions;

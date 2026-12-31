@@ -280,7 +280,13 @@ unsupported or malformed operand text exits with status 2 rather than being
 evaluated as shell arithmetic. Dynamic decimals and wider numbers remain
 unsupported in this limited subset. Initial, non-redefined type aliases of
 primitive scalars can be erased, and supported typed command substitutions
-retain raw quoted shell output (no runtime conversion).
+retain raw quoted shell output (no runtime conversion). Erasure mode also
+supports closed nested indexed-array literals by encoding their elements
+as compact JSON text, literal null initializers of nullable scalar declaration
+commands, and a checked subset of single-quoted JSON array literals in
+typed declaration commands, including resolved array aliases. The latter
+accepts only bounded canonicalizable JSON literals without shell interpolation;
+dynamic JSON input and general associative-array lowering remain unsupported.
 
 The default portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion

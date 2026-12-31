@@ -80,7 +80,29 @@ impl TypedLocal<'_> {
         &self,
         checks: crate::portable::RuntimeChecks,
         aliases: &crate::portable_erase::Aliases,
-    ) -> Option<String> {
+    ) -> Option<(bool, String)> {
+        let (array, command) = self.portable_command(checks, aliases)?;
+        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
+        Some((array, format!("{}{guarded}", self.indent)))
+    }
+
+    fn portable_command(
+        &self,
+        checks: crate::portable::RuntimeChecks,
+        aliases: &crate::portable_erase::Aliases,
+    ) -> Option<(bool, String)> {
+        if checks.erased() && self.keyword != "readonly" {
+            if let Some(command) = self.nullable_literal(aliases) {
+                return Some((false, command));
+            }
+            let ty = crate::portable_erase::resolved(self.type_text, aliases);
+            if let Some(array) = self
+                .value
+                .and_then(|raw| crate::portable_collections::literal_json_array(raw, &ty))
+            {
+                return Some((true, format!("{} -a {}={array}", self.keyword, self.name)));
+            }
+        }
         if !(self.portable_type()
             || (checks.erased() && crate::portable_erase::primitive_alias(self.type_text, aliases)))
             || self.value.is_some_and(|value| {
@@ -91,12 +113,33 @@ impl TypedLocal<'_> {
         {
             return None;
         }
-        let command = self.value.map_or_else(
-            || format!("{} {}", self.keyword, self.name),
-            |value| format!("{} {}={value}", self.keyword, self.name),
-        );
-        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
-        Some(format!("{}{guarded}", self.indent))
+        Some((
+            false,
+            self.value.map_or_else(
+                || format!("{} {}", self.keyword, self.name),
+                |value| format!("{} {}={value}", self.keyword, self.name),
+            ),
+        ))
+    }
+
+    fn nullable_literal(&self, aliases: &crate::portable_erase::Aliases) -> Option<String> {
+        use crate::types::Type;
+        let ty =
+            crate::types::parse(&crate::portable_erase::resolved(self.type_text, aliases)).ok()?;
+        let members = ty.members();
+        if members.iter().any(Type::accepts_all_text)
+            || !members.contains(&Type::Null)
+            || !members.iter().all(|member| {
+                matches!(
+                    member,
+                    Type::Null | Type::Number | Type::Integer | Type::Boolean
+                )
+            })
+            || !matches!(self.value?, "null" | "''" | "\"\"")
+        {
+            return None;
+        }
+        Some(format!("{} {}=''", self.keyword, self.name))
     }
 
     fn portable_type(&self) -> bool {

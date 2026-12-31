@@ -91,7 +91,7 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
     if original.clone().count() != translated.clone().count() {
         return Err(Error::at(1, "translation did not preserve source lines"));
     }
-    let prefix = portable_prefix::constants(source, &bash);
+    let prefix = portable_prefix::constants(source, &bash, checks);
     let scopes = portable_loops::text_scopes(source, &bash, &prefix);
     let hints = crate::portable_erase_scope::hints(source, &bash, checks);
     let mut state = LowerState {
@@ -235,8 +235,12 @@ impl LowerState<'_> {
             .iter()
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
-                let bash = declaration.portable_bash(self.checks, &self.aliases)?;
-                names.push(declaration.name().to_owned());
+                let (array, bash) = declaration.portable_bash(self.checks, &self.aliases)?;
+                if array {
+                    self.meta.array_names.insert(declaration.name().to_owned());
+                } else {
+                    names.push(declaration.name().to_owned());
+                }
                 if declaration.is_readonly() {
                     readonly_names.push(declaration.name().to_owned());
                 }

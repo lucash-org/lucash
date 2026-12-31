@@ -24,7 +24,12 @@ pub fn literal(
         }
     }
     if keyword == "const" || checks.erased() {
-        constant(expression, ty)
+        constant(expression, ty).or_else(|| {
+            checks
+                .erased()
+                .then(|| crate::portable_collections::nested_array(expression, ty))
+                .flatten()
+        })
     } else {
         None
     }

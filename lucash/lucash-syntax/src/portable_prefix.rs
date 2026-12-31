@@ -41,7 +41,7 @@ impl Prefix {
 
 /// Collect the literal prefix and retain bindings for later loop chains only
 /// if the emitted program has no dynamic scope or code-loading commands.
-pub fn constants(source: &str, bash: &str) -> Prefix {
+pub fn constants(source: &str, bash: &str, checks: crate::portable::RuntimeChecks) -> Prefix {
     let mut bindings = BTreeMap::new();
     let mut lines = BTreeMap::new();
     let mut budget = 4096;
@@ -63,12 +63,8 @@ pub fn constants(source: &str, bash: &str) -> Prefix {
         let Some(value) = portable_eval::evaluate(&expr, &bindings, &mut budget, 0) else {
             break;
         };
-        let Some((_, word)) = portable_values::literal(
-            &value,
-            decl.type_text(),
-            "const",
-            crate::portable::RuntimeChecks::Preserve,
-        ) else {
+        let Some((_, word)) = portable_values::literal(&value, decl.type_text(), "const", checks)
+        else {
             break;
         };
         size = size.saturating_add(word.len());

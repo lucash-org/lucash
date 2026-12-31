@@ -144,4 +144,83 @@ show "$value"
             assert_eq!(result.stdout, b"<42>\n<a b\nc>\n");
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn erased_nested_arrays_preserve_literal_json_and_prefix_access() {
+        let source = r#"const matrix = [[1, 2], [3]]
+const second = matrix[0][1] * 10
+const escaped = [["a'b", "a\"b", "back\\slash"]]
+printf '%s\n' "${matrix[0]}" "$second" "${escaped[0]}"
+"#;
+        let result = compile(source, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        let script = String::from_utf8(result.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let output = process::Command::new(shell)
+                .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
+                .env_remove("BASH_ENV")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(
+                output.stdout,
+                b"[1,2]\n20\n[\"a'b\",\"a\\\"b\",\"back\\\\slash\"]\n"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn erased_nullable_local_initializers_remain_scalar() {
+        let source = r#"declare next: number | null = null
+echo "[$next]"
+next=5
+echo "[$next]"
+declare last: number | null = ""
+set -- "${last[@]}"
+printf '[%s] %s\n' "$last" "$#"
+"#;
+        let result = compile(source, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        let script = String::from_utf8(result.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let output = process::Command::new(shell)
+                .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
+                .env_remove("BASH_ENV")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(output.stdout, b"[]\n[5]\n[] 1\n");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn erased_literal_json_arrays_of_alias_types_are_checked() {
+        let source = r#"type Host = "web1" | "db1"
+type Hosts = Host[]
+declare hosts: Hosts = '["web1", "db1"]'
+printf '%s\n' "${hosts[*]}"
+"#;
+        let result = compile(source, ERASE);
+        assert!(result.status.success(), "{result:?}");
+        let script = String::from_utf8(result.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let output = process::Command::new(shell)
+                .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
+                .env_remove("BASH_ENV")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(output.stdout, b"web1 db1\n");
+        }
+        for invalid in [
+            "declare hosts: string[] = '[a]'\n",
+            "declare hosts: string[] = '[\"$HOME\"]'\n",
+            "declare hosts: number[] = '[01]'\n",
+        ] {
+            assert!(!compile(invalid, ERASE).status.success(), "{invalid}");
+        }
+    }
 }
