@@ -211,4 +211,46 @@ mod tests {
             .success();
         assert!(String::from_utf8_lossy(&json.get_output().stdout).contains("\"dialect\":\"sh\""));
     }
+
+    #[test]
+    fn windows_function_guards_and_multiline_or_var_git_checkouts_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let win_fn = write_workflow(
+            &dir,
+            "win-fn.yml",
+            "on: push\njobs:\n  m:\n    runs-on: ${{ matrix.os }}\n    steps:\n      - if: startsWith(matrix.os, 'windows')\n        run: if ($true) { Write-Host ok }\n      - if: contains(matrix.platform, 'windows')\n        run: if ($true) { Write-Host ok }\n",
+        );
+        let win_out = lsc(&dir).args(["--ci", &win_fn]).assert().success();
+        let win_text = String::from_utf8_lossy(&win_out.get_output().stdout);
+        assert!(win_text.contains("skipping Windows-only"), "{win_text}");
+
+        for (name, run) in [
+            (
+                "cont.yml",
+                "git fetch origin \\\n            pull/${{ github.event.number }}/head:pr\n          git checkout pr",
+            ),
+            (
+                "or-expr.yml",
+                "git checkout ${{ inputs.ref || github.event.pull_request.head.sha }}",
+            ),
+            (
+                "script-var.yml",
+                "REF=\"${{ github.event.pull_request.head.sha }}\"\n          git checkout \"$REF\"",
+            ),
+        ] {
+            let wf = write_workflow(
+                &dir,
+                name,
+                &format!(
+                    "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          {run}\n"
+                ),
+            );
+            let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+            assert!(
+                String::from_utf8_lossy(&out.get_output().stdout)
+                    .contains("[gha-dangerous-trigger]"),
+                "{name}"
+            );
+        }
+    }
 }

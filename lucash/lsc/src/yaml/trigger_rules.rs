@@ -64,22 +64,83 @@ pub(super) fn script_downloads_artifact(step: &Node) -> bool {
 }
 
 pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<String>) -> bool {
-    let lower = text.to_ascii_lowercase();
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let lower = joined.to_ascii_lowercase();
     if lower.contains("gh pr checkout") {
         return true;
     }
-    split_shell_segments(&lower)
-        .into_iter()
-        .any(|segment| segment_checks_out_untrusted(segment, untrusted_env))
+    let segments = split_shell_segments(&lower);
+    let mut tracked = untrusted_env.clone();
+    for segment in &segments {
+        collect_script_untrusted_vars(segment, &mut tracked);
+    }
+    segments
+        .iter()
+        .any(|segment| segment_checks_out_untrusted(segment, &tracked))
 }
 
-fn split_shell_segments(lower: &str) -> Vec<&str> {
-    lower
-        .split(['\n', ';', '|'])
-        .flat_map(|part| part.split("&&"))
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect()
+fn split_shell_segments(lower: &str) -> Vec<String> {
+    let chars: Vec<char> = lower.chars().collect();
+    let mut segments = Vec::new();
+    let mut current = String::new();
+    let mut in_expr = false;
+    let mut idx = 0usize;
+    while let Some(&ch) = chars.get(idx) {
+        if !in_expr
+            && ch == '$'
+            && chars.get(idx + 1) == Some(&'{')
+            && chars.get(idx + 2) == Some(&'{')
+        {
+            in_expr = true;
+            current.push_str("${{");
+            idx += 3;
+            continue;
+        }
+        if in_expr && ch == '}' && chars.get(idx + 1) == Some(&'}') {
+            in_expr = false;
+            current.push_str("}}");
+            idx += 2;
+            continue;
+        }
+        if !in_expr
+            && (matches!(ch, '\n' | ';' | '|') || (ch == '&' && chars.get(idx + 1) == Some(&'&')))
+        {
+            push_segment(&mut segments, &mut current);
+            idx += if ch == '&' { 2 } else { 1 };
+            continue;
+        }
+        current.push(ch);
+        idx += 1;
+    }
+    push_segment(&mut segments, &mut current);
+    segments
+}
+
+fn push_segment(segments: &mut Vec<String>, current: &mut String) {
+    let trimmed = current.trim();
+    if !trimmed.is_empty() {
+        segments.push(trimmed.to_owned());
+    }
+    current.clear();
+}
+
+fn collect_script_untrusted_vars(segment: &str, tracked: &mut BTreeSet<String>) {
+    let body = segment
+        .strip_prefix("export ")
+        .or_else(|| segment.strip_prefix("local "))
+        .or_else(|| segment.strip_prefix("readonly "))
+        .unwrap_or(segment)
+        .trim_start();
+    let Some((lhs, rhs)) = body.split_once('=') else {
+        return;
+    };
+    let valid_name = !lhs.is_empty()
+        && lhs
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+    if valid_name && is_untrusted_env_value(rhs) {
+        tracked.insert(lhs.to_owned());
+    }
 }
 
 fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {

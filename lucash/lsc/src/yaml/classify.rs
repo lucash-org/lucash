@@ -90,7 +90,7 @@ pub(super) fn is_windows_only_condition(condition: Option<&str>) -> bool {
 }
 
 fn is_windows_term(term: &str) -> bool {
-    let inner = term.trim_matches(|ch| ch == '(' || ch == ')');
+    let inner = strip_outer_parens(term);
     matches!(
         inner,
         "runner.os=='windows'"
@@ -106,6 +106,34 @@ fn is_windows_term(term: &str) -> bool {
         .or_else(|| inner.strip_prefix("matrix.platform=='windows"))
         .or_else(|| inner.strip_prefix("matrix.target.os=='windows"))
         .is_some_and(|rest| rest.ends_with('\'') && !rest.contains("=="))
+}
+
+fn strip_outer_parens(mut text: &str) -> &str {
+    while let Some(inner) = text
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        if !has_balanced_parens(inner) {
+            break;
+        }
+        text = inner;
+    }
+    text
+}
+
+fn has_balanced_parens(text: &str) -> bool {
+    let mut depth = 0usize;
+    for ch in text.chars() {
+        if ch == '(' {
+            depth = depth.saturating_add(1);
+        } else if ch == ')' {
+            let Some(next) = depth.checked_sub(1) else {
+                return false;
+            };
+            depth = next;
+        }
+    }
+    depth == 0
 }
 
 /// Infers the default GitHub Actions shell when `shell:` is omitted in a workflow job.
