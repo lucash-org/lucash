@@ -251,7 +251,11 @@ preconditions over string parameters and literals remain explicit guards and
 stop the script with status 2 when violated. Standard Lucash shebangs become
 `#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten.
 
-Runtime type metadata is not carried into Bash, and the compiler is not a
+At generated bindings, a Bash guard refuses an existing attributed variable
+(such as an integer, array, exported name, or nameref) rather than reinterpreting
+text or writing through an indirect name. Status-sensitive declaration values
+are rejected because this guard changes the preceding command status. Runtime
+type metadata is not carried into Bash, and the compiler is not a
 proof of arbitrary shell behavior. The initial subset rejects forms needing
 dynamic type conversion or validation (including numeric parameters and
 mutable typed numeric or array declarations), other contracts including

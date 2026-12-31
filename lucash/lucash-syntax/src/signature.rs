@@ -153,14 +153,30 @@ impl Signature<'_> {
             .parameters
             .iter()
             .zip(1..)
-            .any(|(parameter, position)| parameter.to_check(self.name, position).is_some())
+            .any(|(parameter, position)| {
+                parameter.to_check(self.name, position).is_some()
+                    || parameter
+                        .default()
+                        .is_some_and(crate::portable_values::reads_status)
+            })
         {
             return None;
         }
+        let guards = self
+            .parameters
+            .iter()
+            .map(|parameter| crate::portable_values::attribute_guard(parameter.name))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let guards = if guards.is_empty() {
+            String::new()
+        } else {
+            format!("{guards}; ")
+        };
         let bindings = self.bindings();
         Some(format!(
-            "{}function {} {{ {}{}",
-            self.indent, self.name, bindings, self.body
+            "{}function {} {{ {guards}{bindings}{}",
+            self.indent, self.name, self.body
         ))
     }
 

@@ -107,6 +107,7 @@ printf '%s\n' "$half" "$negative" "$wide"
             "import { thing } from \"./module.lsh\"\n",
             "var values: string[] = [\"a\"]\n",
             "local count: number = 1\n",
+            "declare status: string = \"$?\"\n",
             "if (true) {\n  echo hello\n}\n",
             "printf '%s' \"${value@J}\"\n",
         ] {
@@ -125,6 +126,25 @@ printf '%s\n' "$half" "$negative" "$wide"
         let script = String::from_utf8(output.stdout).unwrap();
         assert!(script.contains("# comment"));
         assert_eq!(bash(&script, "").stdout, b"a b\n");
+    }
+
+    #[test]
+    fn attributed_names_fail_closed_instead_of_evaluating_text_as_arithmetic() {
+        for declaration in [
+            "const name: string = \"1+2\"",
+            "declare name: string = \"1+2\"",
+        ] {
+            let source = format!("declare -i name=0\n{declaration}\nprintf '%s\\n' \"$name\"\n");
+            let output = compile(&source, &[]);
+            assert!(output.status.success(), "{output:?}");
+            let script = String::from_utf8(output.stdout).unwrap();
+            let executed = bash(&script, "");
+            assert_eq!(executed.status.code(), Some(2), "{executed:?}");
+            assert_eq!(executed.stdout, b"");
+            assert!(
+                String::from_utf8_lossy(&executed.stderr).contains("unsupported shell attributes")
+            );
+        }
     }
 
     #[test]

@@ -26,6 +26,11 @@ impl Declaration<'_> {
     /// declare creates a local inside a function and a global at script scope.
     pub(crate) fn portable_bash(&self) -> Option<String> {
         let expression = crate::expression::parse(self.expression).ok()?;
+        if matches!(expression, crate::expression::Expression::Template(_))
+            && crate::portable_values::reads_status(self.expression)
+        {
+            return None;
+        }
         let (array, value) =
             crate::portable_values::literal(&expression, self.type_text, self.keyword)?;
         let flags = match (self.keyword, array) {
@@ -34,10 +39,9 @@ impl Declaration<'_> {
             (_, false) => "",
             (_, true) => return None,
         };
-        Some(format!(
-            "{}declare {flags}{}={value}",
-            self.indent, self.name
-        ))
+        let command = format!("declare {flags}{}={value}", self.name);
+        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
+        Some(format!("{}{guarded}", self.indent))
     }
 
     /// Returns the bash line that calls the declare builtin.

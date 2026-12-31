@@ -101,3 +101,37 @@ fn number(expression: &Expression, depth: usize) -> Option<String> {
     };
     Some(value)
 }
+
+/// Refuse an attributed Bash variable rather than accidentally interpreting a
+/// text value as arithmetic, indexing an inherited array, or following a
+/// nameref. An ordinary scalar or a new name is safe.
+pub fn attribute_guard(name: &str) -> String {
+    let message = single_quoted(&format!(
+        "Bash target: {name} has unsupported shell attributes"
+    ));
+    format!(
+        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in ''|'declare -- '*) ;; *) builtin printf '%s\\n' {message} >&2; exit 2;; esac"
+    )
+}
+
+/// A guarded declaration remains a single shell command in pipelines and
+/// AND/OR lists.
+pub fn guarded_declaration(name: &str, command: &str) -> String {
+    let guard = attribute_guard(name);
+    format!("{{ {guard}; {command}; }}")
+}
+
+/// A generated guard changes preceding-command state. Do not lower values
+/// that directly refer to that state.
+pub fn reads_status(text: &str) -> bool {
+    [
+        "$?",
+        "${?}",
+        "PIPESTATUS",
+        "BASH_COMMAND",
+        "BASH_LINENO",
+        "LINENO",
+    ]
+    .iter()
+    .any(|name| text.contains(name))
+}
