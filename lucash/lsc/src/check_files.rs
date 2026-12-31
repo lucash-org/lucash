@@ -53,3 +53,42 @@ fn check_file(
         solver,
     )
 }
+
+/// Emit a complete script only after source checking and lowering succeed.
+/// All diagnostics go to stderr.
+pub fn compile(options: &options::Options, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
+    let Some(path) = options.paths.first() else {
+        return 2;
+    };
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            let _ = writeln!(errors, "lsc: cannot read {path}: {error}");
+            return 1;
+        }
+    };
+    let mut solver = verify_solver::Solver::default();
+    let diagnostics = check_file(&options.check, path, &source, &mut solver);
+    let failed = diagnostics.iter().any(Diagnostic::is_error);
+    for diagnostic in diagnostics {
+        let _ = writeln!(errors, "{diagnostic}");
+    }
+    if failed {
+        return 1;
+    }
+    let bash = match lucash_syntax::portable::transpile(&source) {
+        Ok(bash) => bash,
+        Err(error) => {
+            let _ = writeln!(errors, "{path}:{}: error: {}", error.line, error.message);
+            return 1;
+        }
+    };
+    if let Err(error) = crate::parse(&bash) {
+        let _ = writeln!(
+            errors,
+            "{path}: error: generated Bash could not be parsed: {error}"
+        );
+        return 1;
+    }
+    u8::from(output.write_all(bash.as_bytes()).is_err())
+}

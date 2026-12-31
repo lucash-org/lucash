@@ -3,7 +3,7 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --target bash [--verify] [--] FILE";
 
 /// What one run of `lsc` checks.
 pub struct Options {
@@ -22,6 +22,8 @@ pub enum Check {
 pub enum Action {
     /// Check the files of the options.
     Check(Options),
+    /// Type-check one file and emit standalone Bash.
+    Compile(Options),
     /// Print the usage line to standard output.
     Help,
     /// Print the version line to standard output.
@@ -40,6 +42,12 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-V" => return Ok(Action::Version),
             "--audit" => requested.audit = true,
+            "--target" => {
+                if words.next().map(String::as_str) != Some("bash") || requested.bash {
+                    return Err(String::from("lsc: --target accepts bash exactly once"));
+                }
+                requested.bash = true;
+            }
             "--verify" => requested.verify = true,
             "--strict" => requested.raise_floor(Level::Strict),
             "--strong" => requested.raise_floor(Level::Strong),
@@ -64,6 +72,7 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
 struct Requested {
     floor: Option<Level>,
     audit: bool,
+    bash: bool,
     verify: bool,
     paths: Vec<String>,
 }
@@ -77,6 +86,11 @@ impl Requested {
         if self.paths.is_empty() {
             return Err(String::from(USAGE));
         }
+        if self.bash && (self.audit || self.paths.len() != 1) {
+            return Err(String::from(
+                "lsc: --target bash requires exactly one file and cannot be combined with --audit",
+            ));
+        }
         let check = match (self.audit, self.verify, self.floor) {
             (true, false, None) => Check::Audit,
             (true, ..) => {
@@ -87,6 +101,11 @@ impl Requested {
             }
             (false, _, level) => {
                 let minimum = type_floor(environment_level, level)?;
+                let minimum = if self.bash {
+                    minimum.max(Level::Basic)
+                } else {
+                    minimum
+                };
                 if self.verify {
                     Check::Verify(minimum)
                 } else {
@@ -94,10 +113,15 @@ impl Requested {
                 }
             }
         };
-        Ok(Action::Check(Options {
+        let options = Options {
             check,
             paths: self.paths,
-        }))
+        };
+        Ok(if self.bash {
+            Action::Compile(options)
+        } else {
+            Action::Check(options)
+        })
     }
 }
 

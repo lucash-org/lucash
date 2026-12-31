@@ -146,6 +146,24 @@ impl Signature<'_> {
         )
     }
 
+    /// Emits the signature for a portable Bash function when it does not need
+    /// runtime argument conversion or signature metadata.
+    pub(crate) fn portable_bash(&self) -> Option<String> {
+        if self
+            .parameters
+            .iter()
+            .zip(1..)
+            .any(|(parameter, position)| parameter.to_check(self.name, position).is_some())
+        {
+            return None;
+        }
+        let bindings = self.bindings();
+        Some(format!(
+            "{}function {} {{ {}{}",
+            self.indent, self.name, bindings, self.body
+        ))
+    }
+
     /// Returns the call that records the parameters of the function when its
     /// definition runs, in the file, the `eval`, or the prompt that defines
     /// it: the name, then the name, the type, the kind, and the default text

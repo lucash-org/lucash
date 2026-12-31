@@ -22,6 +22,24 @@ impl Declaration<'_> {
         self.type_text
     }
 
+    /// The ordinary Bash declaration for a subset of literal values. Bash's
+    /// declare creates a local inside a function and a global at script scope.
+    pub(crate) fn portable_bash(&self) -> Option<String> {
+        let expression = crate::expression::parse(self.expression).ok()?;
+        let (array, value) =
+            crate::portable_values::literal(&expression, self.type_text, self.keyword)?;
+        let flags = match (self.keyword, array) {
+            ("const", true) => "-ar ",
+            ("const", false) => "-r ",
+            (_, false) => "",
+            (_, true) => return None,
+        };
+        Some(format!(
+            "{}declare {flags}{}={value}",
+            self.indent, self.name
+        ))
+    }
+
     /// Returns the bash line that calls the declare builtin.
     pub fn to_bash(&self) -> String {
         format!(

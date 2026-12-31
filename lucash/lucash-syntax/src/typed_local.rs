@@ -60,6 +60,21 @@ impl TypedLocal<'_> {
         format!("{}{command}; {}", self.indent, self.type_call())
     }
 
+    /// The ordinary Bash declaration, when no value conversion is necessary.
+    pub(crate) fn portable_bash(&self) -> Option<String> {
+        if self.type_text != "string"
+            || self
+                .value
+                .is_some_and(|value| value.starts_with('(') || !is_one_word(value))
+        {
+            return None;
+        }
+        Some(self.value.map_or_else(
+            || format!("{}{} {}", self.indent, self.keyword, self.name),
+            |value| format!("{}{} {}={value}", self.indent, self.keyword, self.name),
+        ))
+    }
+
     fn type_call(&self) -> String {
         format!(
             "__lucash_type {} {} {} \"${{BASH_SOURCE[0]:-$0}}\" \"$LINENO\"",
