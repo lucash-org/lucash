@@ -69,8 +69,8 @@ released 0.10.0 checker does not have these new CLI modes.
   actions invoked after an untrusted checkout are not modeled; for full
   workflow permissions, OIDC, and action SHA-pinning audits, pair this action
   with `zizmor`. Note: `scan-yaml: "true"` requires an `lsc` release
-  supporting `--extract-yaml` (newer than `v0.11.0`) or `version: source`;
-  pinned `v0.11.0` users can set `scan-yaml: "false"`.
+  supporting `--extract-yaml` or `version: source`; older pinned releases
+  without `--extract-yaml` can set `scan-yaml: "false"`.
 - `lsc --ci` audits Bash hazards and type-checks original source with a
   minimum of basic (including explicit `# typed: off` files). It audits
   Lucash forms through the existing Bash lowering; on rewritten lines,

@@ -45,6 +45,23 @@ pub(super) fn is_workflow_path(path: &str) -> bool {
     rest.is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }
 
+/// Builds the extraction result for an empty YAML file.
+pub(super) fn empty_document(file: &str) -> super::context::Extraction {
+    if is_workflow_path(file) {
+        let diag = crate::Diagnostic::in_file(file, "invalid YAML: empty workflow file".to_owned());
+        return super::context::Extraction {
+            scripts: Vec::new(),
+            diagnostics: vec![diag.clone()],
+            fatal_error: Some(diag),
+        };
+    }
+    super::context::Extraction {
+        scripts: Vec::new(),
+        diagnostics: Vec::new(),
+        fatal_error: None,
+    }
+}
+
 fn is_composite(root: &Node) -> bool {
     root.get("runs")
         .and_then(|runs| runs.get("using"))

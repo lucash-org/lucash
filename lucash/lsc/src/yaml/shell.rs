@@ -92,17 +92,16 @@ fn resolve_custom(spec: &str) -> Resolution {
     if spec.contains("${{") {
         return Resolution::Unsupported(spec.to_owned());
     }
-    let Some(words) = shebang::unwrap_command(spec) else {
+    let Some(words) = unwrap_shell_words(spec) else {
         return Resolution::Invalid(format!("cannot parse shell template `{spec}`"));
     };
-    let words = strip_command_wrappers(&words);
     let Some(first) = words.first() else {
         return Resolution::Invalid(format!("cannot identify interpreter in `{spec}`"));
     };
     let raw_name = first.rsplit(['/', '\\']).next().unwrap_or(first.as_str());
     let lower = raw_name.to_ascii_lowercase();
     let name = lower.strip_suffix(".exe").unwrap_or(lower.as_str());
-    let errexit = if has_errexit_flag(words) {
+    let errexit = if has_errexit_flag(&words) {
         Errexit::DefaultOn
     } else {
         Errexit::Custom
@@ -118,6 +117,25 @@ fn resolve_custom(spec: &str) -> Resolution {
         },
         _ => Resolution::Unsupported(raw_name.to_owned()),
     }
+}
+
+fn unwrap_shell_words(spec: &str) -> Option<Vec<String>> {
+    let mut words = shebang::unwrap_command(spec)?;
+    for _ in 0..8 {
+        let stripped = strip_command_wrappers(&words).to_vec();
+        if stripped.len() == words.len() {
+            break;
+        }
+        let joined = stripped
+            .iter()
+            .map(|word| {
+                shlex::try_quote(word).map_or_else(|_| word.clone(), std::borrow::Cow::into_owned)
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        words = shebang::unwrap_command(&joined).unwrap_or(stripped);
+    }
+    Some(words)
 }
 
 fn strip_command_wrappers(words: &[String]) -> &[String] {
@@ -154,13 +172,18 @@ fn skip_wrapper_flags(mut words: &[String]) -> &[String] {
 }
 
 fn has_errexit_flag(words: &[String]) -> bool {
-    words.iter().skip(1).any(|arg| {
+    let short_e = words.iter().skip(1).any(|arg| {
         arg == "-e"
             || (arg.starts_with('-')
                 && !arg.starts_with("--")
                 && arg.chars().skip(1).all(|ch| ch.is_ascii_alphabetic())
                 && arg.contains('e'))
-    })
+    });
+    let opt_errexit = words.windows(2).any(|pair| {
+        pair.first().map(String::as_str) == Some("-o")
+            && pair.get(1).map(String::as_str) == Some("errexit")
+    });
+    short_e || opt_errexit
 }
 
 /// Infers the default GitHub Actions shell when `shell:` is omitted in a workflow job.

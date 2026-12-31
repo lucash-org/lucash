@@ -49,9 +49,12 @@ def shellcheck_dialect(root, relative, dialect):
     return dialect
 
 
+SCRUBBED_CONST_CODES = {2043, 2050, 2078, 2157, 2170, 2193, 2194}
+
+
 def ignore_yaml_shellcheck(item, env_names, scrubbed_lines):
     code = item["code"]
-    if code == 2050 and scrubbed_lines and item["line"] in scrubbed_lines:
+    if code in SCRUBBED_CONST_CODES and scrubbed_lines and item["line"] in scrubbed_lines:
         return True
     if code == 2154 and env_names:
         match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*) is referenced but not assigned\b", item["message"])

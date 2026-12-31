@@ -69,6 +69,18 @@ impl Node {
             })
     }
 
+    pub(super) fn get_ci(&self, key: &str) -> Option<&Self> {
+        self.as_map()?
+            .iter()
+            .rev()
+            .find_map(|(entry_key, entry_val)| {
+                entry_key
+                    .as_str()
+                    .filter(|name| name.eq_ignore_ascii_case(key))
+                    .map(|_| entry_val.as_ref())
+            })
+    }
+
     pub(super) fn line(&self) -> usize {
         self.span.start.line().max(1)
     }

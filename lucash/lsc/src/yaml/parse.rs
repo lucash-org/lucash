@@ -1,9 +1,6 @@
 //! Bounded, span-preserving YAML 1.2 loader built on `saphyr-parser`.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    rc::Rc,
-};
+use std::{collections::BTreeMap, rc::Rc};
 
 use saphyr_parser::{Event, Marker, Parser, ScalarStyle, Span};
 
@@ -14,6 +11,7 @@ const MAX_EVENTS: usize = 200_000;
 const MAX_LOGICAL_NODES: usize = 65_536;
 const MAX_ALIAS_EXPANSIONS: usize = 512;
 const MAX_FLOW_RETRIES: usize = 64;
+const MAX_INDENT_PER_LINE: usize = 16;
 
 enum Frame {
     Sequence {
@@ -55,14 +53,14 @@ pub(super) fn parse(source: &str) -> Result<Option<Rc<Node>>, ParseError> {
         return Err(initial_error);
     }
     let mut patched = source.to_owned();
-    let mut retried = BTreeSet::new();
+    let mut retried: BTreeMap<usize, usize> = BTreeMap::new();
     let mut current_error = initial_error;
     for _ in 0..MAX_FLOW_RETRIES {
-        if !retried.insert(current_error.line)
-            || !indent_flow_closer(&mut patched, current_error.line)
-        {
+        let count = retried.entry(current_error.line).or_insert(0);
+        if *count >= MAX_INDENT_PER_LINE || !indent_flow_closer(&mut patched, current_error.line) {
             return Err(current_error);
         }
+        *count = count.saturating_add(1);
         match parse_once(&patched) {
             Ok(node) => return Ok(node),
             Err(next_error) if is_flow_indent_error(&next_error) => current_error = next_error,

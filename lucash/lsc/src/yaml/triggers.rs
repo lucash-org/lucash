@@ -1,6 +1,15 @@
 //! High-signal dangerous trigger checks for GitHub Actions workflows.
 
-use super::parse::Node;
+use std::collections::BTreeSet;
+
+use super::{
+    parse::Node,
+    trigger_rules::{
+        has_external_run_target, is_action, is_untrusted_ref, is_untrusted_repository,
+        run_checks_out_untrusted, run_downloads_artifact, script_downloads_artifact,
+        untrusted_env_vars,
+    },
+};
 use crate::Diagnostic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,9 +48,10 @@ pub(super) fn check(file: &str, root: &Node) -> Vec<Diagnostic> {
     let Some(jobs) = root.get("jobs").and_then(Node::as_map) else {
         return Vec::new();
     };
+    let workflow_env = untrusted_env_vars(root.get("env"));
     let mut diagnostics = Vec::new();
     for (_, job) in jobs {
-        let mut checker = JobChecker::new(file, risk, &mut diagnostics);
+        let mut checker = JobChecker::new(file, risk, &workflow_env, &mut diagnostics);
         checker.check_job(job);
     }
     diagnostics
@@ -87,6 +97,7 @@ fn mark_trigger(name: &str, has_prt: &mut bool, has_wrun: &mut bool) {
 struct JobChecker<'ctx> {
     file: &'ctx str,
     risk: TriggerRisk,
+    workflow_env: &'ctx BTreeSet<String>,
     diagnostics: &'ctx mut Vec<Diagnostic>,
     untrusted_checkout: Option<(usize, usize)>,
     untrusted_artifact: Option<(usize, usize)>,
@@ -98,11 +109,13 @@ impl<'ctx> JobChecker<'ctx> {
     const fn new(
         file: &'ctx str,
         risk: TriggerRisk,
+        workflow_env: &'ctx BTreeSet<String>,
         diagnostics: &'ctx mut Vec<Diagnostic>,
     ) -> Self {
         Self {
             file,
             risk,
+            workflow_env,
             diagnostics,
             untrusted_checkout: None,
             untrusted_artifact: None,
@@ -115,6 +128,8 @@ impl<'ctx> JobChecker<'ctx> {
         let Some(steps) = job.get("steps").and_then(Node::as_seq) else {
             return;
         };
+        let mut job_env = self.workflow_env.clone();
+        job_env.extend(untrusted_env_vars(job.get("env")));
         for step in steps {
             if let Some(uses_node) = step.get("uses")
                 && let Some(uses) = uses_node.as_str()
@@ -122,7 +137,7 @@ impl<'ctx> JobChecker<'ctx> {
                 self.inspect_uses(step, uses_node, uses.trim());
             }
             if let Some(run_node) = step.get("run") {
-                self.inspect_run(run_node);
+                self.inspect_run(step, run_node, &job_env);
             }
         }
     }
@@ -153,6 +168,7 @@ impl<'ctx> JobChecker<'ctx> {
                 "[gha-dangerous-trigger] `{}` checks out an untrusted ref and then runs local action `{uses}` in a privileged context",
                 self.risk.label()
             ));
+            self.report_artifact();
         }
     }
 
@@ -160,22 +176,24 @@ impl<'ctx> JobChecker<'ctx> {
         let Some(with) = step.get("with") else {
             return;
         };
-        if let Some(ref_node) = with.get("ref")
+        if let Some(ref_node) = with.get_ci("ref")
             && ref_node.as_str().is_some_and(is_untrusted_ref)
         {
             self.untrusted_checkout = Some((ref_node.line(), ref_node.column()));
             return;
         }
-        if let Some(repo_node) = with.get("repository")
+        if let Some(repo_node) = with.get_ci("repository")
             && repo_node.as_str().is_some_and(is_untrusted_repository)
         {
             self.untrusted_checkout = Some((repo_node.line(), repo_node.column()));
         }
     }
 
-    fn inspect_run(&mut self, run_node: &Node) {
+    fn inspect_run(&mut self, step: &Node, run_node: &Node, job_env: &BTreeSet<String>) {
         if let Some(text) = run_node.as_str() {
-            if self.untrusted_checkout.is_none() && run_checks_out_untrusted(text) {
+            let mut step_env = job_env.clone();
+            step_env.extend(untrusted_env_vars(step.get("env")));
+            if self.untrusted_checkout.is_none() && run_checks_out_untrusted(text, &step_env) {
                 self.untrusted_checkout = Some((run_node.line(), run_node.column()));
             }
             if self.risk.has_workflow_run()
@@ -207,90 +225,9 @@ impl<'ctx> JobChecker<'ctx> {
             && !self.reported_artifact
         {
             self.reported_artifact = true;
-            let message = "[gha-dangerous-trigger] `workflow_run` downloads artifacts from an untrusted workflow and executes `run:` in a privileged context".to_owned();
+            let message = "[gha-dangerous-trigger] `workflow_run` downloads artifacts from an untrusted workflow and executes commands or a local action in a privileged context".to_owned();
             self.diagnostics
                 .push(Diagnostic::at(self.file, line, col, message));
         }
     }
-}
-
-fn is_action(lower: &str, name: &str) -> bool {
-    lower == name || lower.starts_with(&format!("{name}@"))
-}
-
-fn has_external_run_target(step: &Node) -> bool {
-    step.get("with").is_some_and(|with| {
-        with.get("run-id").is_some()
-            || with.get("run_id").is_some()
-            || with.get("workflow").is_some()
-    })
-}
-
-fn script_downloads_artifact(step: &Node) -> bool {
-    step.get("with")
-        .and_then(|with| with.get("script"))
-        .and_then(Node::as_str)
-        .is_some_and(|script| script.to_ascii_lowercase().contains("downloadartifact"))
-}
-
-fn run_checks_out_untrusted(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.contains("gh pr checkout")
-        || (lower.contains("git fetch") && lower.contains("pull/"))
-        || (lower.contains("git checkout")
-            && (lower.contains("pull_request.head")
-                || lower.contains("head_ref")
-                || lower.contains("workflow_run.head")
-                || lower.contains("fetch_head")))
-}
-
-fn run_downloads_artifact(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.contains("gh run download") || (lower.contains("gh api") && lower.contains("/artifacts"))
-}
-
-fn expr_inner(lower: &str) -> Option<&str> {
-    lower
-        .trim()
-        .strip_prefix("${{")
-        .and_then(|rest| rest.strip_suffix("}}"))
-        .map(str::trim)
-}
-
-fn is_untrusted_ref(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("pull_request.head")
-        || lower.contains("github.head_ref")
-        || lower.contains("refs/pull/")
-        || lower.contains("workflow_run.head")
-    {
-        return true;
-    }
-    if !lower.contains("${{") {
-        return false;
-    }
-    !matches!(
-        expr_inner(&lower),
-        Some(
-            "github.base_ref"
-                | "github.event.pull_request.base.sha"
-                | "github.event.pull_request.base.ref"
-                | "github.event.repository.default_branch"
-                | "github.sha"
-                | "github.ref"
-                | "github.ref_name"
-        )
-    )
-}
-
-fn is_untrusted_repository(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("pull_request.head") || lower.contains("workflow_run.head") {
-        return true;
-    }
-    lower.contains("${{")
-        && !matches!(
-            expr_inner(&lower),
-            Some("github.repository" | "github.event.repository.full_name")
-        )
 }

@@ -15,15 +15,19 @@ pub(super) struct LineMap {
 }
 
 impl LineMap {
-    /// Builds a line map for a YAML scalar holding an embedded script.
-    pub(super) fn build(yaml_source: &str, value: &str, style: ScalarStyle, span: Span) -> Self {
-        let yaml_lines: Vec<&str> = yaml_source
+    /// Splits YAML source text once into CR-stripped lines for reuse across steps.
+    pub(super) fn split_yaml_lines(yaml_source: &str) -> Vec<&str> {
+        yaml_source
             .split('\n')
             .map(|line| line.strip_suffix('\r').unwrap_or(line))
-            .collect();
+            .collect()
+    }
+
+    /// Builds a line map for a YAML scalar holding an embedded script.
+    pub(super) fn build(yaml_lines: &[&str], value: &str, style: ScalarStyle, span: Span) -> Self {
         let script_lines = split_script_lines(value);
         match style {
-            ScalarStyle::Literal => build_literal(&yaml_lines, &script_lines, span),
+            ScalarStyle::Literal => build_literal(yaml_lines, &script_lines, span),
             ScalarStyle::Plain
                 if span.start.line() == span.end.line() && script_lines.len() == 1 =>
             {
@@ -35,7 +39,7 @@ impl LineMap {
             ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted
                 if span.start.line() == span.end.line() && script_lines.len() == 1 =>
             {
-                let offset = single_line_quoted_offset(&yaml_lines, value, span);
+                let offset = single_line_quoted_offset(yaml_lines, value, span);
                 Self {
                     lines: vec![span.start.line().max(1)],
                     column_offsets: vec![offset],
@@ -45,7 +49,7 @@ impl LineMap {
             | ScalarStyle::Plain
             | ScalarStyle::SingleQuoted
             | ScalarStyle::DoubleQuoted => {
-                build_approximate(&yaml_lines, &script_lines, style, span)
+                build_approximate(yaml_lines, &script_lines, style, span)
             }
         }
     }

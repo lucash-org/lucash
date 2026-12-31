@@ -102,13 +102,18 @@ pub(super) fn safe_matrix_keys(job: &Node) -> BTreeSet<String> {
     let mut unsafe_keys = BTreeSet::new();
     for (key_node, val_node) in matrix {
         let Some(key) = key_node.as_str() else {
-            continue;
+            return BTreeSet::new();
         };
+        if key.contains("${{") {
+            return BTreeSet::new();
+        }
         if key == "exclude" {
             continue;
         }
         if key == "include" {
-            inspect_include(val_node, &mut safe, &mut unsafe_keys);
+            if !inspect_include(val_node, &mut safe, &mut unsafe_keys) {
+                return BTreeSet::new();
+            }
             continue;
         }
         inspect_axis(key, val_node, &mut safe, &mut unsafe_keys);
@@ -146,19 +151,21 @@ fn inspect_include(
     include_node: &Node,
     safe: &mut BTreeSet<String>,
     unsafe_keys: &mut BTreeSet<String>,
-) {
+) -> bool {
     let Some(items) = include_node.as_seq() else {
-        safe.clear();
-        return;
+        return false;
     };
     for item in items {
         let Some(entries) = item.as_map() else {
-            continue;
+            return false;
         };
         for (key_node, val_node) in entries {
             let Some(key) = key_node.as_str() else {
-                continue;
+                return false;
             };
+            if key.contains("${{") {
+                return false;
+            }
             let lower = key.to_ascii_lowercase();
             if val_node.as_str().is_some_and(is_static_safe_value) {
                 safe.insert(lower);
@@ -167,6 +174,7 @@ fn inspect_include(
             }
         }
     }
+    true
 }
 
 /// Reads a `defaults.run.<field>` scalar string from a workflow or job node.

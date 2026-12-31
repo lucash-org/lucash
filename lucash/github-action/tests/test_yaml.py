@@ -137,6 +137,32 @@ class YamlActionTests(unittest.TestCase):
         self.assertIn("ShellCheck skipped: Lucash-only dialect in embedded YAML script", result.stdout)
         self.assertIn("ShellCheck checked 1", result.stdout)
 
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_shellcheck_suppresses_constant_expr_false_positives_on_safe_expressions(self):
+        self.file(
+            ".github/workflows/safe-sc.yml",
+            (
+                "on: push\n"
+                "jobs:\n"
+                "  check:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    strategy:\n"
+                "      matrix:\n"
+                "        os: [ubuntu-latest]\n"
+                "        target: [x86_64]\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          case \"${{ matrix.os }}\" in ubuntu*) echo ok ;; esac\n"
+                "          if [ ${{ github.run_number }} -gt 5 ]; then echo ok; fi\n"
+                "          if [ -n \"${{ matrix.os }}\" ]; then echo ok; fi\n"
+                "          if [[ \"${{ matrix.os }}\" == ubuntu* ]]; then echo ok; fi\n"
+                "          if [ \"${{ matrix.os }}\" ]; then echo ok; fi\n"
+                "          for target in ${{ matrix.target }}; do echo \"$target\"; done\n"
+            ),
+        )
+        result = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(0, result.returncode, result.stdout)
+
     def test_install_requires_extract_yaml_only_when_scan_yaml_enabled(self):
         fake = self.root / "fake-lsc"
         fake.write_text("#!/bin/sh\necho 'usage: lsc --ci --dialect'\n")

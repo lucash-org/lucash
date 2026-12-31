@@ -20,7 +20,7 @@ const MAX_EXTRACTED_BYTES: usize = 16 * 1024 * 1024;
 pub(super) fn extract(file: &str, source: &str) -> Extraction {
     let root = match parse::parse(source) {
         Ok(Some(node)) => node,
-        Ok(None) => return empty_document(file),
+        Ok(None) => return classify::empty_document(file),
         Err(error) => {
             let diag = Diagnostic::at(file, error.line, error.column, error.message);
             return Extraction {
@@ -32,11 +32,13 @@ pub(super) fn extract(file: &str, source: &str) -> Extraction {
     };
     let mut state = Extractor {
         file,
-        source,
+        yaml_lines: LineMap::split_yaml_lines(source),
         scripts: Vec::new(),
         diagnostics: Vec::new(),
         fatal_error: None,
+        run_steps: 0,
         total_bytes: 0,
+        limit_hit: false,
     };
     match classify::classify(file, &root) {
         TargetKind::Workflow => state.extract_workflow(&root),
@@ -58,29 +60,15 @@ pub(super) fn extract(file: &str, source: &str) -> Extraction {
     }
 }
 
-fn empty_document(file: &str) -> Extraction {
-    if classify::is_workflow_path(file) {
-        let diag = Diagnostic::in_file(file, "invalid YAML: empty workflow file".to_owned());
-        return Extraction {
-            scripts: Vec::new(),
-            diagnostics: vec![diag.clone()],
-            fatal_error: Some(diag),
-        };
-    }
-    Extraction {
-        scripts: Vec::new(),
-        diagnostics: Vec::new(),
-        fatal_error: None,
-    }
-}
-
 struct Extractor<'src> {
     file: &'src str,
-    source: &'src str,
+    yaml_lines: Vec<&'src str>,
     scripts: Vec<ExtractedScript>,
     diagnostics: Vec<Diagnostic>,
     fatal_error: Option<Diagnostic>,
+    run_steps: usize,
     total_bytes: usize,
+    limit_hit: bool,
 }
 
 struct WorkflowDefaults<'node> {
@@ -182,6 +170,9 @@ impl Extractor<'_> {
     }
 
     fn extract_step(&mut self, step: &Node, defaults: &StepDefaults<'_>) {
+        if self.limit_hit {
+            return;
+        }
         let Some(run_node) = step.get("run") else {
             return;
         };
@@ -189,7 +180,10 @@ impl Extractor<'_> {
             self.error(run_node, "invalid YAML: `run` must be a string");
             return;
         };
-        let line_map = LineMap::build(self.source, raw_script, style, run_node.span);
+        if !self.check_limits(run_node, raw_script.len()) {
+            return;
+        }
+        let line_map = LineMap::build(&self.yaml_lines, raw_script, style, run_node.span);
         let scrubbed = expressions::scrub(raw_script, &defaults.safe_matrix);
         self.diagnostics.extend(context::injection_diagnostics(
             self.file, &scrubbed, &line_map,
@@ -197,9 +191,6 @@ impl Extractor<'_> {
         let Some((dialect, errexit)) = self.resolve_step_shell(step, run_node, defaults) else {
             return;
         };
-        if !self.check_limits(run_node, raw_script.len()) {
-            return;
-        }
         let mut env_names = defaults.env_names.clone();
         env_names.extend(context::collect_env(step.get("env")));
         let working_dir = self.resolve_working_dir(step, run_node, defaults);
@@ -237,15 +228,18 @@ impl Extractor<'_> {
     }
 
     fn check_limits(&mut self, run_node: &Node, byte_len: usize) -> bool {
-        if self.scripts.len() >= MAX_SCRIPTS {
+        if self.run_steps >= MAX_SCRIPTS {
+            self.limit_hit = true;
             self.error(
                 run_node,
                 "YAML file exceeds maximum of 512 embedded scripts",
             );
             return false;
         }
+        self.run_steps = self.run_steps.saturating_add(1);
         self.total_bytes = self.total_bytes.saturating_add(byte_len);
         if self.total_bytes > MAX_EXTRACTED_BYTES {
+            self.limit_hit = true;
             self.error(run_node, "embedded YAML scripts exceed 16 MiB");
             return false;
         }

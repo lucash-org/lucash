@@ -17,6 +17,7 @@ mod remap;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod trigger_rules;
 mod triggers;
 
 /// Returns `true` if `path` has a `.yml` or `.yaml` extension.
@@ -74,7 +75,11 @@ fn check_extracted(
         packages: Mode::ReadOnly,
     };
     let raw = ci_check::check_with_env(&script, &extracted.env_names, solver);
+    let dynamic_dir = matches!(extracted.working_dir, context::WorkingDir::Dynamic);
     for diagnostic in raw {
+        if dynamic_dir && is_relative_import_error(&diagnostic) {
+            continue;
+        }
         findings.push(
             extracted
                 .line_map
@@ -82,6 +87,11 @@ fn check_extracted(
         );
     }
     findings
+}
+
+fn is_relative_import_error(diagnostic: &Diagnostic) -> bool {
+    let text = diagnostic.to_string();
+    text.contains("cannot import \"./") || text.contains("cannot import \"../")
 }
 
 fn script_path(yaml_path: &str, working_dir: &context::WorkingDir) -> PathBuf {

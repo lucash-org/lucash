@@ -34,6 +34,7 @@ pub(super) fn scrub(source: &str, safe_matrix: &BTreeSet<String>) -> Scrubbed {
         line: 1,
         column: 1,
         last_close,
+        no_more_expressions: false,
         safe_matrix,
         suppressed: &suppressed,
         output: String::with_capacity(source.len()),
@@ -95,6 +96,7 @@ struct Scanner<'src> {
     line: usize,
     column: usize,
     last_close: Option<usize>,
+    no_more_expressions: bool,
     safe_matrix: &'src BTreeSet<String>,
     suppressed: &'src BTreeSet<usize>,
     output: String,
@@ -105,7 +107,8 @@ struct Scanner<'src> {
 impl Scanner<'_> {
     fn run(&mut self) {
         while let Some(ch) = self.peek(0) {
-            if ch == '$'
+            if !self.no_more_expressions
+                && ch == '$'
                 && self.peek(1) == Some('{')
                 && self.peek(2) == Some('{')
                 && self.last_close.is_some_and(|end| self.index + 3 <= end)
@@ -129,6 +132,7 @@ impl Scanner<'_> {
             self.index = saved_index;
             self.line = start_line;
             self.column = start_col;
+            self.no_more_expressions = true;
             if let Some(ch) = self.advance() {
                 self.output.push(ch);
             }
@@ -148,7 +152,7 @@ impl Scanner<'_> {
             self.scrubbed_lines
                 .insert(start_line.saturating_add(offset));
             if offset < newlines {
-                self.output.push('\n');
+                self.output.push_str("\\\n");
             }
         }
     }
