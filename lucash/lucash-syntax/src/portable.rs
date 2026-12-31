@@ -52,7 +52,7 @@ impl Error {
 /// Emits standalone Bash for the supported subset, or rejects an unsupported
 /// form. The caller must type-check the original source before publishing it.
 pub fn transpile(source: &str) -> Result<String, Error> {
-    check_reserved(source)?;
+    crate::portable_reserved::check_reserved(source)?;
     let mut translator = Translator::default();
     let bash = translator.translate(source);
     portable_substitutions::check(source, &translator)?;
@@ -69,8 +69,10 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     if original.clone().count() != translated.clone().count() {
         return Err(Error::at(1, "translation did not preserve source lines"));
     }
-    let prefix = portable_prefix::constants(source);
+    let prefix = portable_prefix::constants(source, &bash);
+    let scopes = portable_loops::text_scopes(source, &bash, &prefix);
     let mut state = LowerState {
+        scopes: &scopes,
         prefix: &prefix,
         quoted: &quoted,
         guards: &guards,
@@ -88,25 +90,9 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     Ok(result)
 }
 
-fn check_reserved(source: &str) -> Result<(), Error> {
-    for (index, line) in source.lines().enumerate() {
-        check_reserved_at(line, index + 1)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn check_reserved_at(text: &str, line: usize) -> Result<(), Error> {
-    if text.contains("__lucash_") || text.contains("@J}") || text.contains('\0') {
-        return Err(Error::at(
-            line,
-            "reserved Lucash runtime syntax is not portable",
-        ));
-    }
-    Ok(())
-}
-
 struct LowerState<'state> {
-    prefix: &'state BTreeMap<usize, Expression>,
+    scopes: &'state BTreeMap<usize, BTreeSet<String>>,
+    prefix: &'state portable_prefix::Prefix,
     quoted: &'state BTreeSet<usize>,
     guards: &'state BTreeMap<usize, String>,
     loops: BTreeMap<usize, String>,
@@ -148,7 +134,11 @@ impl LowerState<'_> {
             return self.lower_signature(input, lowered);
         }
         if trimmed.starts_with("__lucash_declare ") {
-            return self.lower_declaration(line, input);
+            return self.lower_declaration(line, input).or_else(|| {
+                let (name, bash) = portable_loops::fold_chain(input, lowered, self.prefix)?;
+                self.loops.insert(line, name);
+                Some(bash)
+            });
         }
         if trimmed.starts_with("__lucash_type_alias ") {
             let alias = type_alias::parse(input)?;
@@ -158,7 +148,7 @@ impl LowerState<'_> {
         if lowered.contains("__lucash_type ") {
             return self.lower_locals(line, input, lowered);
         }
-        portable_conditions::lower(input, lowered)
+        portable_conditions::lower(input, lowered, self.scopes.get(&line))
     }
 
     fn lower_signature(&mut self, input: &str, lowered: &str) -> Option<String> {
@@ -178,7 +168,7 @@ impl LowerState<'_> {
 
     fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
         let declaration = declaration::parse(input)?;
-        let (is_array, bash) = declaration.portable_bash(self.prefix.get(&line))?;
+        let (is_array, bash) = declaration.portable_bash(self.prefix.get(line))?;
         if declaration.is_const() {
             self.meta
                 .const_lines

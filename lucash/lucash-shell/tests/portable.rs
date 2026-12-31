@@ -172,6 +172,63 @@ printf '%s\n' "${web[*]}" "${later[*]}" "$doubled" "$total" "$largest" "$has" "$
     }
 
     #[test]
+    fn text_any_unknown_and_readonly_scalars_match() {
+        let source = r#"declare anything: any = "a b"
+declare later: unknown = 3
+readonly limit: number = 10
+readonly wide: integer = 9223372036854775809
+readonly ready: boolean = true
+printf '%s\n' "$anything" "$later" "$limit" "$wide" "$ready"
+"#;
+        compare(source, "", 0, b"a b\n3\n10\n9223372036854775809\ntrue\n");
+    }
+
+    #[test]
+    fn immutable_array_chains_match_nested_loop_behavior() {
+        let source = r#"const hosts: string[] = ["web1", "db1", "web2"]
+const ports: string[] = ["80", "443"]
+hosts.filter(h => h.startsWith("web")).each { |h| echo "deploy $h" }
+hosts.filter(h => h != "db1").each { |h|
+  ports.filter(p => p != "80").each { |p|
+    echo "$h:$p"
+  }
+}
+hosts.filter(h => h == "missing").each { |h| echo "unreachable $h" }
+hosts.filter(h => h.startsWith("db")).each do |h|
+  echo "backup $h"
+done
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"deploy web1\ndeploy web2\nweb1:443\nweb2:443\nbackup db1\n",
+        );
+    }
+
+    #[test]
+    fn dynamic_text_predicates_match_even_with_nocasematch() {
+        let source = r#"const hosts = ["web*1", "WEB*1", "db1", "web2"]
+shopt -s nocasematch
+for (const host of hosts) {
+  if (host.startsWith("web*") && host.endsWith("1")) {
+    printf 'literal:%s\n' "$host"
+  } else if (host == "db1" || host.includes("web2")) {
+    printf 'other:%s\n' "$host"
+  } else {
+    printf 'skip:%s\n' "$host"
+  }
+}
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"literal:web*1\nskip:WEB*1\nother:db1\nother:web2\n",
+        );
+    }
+
+    #[test]
     fn rejecting_an_input_stops_both_shells() {
         let source = r#"function greet(name: string): boolean
   requires name != ""

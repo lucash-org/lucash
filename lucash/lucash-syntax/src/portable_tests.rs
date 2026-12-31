@@ -192,8 +192,8 @@ fn contracts_validate_clauses_and_emit_builtin_guards() {
 #[test]
 fn non_translating_contract_head_does_not_fail_in_guards() {
     let source = "function f(name: string): boolean\n  ensures result\necho plain\n";
-    let bash = portable::transpile(source).unwrap();
-    assert_eq!(bash, source);
+    let error = portable::transpile(source).unwrap_err();
+    assert!(error.message.contains("generated Bash could not be parsed"));
 }
 
 #[test]
@@ -277,4 +277,19 @@ fn prefix_folding_never_propagates_through_effects_or_mutable_state() {
     ] {
         assert!(portable::transpile(rejected).is_err(), "{rejected}");
     }
+}
+
+#[test]
+fn chains_are_not_folded_through_dynamic_scope() {
+    for source in [
+        "const hosts = [\"web1\"]\nf() {\n  hosts.filter(h => true).each { |h| echo \"$h\" }\n}\nf\n",
+        "const hosts = [\"web1\"]\neval 'echo test'\nhosts.filter(h => true).each { |h| echo \"$h\" }\n",
+    ] {
+        assert!(portable::transpile(source).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn dynamic_text_conditions_require_proven_text_loop_scope() {
+    assert!(portable::transpile("if (host.startsWith(\"web\")) { echo hi }\n").is_err());
 }

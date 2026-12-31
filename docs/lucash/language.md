@@ -269,7 +269,7 @@ lsc --target bash greet.lsh > greet.sh && bash greet.sh
 The portable target shares the Lucash translator and expression parser. It
 supports plain Bash, typed signatures whose arguments require no conversion
 (such as `string` and a `...rest: string[]` parameter), default and optional
-parameters, string typed declarations, string literal and simple interpolation
+parameters, string/any/unknown scalar typed declarations and literal readonly number, integer and boolean bindings, string literal and simple interpolation
 values (including ordinary Bash command substitutions checked for unsupported
 Lucash syntax) in `var` and `const`, immutable homogeneous scalar arrays, closed scalar expressions (using Lucash
 arithmetic and comparison rules rather than Bash arithmetic), null constants
@@ -282,7 +282,11 @@ stop the script with status 2 when violated. Standard Lucash shebangs become
 command, mutable declaration or function, a bounded initial immutable declaration
 prefix can also fold references to prior closed constants and pure string/array
 methods (including map/filter/reduce/find/includes/join). This does not execute
-callbacks, shell commands or arbitrary functions during compilation.
+callbacks, shell commands or arbitrary functions during compilation. Scope-safe
+loops may iterate a pure array chain over these immutable prefix constants;
+inside loops over proven text arrays, equality/inequality and literal text
+predicates can lower to guarded Bash conditions. Other dynamic expression
+forms still fail closed.
 
 At generated declaration and loop bindings, a Bash guard refuses an existing
 attributed variable (such as an integer, array, case-transformed, readonly, or
@@ -307,8 +311,8 @@ constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
 literals, Lucash syntax or unparsable code inside command substitutions
 (`$( … )` or backticks, including unquoted heredocs and array subscripts),
 other contracts including `ensures`, nonconstant expressions requiring the
-runtime, Lucash expression conditions that are not closed boolean expressions,
-method chains, native packed arena commands, block parameters,
+runtime, Lucash expression conditions outside closed booleans and scoped text predicates,
+method chains requiring dynamic runtime values, native packed arena commands, block parameters,
 imports, packages, WASM, and `needs`. Use ordinary Bash conditions
 and commands in portable scripts. Do not use dynamic `eval` or `source` to load
 Lucash-only code; the target does not bundle or analyze arbitrary dynamically

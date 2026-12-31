@@ -114,7 +114,7 @@ fn check_substitution(
     depth: usize,
     outer: &Translator,
 ) -> Result<(), Error> {
-    crate::portable::check_reserved_at(inner, line)?;
+    crate::portable_reserved::check_reserved_at(inner, line)?;
     if outer.translate_nested(inner) != inner {
         return Err(Error::at(
             line,

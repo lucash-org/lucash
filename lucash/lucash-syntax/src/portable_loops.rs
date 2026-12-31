@@ -2,7 +2,7 @@
 //! compound command so preceding `&&`, `||`, `|`, and `!` operators govern the
 //! whole loop rather than only the guard.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::Token;
 
@@ -23,6 +23,73 @@ pub fn rewrite_line(text: &str, lowered: &str) -> Option<(String, String)> {
     }
     let replacement = format!("for {name} in ${{{values}[@]+\"${{{values}[@]}}\"}}");
     Some((name.to_owned(), lowered.replacen(&needle, &replacement, 1)))
+}
+
+/// Lower a pure array chain over an immutable, scope-safe prefix to a
+/// quoted Bash word list. No runtime array evaluator is needed.
+pub fn fold_chain(
+    text: &str,
+    lowered: &str,
+    prefix: &crate::portable_prefix::Prefix,
+) -> Option<(String, String)> {
+    let head = each::parse(text)?;
+    let opening = head.loop_opening();
+    if !opening.contains("__lucash_values") || !lowered.starts_with(&opening) {
+        return None;
+    }
+    let words = prefix.array_words(&head.receiver_expression()?)?;
+    let indent = text.strip_suffix(text.trim_start())?;
+    let name = head.name();
+    let output = format!(
+        "{indent}for {name} in {words}; do{}",
+        lowered.strip_prefix(&opening)?
+    );
+    Some((name.to_owned(), output.trim_end_matches('\n').to_owned()))
+}
+
+/// Map lines in simple, translated loops over proven immutable text arrays
+/// to their text loop variables. Prefix bindings are empty in dynamic scope.
+pub fn text_scopes(
+    source: &str,
+    bash: &str,
+    prefix: &crate::portable_prefix::Prefix,
+) -> BTreeMap<usize, BTreeSet<String>> {
+    let Some(list) = tokens::of(bash) else {
+        return BTreeMap::new();
+    };
+    let mut map = BTreeMap::<usize, BTreeSet<String>>::new();
+    for (text, line) in source.lines().zip(1..) {
+        let (name, expr) = if let Some(head) = for_of::parse(text) {
+            (
+                head.name(),
+                crate::expression::Expression::Name(head.values().to_owned()),
+            )
+        } else if let Some(head) = each::parse(text) {
+            let Some(expr) = head.receiver_expression() else {
+                continue;
+            };
+            (head.name(), expr)
+        } else {
+            continue;
+        };
+        if prefix.array_words(&expr).is_none() {
+            continue;
+        }
+        let Some((index, _)) = find_for(&list, line) else {
+            continue;
+        };
+        let Some(end) = find_done(&list, index) else {
+            continue;
+        };
+        let Some(before) = bash.get(..end) else {
+            continue;
+        };
+        let end_line = before.lines().count();
+        for inner in line + 1..=end_line {
+            map.entry(inner).or_default().insert(name.to_owned());
+        }
+    }
+    map
 }
 
 /// Wraps each guarded loop line from `for` through its matching `done` inside

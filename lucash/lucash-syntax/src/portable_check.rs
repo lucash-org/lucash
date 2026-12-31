@@ -1,5 +1,4 @@
 //! Static AST checks on the emitted Bash for forms that Bash cannot safely
-//! represent with readonly declarations, array exports, or scalar types.
 
 mod compound;
 
@@ -31,9 +30,14 @@ const MAX_SUBSTITUTION_DEPTH: usize = 32;
 /// variables.
 pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
     let options = ParserOptions::default();
-    let Ok(program) = Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program() else {
-        return Ok(());
-    };
+    let program = Parser::new(BufReader::new(bash.as_bytes()), &options)
+        .parse_program()
+        .map_err(|_| {
+            Error::at(
+                1,
+                "generated Bash could not be parsed for portability checks",
+            )
+        })?;
     let mut checker = Checker::new(meta);
     checker.program(&program)?;
     check_const_collisions(&checker.scopes)

@@ -72,7 +72,7 @@ impl TypedLocal<'_> {
 
     /// The ordinary Bash declaration, when no value conversion is necessary.
     pub(crate) fn portable_bash(&self) -> Option<String> {
-        if self.type_text != "string"
+        if !self.portable_type()
             || self.value.is_some_and(|value| {
                 value.starts_with('(')
                     || !is_one_word(value)
@@ -87,6 +87,21 @@ impl TypedLocal<'_> {
         );
         let guarded = crate::portable_values::guarded_declaration(self.name, &command);
         Some(format!("{}{guarded}", self.indent))
+    }
+
+    fn portable_type(&self) -> bool {
+        if matches!(self.type_text, "string" | "any" | "unknown") {
+            return true;
+        }
+        if self.keyword != "readonly" {
+            return false;
+        }
+        self.value.is_some_and(|value| match self.type_text {
+            "number" => crate::types::is_number(value),
+            "integer" => crate::types::is_integer(value),
+            "boolean" => matches!(value, "true" | "false"),
+            _ => false,
+        })
     }
 
     fn type_call(&self) -> String {

@@ -100,6 +100,9 @@ fn array(
             transform(values, method, arrow, ctx)
         }
         ("reduce", [arrow, first]) => {
+            if !matches!(arrow, Expression::Arrow { .. }) {
+                return None;
+            }
             let mut total = ctx.value(first)?;
             for (at, value) in values.into_iter().enumerate() {
                 total = apply(
