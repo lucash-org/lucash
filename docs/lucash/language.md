@@ -211,6 +211,23 @@ Most findings point to the start of a word. Loop headers and arithmetic commands
 
 The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 
+**Combined CI checks.** Run `lsc --ci [--verify] [--level LEVEL] FILE...` to
+audit shell hazards and type-check the original source in one invocation.
+The checker uses the language's existing Bash lowering for the audit, so
+typed shell forms can be checked as well as ordinary Bash. Non-executable
+`.d.lsh` declaration files are checked as declarations only. On changed lines
+an audit diagnostic points to the source line's first column. The type
+checker has at least a basic floor, including files opting out with
+`# typed: off`; higher CLI, environment and project levels still apply.
+`--verify` enables the same opt-in verification and notes about skipped
+obligations as the ordinary checker. No source is executed.
+
+`lsc --dialect FILE` prints `lucash` if the file uses a Lucash extension,
+shebang, typing directive or syntax that the translator lowers; otherwise
+it prints `bash`. It takes one file, cannot be combined with check flags,
+and is useful for tooling that must avoid sending Lucash-only syntax to
+Bash-only linters. It is not a syntax validity check.
+
 ### 2.5 Command output and exit status
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
