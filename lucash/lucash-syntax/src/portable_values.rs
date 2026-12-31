@@ -7,15 +7,15 @@ use crate::{
 };
 
 /// A value that can be stored without recreating the Lucash evaluator.
-/// Mutable arrays and non-text annotated variables would need assignment
-/// checks; do not silently discard those checks.
+/// Strict mode preserves assignment checks; erasure allows raw primitive
+/// template values and mutable literal arrays.
 pub fn literal(
     expression: &Expression,
     ty: &str,
     keyword: &str,
     checks: crate::portable::RuntimeChecks,
 ) -> Option<(bool, String)> {
-    if matches!(ty, "" | "string") {
+    if matches!(ty, "" | "string") || (checks.erased() && crate::portable_erase::primitive(ty)) {
         if let Some(value) = literal_text(expression) {
             return Some((false, value));
         }

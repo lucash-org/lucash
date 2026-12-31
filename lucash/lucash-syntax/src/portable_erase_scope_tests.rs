@@ -33,3 +33,17 @@ fn independent_function_parameters_and_sequential_declarations_are_supported() {
     assert!(portable::transpile(source).is_err());
     assert!(portable::transpile_erased(source).is_ok());
 }
+
+#[test]
+fn only_initial_non_redefined_aliases_can_lower_primitive_values() {
+    let source = "type Count = integer\nconst value: Count = 42\nfunction f(n: Count) { echo \"$n\"; }\nf \"$value\"\n";
+    assert!(portable::transpile_erased(source).is_ok());
+    assert!(portable::transpile(source).is_err());
+    for rejected in [
+        "echo first\ntype Count = integer\nconst n: Count = 42\n",
+        "type Count = integer\ntype Count = string\nconst n: Count = 42\n",
+        "type Count = integer\n$cmd 'type Count = string'\nconst n: Count = 42\n",
+    ] {
+        assert!(portable::transpile_erased(rejected).is_err(), "{rejected}");
+    }
+}

@@ -1,9 +1,12 @@
 //! Explicit erasure of supported contract syntax before lowering the program.
 
+use std::collections::BTreeMap;
+
 use crate::{
     contract::{self, Opening},
     portable::Error,
-    quoted_lines, signature,
+    quoted_lines, signature, tokens, type_alias, type_aliases,
+    types::{self, Type},
 };
 
 /// Whether a primitive scalar can be bound without runtime conversion.
@@ -12,6 +15,69 @@ pub fn primitive(ty: &str) -> bool {
         ty,
         "string" | "number" | "integer" | "boolean" | "any" | "unknown"
     )
+}
+
+/// Resolved aliases of the initial unconditional type-declaration prefix.
+pub type Aliases = BTreeMap<String, Type>;
+
+/// Capture only simple, non-redefined aliases declared before executable code.
+pub fn aliases(source: &str, bash: &str, checks: crate::portable::RuntimeChecks) -> Aliases {
+    let mut aliases = Aliases::new();
+    if !checks.erased() || !alias_safe(bash) {
+        return aliases;
+    }
+    let mut prefix = true;
+    let quoted = quoted_lines::inside_words(source);
+    for (index, text) in source.lines().enumerate() {
+        if quoted.contains(&index) || text.trim().is_empty() || text.trim_start().starts_with('#') {
+            continue;
+        }
+        let Some(decl) = type_alias::parse(text) else {
+            prefix = false;
+            continue;
+        };
+        if aliases.contains_key(decl.name()) {
+            return Aliases::new();
+        }
+        if let Some(ty) = prefix
+            .then(|| resolve_type(decl.type_text(), &aliases))
+            .flatten()
+        {
+            aliases.insert(decl.name().to_owned(), ty);
+        }
+    }
+    aliases
+}
+
+fn alias_safe(bash: &str) -> bool {
+    tokens::of(bash).is_some_and(|words| {
+        !words.iter().enumerate().any(|(index, word)| {
+            let brush_parser::Token::Word(text, _) = word else {
+                return false;
+            };
+            let command_start = tokens::starts_command(tokens::before(&words, index, 1));
+            matches!(
+                text.as_str(),
+                "eval" | "source" | "." | "alias" | "trap" | "enable" | "builtin" | "command"
+            ) || (command_start && text.contains(['$', '`']))
+        })
+    })
+}
+
+/// Resolve a type using the proven prefix; if unavailable, retain original spelling.
+pub fn resolved(ty: &str, aliases: &Aliases) -> String {
+    resolve_type(ty, aliases).map_or_else(|| ty.to_owned(), |parsed| parsed.to_string())
+}
+
+fn resolve_type(ty: &str, aliases: &Aliases) -> Option<Type> {
+    types::parse(ty)
+        .ok()
+        .and_then(|parsed| type_aliases::resolve(&parsed, &|name| aliases.get(name).cloned()).ok())
+}
+
+/// Test whether an original type resolves to an erased primitive scalar.
+pub fn primitive_alias(ty: &str, aliases: &Aliases) -> bool {
+    primitive(&resolved(ty, aliases))
 }
 
 /// Remove syntactically recognized contract clauses without touching quoted data.

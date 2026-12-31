@@ -120,4 +120,28 @@ f "$1" "$2"
             assert!(!String::from_utf8_lossy(&rejected.stderr).contains("INJECTED"));
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn erased_alias_and_typed_command_substitution_preserve_shell_arguments() {
+        let source = r#"type Count = integer
+const value: Count = $(printf 42)
+var label: string = $(printf 'a b\nc')
+function show(n: Count) {
+  printf '<%s>\n' "$n" "$label"
+}
+show "$value"
+"#;
+        let output = compile(source, ERASE);
+        assert!(output.status.success(), "{output:?}");
+        let script = String::from_utf8(output.stdout).unwrap();
+        for shell in ["bash", "/bin/bash"] {
+            let result = process::Command::new(shell)
+                .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
+                .env_remove("BASH_ENV")
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert_eq!(result.stdout, b"<42>\n<a b\nc>\n");
+        }
+    }
 }

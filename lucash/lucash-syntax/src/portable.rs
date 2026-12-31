@@ -96,6 +96,7 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
     let hints = crate::portable_erase_scope::hints(source, &bash, checks);
     let mut state = LowerState {
         checks,
+        aliases: crate::portable_erase::aliases(source, &bash, checks),
         hints: &hints,
         scopes: &scopes,
         prefix: &prefix,
@@ -117,6 +118,7 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
 
 struct LowerState<'state> {
     checks: RuntimeChecks,
+    aliases: crate::portable_erase::Aliases,
     hints: &'state BTreeMap<usize, crate::portable_erase_conditions::Hints>,
     scopes: &'state BTreeMap<usize, BTreeSet<String>>,
     prefix: &'state portable_prefix::Prefix,
@@ -193,7 +195,7 @@ impl LowerState<'_> {
         if !supported {
             return None;
         }
-        let bash = signature.portable_bash(self.checks)?;
+        let bash = signature.portable_bash(self.checks, &self.aliases)?;
         for name in signature.parameter_names() {
             self.meta.param_names.insert(name.to_owned());
         }
@@ -205,7 +207,8 @@ impl LowerState<'_> {
 
     fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
         let declaration = declaration::parse(input)?;
-        let (is_array, bash) = declaration.portable_bash(self.prefix.get(line), self.checks)?;
+        let (is_array, bash) =
+            declaration.portable_bash(self.prefix.get(line), self.checks, &self.aliases)?;
         if declaration.is_const() {
             self.meta
                 .const_lines
@@ -232,7 +235,7 @@ impl LowerState<'_> {
             .iter()
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
-                let bash = declaration.portable_bash(self.checks)?;
+                let bash = declaration.portable_bash(self.checks, &self.aliases)?;
                 names.push(declaration.name().to_owned());
                 if declaration.is_readonly() {
                     readonly_names.push(declaration.name().to_owned());

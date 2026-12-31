@@ -38,6 +38,7 @@ impl Declaration<'_> {
         &self,
         folded: Option<&crate::expression::Expression>,
         checks: crate::portable::RuntimeChecks,
+        aliases: &crate::portable_erase::Aliases,
     ) -> Option<(bool, String)> {
         let parsed = self.expression()?;
         let expression = folded.unwrap_or(&parsed);
@@ -46,8 +47,13 @@ impl Declaration<'_> {
         {
             return None;
         }
+        let ty = if checks.erased() {
+            crate::portable_erase::resolved(self.type_text, aliases)
+        } else {
+            self.type_text.to_owned()
+        };
         let (array, value) =
-            crate::portable_values::literal(expression, self.type_text, self.keyword, checks)?;
+            crate::portable_values::literal(expression, &ty, self.keyword, checks)?;
         let flags = match (self.keyword, array) {
             ("const", true) => "-ar ",
             ("const", false) => "-r ",

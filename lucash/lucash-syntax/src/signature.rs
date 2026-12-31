@@ -14,11 +14,9 @@ pub struct ParameterRecord {
     pub name: String,
     /// The canonical text of the type.
     pub type_text: String,
-    /// How the parameter gets its argument: `required`, `default`,
-    /// `optional`, `rest`, or `block`.
+    /// Argument kind: required, default, optional, rest, or block.
     pub kind: String,
-    /// The text of the default value as the signature writes it, or empty
-    /// text.
+    /// Default value text, or empty text.
     pub default: String,
 }
 
@@ -33,13 +31,12 @@ pub struct Signature<'source> {
 }
 
 impl Signature<'_> {
-    /// Returns the name of the function.
+    /// The function name.
     pub const fn name(&self) -> &str {
         self.name
     }
 
-    /// Returns the name and the parameter types of the function. The type
-    /// of a rest parameter starts with `...`.
+    /// Function name and parameter types; rest types start with `...`.
     pub fn typed_function(&self) -> crate::TypedFunction {
         crate::TypedFunction {
             name: self.name.to_owned(),
@@ -62,14 +59,12 @@ impl Signature<'_> {
         }
     }
 
-    /// Returns the canonical text of the return type, or empty text if the
-    /// signature has none.
+    /// Returns canonical return type text, or empty text if absent.
     pub fn return_type(&self) -> &str {
         &self.return_type
     }
 
-    /// Returns each parameter as `name:type`, the form that the contract
-    /// builtins read.
+    /// Parameters as `name:type` for contract builtins.
     pub fn parameter_words(&self) -> Vec<String> {
         self.parameters
             .iter()
@@ -77,8 +72,7 @@ impl Signature<'_> {
             .collect()
     }
 
-    /// Returns each parameter as the runtime reports it in a signature
-    /// lookup.
+    /// Parameters as reported by runtime signature lookup.
     pub fn parameter_records(&self) -> Vec<ParameterRecord> {
         self.parameters
             .iter()
@@ -91,6 +85,7 @@ impl Signature<'_> {
             .collect()
     }
 
+    /// Contract parameter declarations.
     pub fn contract_parameters(&self) -> Vec<crate::contract::ContractParameter> {
         self.parameters
             .iter()
@@ -141,14 +136,19 @@ impl Signature<'_> {
 
     /// Emits a plain Bash signature; rejects required conversion unless erased.
     /// Fresh locals shadow outer attributes and binding failures exit 2.
-    pub(crate) fn portable_bash(&self, checks: crate::portable::RuntimeChecks) -> Option<String> {
+    pub(crate) fn portable_bash(
+        &self,
+        checks: crate::portable::RuntimeChecks,
+        aliases: &crate::portable_erase::Aliases,
+    ) -> Option<String> {
         if self
             .parameters
             .iter()
             .zip(1..)
             .any(|(parameter, position)| {
                 parameter.to_check(self.name, position).is_some()
-                    && !(checks.erased() && crate::portable_erase::primitive(&parameter.type_text))
+                    && !(checks.erased()
+                        && crate::portable_erase::primitive_alias(&parameter.type_text, aliases))
             })
         {
             return None;

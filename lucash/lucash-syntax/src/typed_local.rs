@@ -76,9 +76,13 @@ impl TypedLocal<'_> {
     }
 
     /// The ordinary Bash declaration, when no value conversion is necessary.
-    pub(crate) fn portable_bash(&self, checks: crate::portable::RuntimeChecks) -> Option<String> {
+    pub(crate) fn portable_bash(
+        &self,
+        checks: crate::portable::RuntimeChecks,
+        aliases: &crate::portable_erase::Aliases,
+    ) -> Option<String> {
         if !(self.portable_type()
-            || (checks.erased() && crate::portable_erase::primitive(self.type_text)))
+            || (checks.erased() && crate::portable_erase::primitive_alias(self.type_text, aliases)))
             || self.value.is_some_and(|value| {
                 value.starts_with('(')
                     || !is_one_word(value)
