@@ -110,7 +110,7 @@ pub fn attribute_guard(name: &str) -> String {
         "Bash target: {name} has unsupported shell attributes"
     ));
     format!(
-        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in ''|'declare -- '*) ;; *) builtin printf '%s\\n' {message} >&2; exit 2;; esac"
+        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in ''|'declare -- '*) ;; *) builtin printf '%s\\n' {message} >&2; builtin exit 2;; esac"
     )
 }
 
@@ -124,14 +124,27 @@ pub fn guarded_declaration(name: &str, command: &str) -> String {
 /// A generated guard changes preceding-command state. Do not lower values
 /// that directly refer to that state.
 pub fn reads_status(text: &str) -> bool {
-    [
+    let direct = [
         "$?",
-        "${?}",
+        "${?",
         "PIPESTATUS",
         "BASH_COMMAND",
         "BASH_LINENO",
         "LINENO",
     ]
     .iter()
-    .any(|name| text.contains(name))
+    .any(|name| text.contains(name));
+    direct || reads_last_argument(text)
+}
+
+fn reads_last_argument(text: &str) -> bool {
+    ["$_", "${_"].iter().any(|prefix| {
+        text.match_indices(prefix).any(|(offset, _)| {
+            let after = text.get(offset + prefix.len()..).unwrap_or_default();
+            !after
+                .chars()
+                .next()
+                .is_some_and(|ch| ch == '_' || ch.is_ascii_alphanumeric())
+        })
+    })
 }

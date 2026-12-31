@@ -1,5 +1,7 @@
 //! Run the same program through Lucash and its portable Bash output.
 
+#![cfg(unix)]
+
 #[cfg(test)]
 mod tests {
     use std::{fs, process};

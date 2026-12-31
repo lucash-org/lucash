@@ -4,7 +4,7 @@
 //! forms for lowering runtime-dependent operations. An unhandled runtime
 //! operation is an error, not an instruction to erase the operation.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 use crate::{
     contract::{self, ClauseKind, Contract},
@@ -23,6 +23,14 @@ pub struct Error {
     pub message: String,
 }
 
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "line {}: {}", self.line, self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
 impl Error {
     fn at(line: usize, message: &str) -> Self {
         Self {
@@ -40,7 +48,9 @@ pub fn transpile(source: &str) -> Result<String, Error> {
     let quoted = crate::quoted_lines::inside_words(source);
     let contracts = contract::contracts(source)
         .into_iter()
-        .filter(|contract| !quoted.contains(&contract.line.saturating_sub(1)))
+        .filter(|contract| {
+            contract.translates() && !quoted.contains(&contract.line.saturating_sub(1))
+        })
         .collect::<Vec<_>>();
     let guards = guards(&contracts)?;
     let original = source.split_inclusive('\n');
@@ -71,6 +81,44 @@ fn check_reserved(source: &str) -> Result<(), Error> {
     Ok(())
 }
 
+fn rewrite_shebang(text: &str, line: usize) -> Result<Option<String>, Error> {
+    let Some(rest) = text.trim_end().strip_prefix("#!") else {
+        return Ok(None);
+    };
+    if matches!(
+        text.trim_end(),
+        "#!/usr/bin/env lucash" | "#!/usr/bin/lucash" | "#!/usr/local/bin/lucash"
+    ) {
+        return Ok(Some(String::from("#!/usr/bin/env bash")));
+    }
+    if targets_lucash(rest) {
+        return Err(Error::at(
+            line,
+            "unsupported Lucash shebang; use #!/usr/bin/env lucash",
+        ));
+    }
+    Ok(None)
+}
+
+fn targets_lucash(rest: &str) -> bool {
+    let mut words = rest.split_ascii_whitespace();
+    let Some(interpreter) = words.next() else {
+        return false;
+    };
+    if is_lucash_command(interpreter) {
+        return true;
+    }
+    if interpreter == "env" || interpreter.ends_with("/env") {
+        let command = words.find(|word| !word.starts_with('-') && !word.contains('='));
+        return command.is_some_and(is_lucash_command);
+    }
+    false
+}
+
+fn is_lucash_command(word: &str) -> bool {
+    word == "lucash" || word.ends_with("/lucash")
+}
+
 fn emit_line(
     line: usize,
     input: &str,
@@ -78,17 +126,10 @@ fn emit_line(
     guard: Option<&String>,
 ) -> Result<String, Error> {
     let text = input.strip_suffix('\n').unwrap_or(input);
-    let emitted = if line == 1 && input.starts_with("#!") && input.contains("lucash") {
-        if !matches!(
-            text.trim_end(),
-            "#!/usr/bin/env lucash" | "#!/usr/bin/lucash" | "#!/usr/local/bin/lucash"
-        ) {
-            return Err(Error::at(
-                line,
-                "unsupported Lucash shebang; use #!/usr/bin/env lucash",
-            ));
-        }
-        String::from("#!/usr/bin/env bash")
+    let emitted = if line == 1
+        && let Some(shebang) = rewrite_shebang(text, line)?
+    {
+        shebang
     } else if lowered.contains("__lucash_") {
         lower_line(text, lowered, guard).ok_or_else(|| {
             Error::at(
@@ -176,7 +217,7 @@ fn guards(contracts: &[Contract]) -> Result<BTreeMap<usize, String>, Error> {
             ));
             guards.insert(
                 clause.line,
-                format!("  {test} || {{ printf '%s\\n' {message} >&2; exit 2; }}"),
+                format!("  {test} || {{ builtin printf '%s\\n' {message} >&2; builtin exit 2; }}"),
             );
         }
     }

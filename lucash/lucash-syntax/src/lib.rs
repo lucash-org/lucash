@@ -101,6 +101,8 @@ mod nested_call_tests;
 #[cfg(test)]
 mod operator_tests;
 #[cfg(test)]
+mod portable_tests;
+#[cfg(test)]
 mod quoted_lines_tests;
 #[cfg(test)]
 mod signature_tests;

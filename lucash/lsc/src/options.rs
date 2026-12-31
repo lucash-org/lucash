@@ -3,7 +3,7 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --target bash [--verify] [--] FILE";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --target bash [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
 
 /// What one run of `lsc` checks.
 pub struct Options {

@@ -90,5 +90,9 @@ pub fn compile(options: &options::Options, output: &mut dyn Write, errors: &mut 
         );
         return 1;
     }
-    u8::from(output.write_all(bash.as_bytes()).is_err())
+    if let Err(error) = output.write_all(bash.as_bytes()) {
+        let _ = writeln!(errors, "lsc: cannot write output: {error}");
+        return 1;
+    }
+    0
 }
