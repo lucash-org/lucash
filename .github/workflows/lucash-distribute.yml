@@ -125,3 +125,25 @@ jobs:
           RELEASE_MANIFEST: ${{ needs.verify.outputs.manifest }}
           DISPATCH_TOKEN: ${{ secrets.LUCASH_GITLAB_TRIGGER_TOKEN }}
         run: python3 -B scripts/lucash/distribute_release.py dispatch --channel gitlab
+
+  refresh-docs:
+    name: refresh published CI versions on lucash.org
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'lucash-org/lucash' && !inputs.verify_only &&
+      (needs.distribute-github-action.result == 'success' ||
+      needs.distribute-gitlab.result == 'success') }}
+    needs: [distribute-github-action, distribute-gitlab]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Ask Workers Builds to refresh the homepage examples
+        env:
+          DEPLOY_HOOK: ${{ secrets.LUCASH_DOCS_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo '::error::LUCASH_DOCS_DEPLOY_HOOK is not set; the homepage CI examples cannot refresh.'
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 --request POST "$DEPLOY_HOOK" --output /dev/null
