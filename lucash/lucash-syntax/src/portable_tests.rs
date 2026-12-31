@@ -56,6 +56,13 @@ fn lucash_syntax_inside_command_substitutions_is_rejected_at_any_depth() {
         );
     }
 
+    for source in [
+        "const out = \"$(const inner = 'x'; echo \"$inner\")\"\n",
+        "var out: string = \"$(echo \"$(const inner = 'x')\")\"\n",
+    ] {
+        assert!(portable::transpile(source).is_err(), "{source}");
+    }
+
     let quoted_heredoc = "cat <<'EOF'\nit's $(const x: string = \"a\")\nEOF\n";
     assert_eq!(portable::transpile(quoted_heredoc).unwrap(), quoted_heredoc);
 }
@@ -185,8 +192,8 @@ fn contracts_validate_clauses_and_emit_builtin_guards() {
 #[test]
 fn non_translating_contract_head_does_not_fail_in_guards() {
     let source = "function f(name: string): boolean\n  ensures result\necho plain\n";
-    let bash = portable::transpile(source).unwrap();
-    assert_eq!(bash, source);
+    let error = portable::transpile(source).unwrap_err();
+    assert!(error.message.contains("generated Bash could not be parsed"));
 }
 
 #[test]
@@ -201,9 +208,9 @@ fn declarations_loops_and_constants_handle_limits_and_status_vars() {
         "const xs: string[] = []\n[ \"$1\" = yes ] &&\nfor (const x of xs) {\n  echo \"$x\"\n}\n",
     )
     .unwrap();
-    assert!(loop_code.contains("${xs[@]+\"${xs[@]}\"}"));
+    assert!(loop_code.contains("[[ -n ${xs[@]+x} ]]"));
     assert!(loop_code.contains("{ case "));
-    assert!(loop_code.contains("done; }"));
+    assert!(loop_code.contains("done; fi; }"));
 
     for rejected in [
         "local s: string = \"${?:-0}\"\n",
@@ -214,7 +221,7 @@ fn declarations_loops_and_constants_handle_limits_and_status_vars() {
         "const ctrl: string[] = [\"\x01\"]\n",
         "const del: string[] = [\"\x7f\"]\n",
         "const deep: number = 1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1\n",
-        "const cmp: boolean = 1 < 2\n",
+        "const cmp: boolean = unknown < 2\n",
         "var n: number = 1\n",
         "const mixed = [1, \"a\"]\n",
         "function f(a: string) { local x: string = 'a'; echo \"$x\"; }\n",
@@ -240,4 +247,49 @@ fn inline_typed_locals_and_unannotated_declarations_lower_cleanly() {
     let without_newline = portable::transpile("const x: string = \"hi\"").unwrap();
     assert!(!without_newline.ends_with('\n'));
     assert!(without_newline.contains("declare -r x='hi'"));
+}
+
+#[test]
+fn native_packed_calls_fail_closed_without_other_declarations() {
+    for source in [
+        "packed_open 1 2\n",
+        "echo \"$(command packed_terms_open 3)\"\n",
+        "f() { builtin packed_terms_lift_deep result fuel 1; }\n",
+        "if true; then 'packed_terms_append' row 0 1; fi\n",
+    ] {
+        let error = portable::transpile(source).unwrap_err();
+        assert!(
+            error.message.contains("native packed arena"),
+            "{source}: {error}"
+        );
+    }
+    let text = "printf '%s\\n' 'packed_open'\n";
+    assert_eq!(portable::transpile(text).unwrap(), text);
+}
+
+#[test]
+fn prefix_folding_never_propagates_through_effects_or_mutable_state() {
+    for rejected in [
+        "const base = 2\necho intervening\nconst twice = base * 2\n",
+        "var base: string = \"a\"\nconst suffix = base + \"b\"\n",
+        "const a = [1, 2]\nconst bad = a.map(n => command_that_must_not_run(n))\n",
+        "const a = [1, 2]\nconst bad = a.filter(n => 1)\n",
+    ] {
+        assert!(portable::transpile(rejected).is_err(), "{rejected}");
+    }
+}
+
+#[test]
+fn chains_are_not_folded_through_dynamic_scope() {
+    for source in [
+        "const hosts = [\"web1\"]\nf() {\n  hosts.filter(h => true).each { |h| echo \"$h\" }\n}\nf\n",
+        "const hosts = [\"web1\"]\neval 'echo test'\nhosts.filter(h => true).each { |h| echo \"$h\" }\n",
+    ] {
+        assert!(portable::transpile(source).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn dynamic_text_conditions_require_proven_text_loop_scope() {
+    assert!(portable::transpile("if (host.startsWith(\"web\")) { echo hi }\n").is_err());
 }

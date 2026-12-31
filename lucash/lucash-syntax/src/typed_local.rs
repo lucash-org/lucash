@@ -13,6 +13,9 @@
 
 use brush_parser::Token;
 
+mod portable;
+pub use portable::PortableLocal;
+
 use crate::{VALUE_PREFIX, declaration::single_quoted, signature::identifier, tokens};
 
 /// The commands that can declare a typed name.
@@ -34,6 +37,21 @@ impl TypedLocal<'_> {
     /// Returns the declared variable name.
     pub(crate) const fn name(&self) -> &str {
         self.name
+    }
+
+    /// Returns the declared type text.
+    pub(crate) const fn type_text(&self) -> &str {
+        self.type_text
+    }
+
+    /// The shell declaration command.
+    pub(crate) const fn keyword(&self) -> &str {
+        self.keyword
+    }
+
+    /// The unexpanded shell initializer, if present.
+    pub(crate) const fn raw_value(&self) -> Option<&str> {
+        self.value
     }
 
     /// Returns whether this declaration uses `readonly`.
@@ -68,25 +86,6 @@ impl TypedLocal<'_> {
             |value| format!("{} {}={value}", self.keyword, self.name),
         );
         format!("{}{command}; {}", self.indent, self.type_call())
-    }
-
-    /// The ordinary Bash declaration, when no value conversion is necessary.
-    pub(crate) fn portable_bash(&self) -> Option<String> {
-        if self.type_text != "string"
-            || self.value.is_some_and(|value| {
-                value.starts_with('(')
-                    || !is_one_word(value)
-                    || crate::portable_values::reads_status(value)
-            })
-        {
-            return None;
-        }
-        let command = self.value.map_or_else(
-            || format!("{} {}", self.keyword, self.name),
-            |value| format!("{} {}={value}", self.keyword, self.name),
-        );
-        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
-        Some(format!("{}{guarded}", self.indent))
     }
 
     fn type_call(&self) -> String {

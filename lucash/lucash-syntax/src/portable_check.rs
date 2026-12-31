@@ -1,7 +1,7 @@
 //! Static AST checks on the emitted Bash for forms that Bash cannot safely
-//! represent with readonly declarations, array exports, or scalar types.
 
 mod compound;
+mod records;
 
 use std::io::BufReader;
 
@@ -17,10 +17,8 @@ use brush_parser::{
 use crate::{
     portable::Error,
     portable_collisions::{Metadata, Scopes, check_const_collisions, record_const},
-    portable_commands::{
-        check_export, check_read_array, declared_targets, local_targets, unwrap_command,
-    },
-    portable_substitutions,
+    portable_commands::{check_export, check_read_array, declared_targets, unwrap_command},
+    portable_runtime_commands, portable_substitutions,
 };
 
 const MAX_SUBSTITUTION_DEPTH: usize = 32;
@@ -30,19 +28,22 @@ const MAX_SUBSTITUTION_DEPTH: usize = 32;
 /// lifetimes, local shadowing, array exports, and array writes to typed string
 /// variables.
 pub fn check(bash: &str, meta: &Metadata) -> Result<(), Error> {
-    if meta.const_lines.is_empty() && meta.array_names.is_empty() && meta.scalar_vars.is_empty() {
-        return Ok(());
-    }
     let options = ParserOptions::default();
-    let Ok(program) = Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program() else {
-        return Ok(());
-    };
-    let mut checker = Checker::new(meta);
+    let program = Parser::new(BufReader::new(bash.as_bytes()), &options)
+        .parse_program()
+        .map_err(|_| {
+            Error::at(
+                1,
+                "generated Bash could not be parsed for portability checks",
+            )
+        })?;
+    let mut checker = Checker::new(bash, meta);
     checker.program(&program)?;
     check_const_collisions(&checker.scopes)
 }
 
 struct Checker<'meta> {
+    source: &'meta str,
     meta: &'meta Metadata,
     loop_depth: usize,
     sub_depth: usize,
@@ -52,8 +53,9 @@ struct Checker<'meta> {
 }
 
 impl<'meta> Checker<'meta> {
-    fn new(meta: &'meta Metadata) -> Self {
+    fn new(source: &'meta str, meta: &'meta Metadata) -> Self {
         Self {
+            source,
             meta,
             loop_depth: 0,
             sub_depth: 0,
@@ -113,6 +115,7 @@ impl<'meta> Checker<'meta> {
     }
 
     fn function(&mut self, definition: &FunctionDefinition) -> Result<(), Error> {
+        self.no_record_context("function definition", 1)?;
         let previous = self.function.replace(definition.fname.value.clone());
         let previous_loop = self.loop_depth;
         self.loop_depth = 0;
@@ -129,6 +132,8 @@ impl<'meta> Checker<'meta> {
             let line = self.word_line(word);
             self.check_word_substitutions(&word.value, line)?;
             let (target_name, rest_index) = unwrap_command(command, &word.value);
+            portable_runtime_commands::check(&target_name, line)?;
+            self.check_record_command(command, (&target_name, rest_index), line)?;
             self.record_simple_effects(command, (&target_name, rest_index), line)?;
         }
         self.simple_items(command)
@@ -146,7 +151,10 @@ impl<'meta> Checker<'meta> {
             } else {
                 &self.function
             };
-            for name in declared_targets(command, target.1) {
+            let names = declared_targets(command, target.1);
+            for name in names.into_iter().filter(|name| {
+                target.0 != "declare" || self.meta.record_lines.get(name) != Some(&line)
+            }) {
                 record_const(
                     self.meta,
                     &mut self.scopes,
@@ -161,35 +169,6 @@ impl<'meta> Checker<'meta> {
         Ok(())
     }
 
-    fn record_function_effects(
-        &mut self,
-        command: &SimpleCommand,
-        target: (&str, usize),
-        line: usize,
-    ) {
-        let Some(caller) = &self.function else {
-            return;
-        };
-        let line_consts = self
-            .outer_line
-            .is_none()
-            .then(|| self.meta.const_lines.get(&line))
-            .flatten();
-        let entry = self.scopes.locals.entry(caller.clone()).or_default();
-        for name in local_targets(command, target.0, target.1) {
-            let is_lowered_const =
-                target.0 == "declare" && line_consts.is_some_and(|names| names.contains(&name));
-            if !is_lowered_const {
-                entry.entry(name).or_insert(line);
-            }
-        }
-        self.scopes
-            .calls
-            .entry(caller.clone())
-            .or_default()
-            .insert(target.0.to_owned());
-    }
-
     fn simple_items(&mut self, command: &SimpleCommand) -> Result<(), Error> {
         let prefix = command.prefix.iter().flat_map(|items| items.0.iter());
         let suffix = command.suffix.iter().flat_map(|items| items.0.iter());
@@ -199,7 +178,10 @@ impl<'meta> Checker<'meta> {
                 CommandPrefixOrSuffixItem::ProcessSubstitution(_, subshell) => {
                     self.list(&subshell.list)?;
                 }
-                CommandPrefixOrSuffixItem::Word(word) => self.check_word(word)?,
+                CommandPrefixOrSuffixItem::Word(word) => {
+                    self.check_fd_alloc(word)?;
+                    self.check_word(word)?;
+                }
                 CommandPrefixOrSuffixItem::AssignmentWord(assignment, word) => {
                     self.check_assignment(assignment, self.word_line(word))?;
                 }
@@ -209,6 +191,7 @@ impl<'meta> Checker<'meta> {
     }
 
     fn check_assignment(&mut self, assignment: &Assignment, line: usize) -> Result<(), Error> {
+        self.check_record_assignment(assignment, line)?;
         let name = match &assignment.name {
             AssignmentName::VariableName(name) => name,
             AssignmentName::ArrayElementName(name, index) => {
@@ -254,10 +237,12 @@ impl<'meta> Checker<'meta> {
         let Some(expr) = expr else {
             return Ok(());
         };
+        self.no_record_context("arithmetic evaluation", self.line_of(line))?;
         self.check_word_substitutions(&expr.value, self.line_of(line))
     }
 
     fn check_word_substitutions(&mut self, word: &str, line: usize) -> Result<(), Error> {
+        self.check_record_word(word, line)?;
         let substitutions = portable_substitutions::extract_from_word(word, line)?;
         self.walk_substitutions(&substitutions, line)
     }

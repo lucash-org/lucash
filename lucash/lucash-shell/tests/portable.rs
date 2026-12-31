@@ -95,6 +95,140 @@ printf '%s\n' "$half" "$wide" "$flag"
     }
 
     #[test]
+    fn closed_values_and_conditions_match() {
+        let source = r#"# typed: basic
+const numbers: number[] = [1, 7 / 2, -(14 - 20)]
+const nullable = null
+const joined: string = "web" + "1"
+const fallback = null ?? 8080
+const adjective = 3 > 2 ? "large" : "small"
+const flag: boolean = 3 < 20 && "web" < "web1"
+const invert = !(true)
+const quoted: string = "value=${2 * 21} ${1 > 2}"
+echo "${numbers[*]}"
+set -- "${nullable[@]}"
+echo "$#"
+printf '%s\n' "$joined" "$fallback" "$adjective" "$flag" "$invert" "$quoted"
+if (false) { echo unreachable } else if (1 < 2) { echo branch } else { echo wrong }
+if (true) {
+  echo yes
+}
+while (false) { echo unreachable }
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"1 3.5 6\n0\nweb1\n8080\nlarge\ntrue\nfalse\nvalue=42 false\nbranch\nyes\n",
+        );
+    }
+
+    #[test]
+    fn closed_constant_guards_match() {
+        let good = "function f(name: string): boolean\n  requires 2 < 3\n{\n  echo ok\n}\nf test\n";
+        compare(good, "", 0, b"ok\n");
+        let bad =
+            "function f(name: string): boolean\n  requires 2 > 3\n{\n  echo fail\n}\nf \"$1\"\n";
+        compare(bad, "test", 2, b"");
+    }
+
+    #[test]
+    fn string_command_substitutions_match() {
+        let source = r#"set -e
+const label = "a-$(echo "b c")-d"
+const nested = "$(echo "$(printf x)")"
+var failed: string = "$(false)"
+printf '[%s] [%s] [%s]\n' "$label" "$nested" "$failed"
+count=1
+const out = "$(count=2; echo "$count")"
+printf '%s %s\n' "$out" "$count"
+"#;
+        compare(source, "", 0, b"[a-b c-d] [x] []\n2 1\n");
+    }
+
+    #[test]
+    fn immutable_prefix_methods_match() {
+        let source = r#"const hosts = ["web1", "web2", "db1"]
+const web = hosts.filter(h => h.startsWith("web"))
+const later = hosts.filter((h, index) => index >= 1 && h != "db1")
+const doubled = [1, 2, 3].map(n => n * 2).join(" ")
+const total = [1, 2, 3].reduce((sum, n) => sum + n, 0)
+const largest = [3, 10, 2].sort().slice(-1)[0]
+const has = hosts.includes("db1")
+const first = hosts.find(h => h.startsWith("db"))
+const parts = "web1,web2".split(",").map(h => h.toUpperCase()).join(" ")
+const keys = { b: 1, a: 2 }.keys().join("+")
+const clean = "  db1  ".trim().endsWith("1")
+const count = hosts.length
+const second = hosts[1]
+printf '%s\n' "${web[*]}" "${later[*]}" "$doubled" "$total" "$largest" "$has" "$first" "$parts" "$keys" "$clean" "$count" "$second"
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"web1 web2\nweb2\n2 4 6\n6\n10\ntrue\ndb1\nWEB1 WEB2\nb+a\ntrue\n3\nweb2\n",
+        );
+    }
+
+    #[test]
+    fn text_any_unknown_and_readonly_scalars_match() {
+        let source = r#"declare anything: any = "a b"
+declare later: unknown = 3
+readonly limit: number = 10
+readonly wide: integer = 9223372036854775809
+readonly ready: boolean = true
+printf '%s\n' "$anything" "$later" "$limit" "$wide" "$ready"
+"#;
+        compare(source, "", 0, b"a b\n3\n10\n9223372036854775809\ntrue\n");
+    }
+
+    #[test]
+    fn immutable_array_chains_match_nested_loop_behavior() {
+        let source = r#"const hosts: string[] = ["web1", "db1", "web2"]
+const ports: string[] = ["80", "443"]
+hosts.filter(h => h.startsWith("web")).each { |h| echo "deploy $h" }
+hosts.filter(h => h != "db1").each { |h|
+  ports.filter(p => p != "80").each { |p|
+    echo "$h:$p"
+  }
+}
+hosts.filter(h => h == "missing").each { |h| echo "unreachable $h" }
+hosts.filter(h => h.startsWith("db")).each do |h|
+  echo "backup $h"
+done
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"deploy web1\ndeploy web2\nweb1:443\nweb2:443\nbackup db1\n",
+        );
+    }
+
+    #[test]
+    fn dynamic_text_predicates_match_even_with_nocasematch() {
+        let source = r#"const hosts = ["web*1", "WEB*1", "db1", "web2"]
+shopt -s nocasematch
+for (const host of hosts) {
+  if (host.startsWith("web*") && host.endsWith("1")) {
+    printf 'literal:%s\n' "$host"
+  } else if (host == "db1" || host.includes("web2")) {
+    printf 'other:%s\n' "$host"
+  } else {
+    printf 'skip:%s\n' "$host"
+  }
+}
+"#;
+        compare(
+            source,
+            "",
+            0,
+            b"literal:web*1\nskip:WEB*1\nother:db1\nother:web2\n",
+        );
+    }
+
+    #[test]
     fn rejecting_an_input_stops_both_shells() {
         let source = r#"function greet(name: string): boolean
   requires name != ""

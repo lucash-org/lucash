@@ -92,11 +92,22 @@ pub fn compile(options: &options::Options, output: &mut dyn Write, errors: &mut 
     if failed {
         return 1;
     }
-    emit_bash(path, &source, output, errors)
+    emit_bash((path, &source), options.runtime_checks, output, errors)
 }
 
-fn emit_bash(path: &str, source: &str, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
-    let bash = match lucash_syntax::portable::transpile(source) {
+fn emit_bash(
+    input: (&str, &str),
+    runtime_checks: lucash_syntax::portable::RuntimeChecks,
+    output: &mut dyn Write,
+    errors: &mut dyn Write,
+) -> u8 {
+    let (path, source) = input;
+    let result = if runtime_checks.erased() {
+        lucash_syntax::portable::transpile_erased(source)
+    } else {
+        lucash_syntax::portable::transpile(source)
+    };
+    let bash = match result {
         Ok(bash) => bash,
         Err(error) => {
             let _ = writeln!(errors, "{path}:{}: error: {}", error.line, error.message);
