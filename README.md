@@ -216,7 +216,20 @@ jobs:
 
 ## How lucash is different
 
-Lucash is a shell, not a compiler. Plain bash is valid lucash: syntax starts only after a lucash keyword, so you add types to one function at a time. `lsc` finds type errors before a script runs. `lsc --verify` can prove contracts with Z3, or show a counterexample. The runtime also checks each declared type where outside data comes in.
+Lucash is a shell first. Plain bash is valid lucash: syntax starts only after a lucash keyword, so you add types to one function at a time. `lsc` finds type errors before a script runs. `lsc --verify` can prove contracts with Z3, or show a counterexample. The runtime also checks each declared type where outside data comes in.
+
+For machines where only Bash is installed, the experimental portable target emits
+standalone Bash for a supported subset of Lucash:
+
+```sh
+lsc --target bash script.lsh > script.sh && bash script.sh
+```
+
+The compiler checks the original source, preserves supported preconditions as
+Bash guards, and refuses unsupported runtime features instead of silently
+removing their checks. No Lucash runtime is needed by the emitted script.
+See the [portable Bash target](docs/lucash/language.md#247-compiling-to-standalone-bash)
+for the supported forms and limits.
 
 Typed projects such as [Amber](https://github.com/amber-lang/Amber) and [Lash](https://github.com/crainsaw/lash) compile a new language to bash. [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) keeps types in a separate language mode. Lucash keeps the types on the Bash you already have.
 

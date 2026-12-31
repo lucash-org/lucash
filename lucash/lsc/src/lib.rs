@@ -282,6 +282,7 @@ pub fn run(
 ) -> u8 {
     match options::parse(arguments, environment_level) {
         Ok(options::Action::Check(parsed)) => check_files::check_files(&parsed, output, errors),
+        Ok(options::Action::Compile(parsed)) => check_files::compile(&parsed, output, errors),
         Ok(options::Action::Help) => {
             let _ = writeln!(output, "{}", options::USAGE);
             0

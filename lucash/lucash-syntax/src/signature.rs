@@ -146,6 +146,46 @@ impl Signature<'_> {
         )
     }
 
+    /// Emits the signature for a portable Bash function when it does not need
+    /// runtime argument conversion or signature metadata. A fresh `local`
+    /// shadows outer integer, array, and nameref attributes; `|| builtin exit 2`
+    /// fails closed if an outer readonly variable blocks binding.
+    pub(crate) fn portable_bash(&self) -> Option<String> {
+        if self
+            .parameters
+            .iter()
+            .zip(1..)
+            .any(|(parameter, position)| parameter.to_check(self.name, position).is_some())
+        {
+            return None;
+        }
+        if self.parameters.is_empty() {
+            return Some(format!(
+                "{}function {} {{{}",
+                self.indent, self.name, self.body
+            ));
+        }
+        let bindings = self.bindings();
+        let binding_command = bindings.trim_end_matches(';');
+        Some(format!(
+            "{}function {} {{ {binding_command} || builtin exit 2;{}",
+            self.indent, self.name, self.body
+        ))
+    }
+
+    /// Returns each parameter name in source order.
+    pub(crate) fn parameter_names(&self) -> impl Iterator<Item = &str> {
+        self.parameters.iter().map(|parameter| parameter.name)
+    }
+
+    /// Returns the rest parameter name if the signature has one.
+    pub(crate) fn rest_parameter_name(&self) -> Option<&str> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.is_rest())
+            .map(|parameter| parameter.name)
+    }
+
     /// Returns the call that records the parameters of the function when its
     /// definition runs, in the file, the `eval`, or the prompt that defines
     /// it: the name, then the name, the type, the kind, and the default text

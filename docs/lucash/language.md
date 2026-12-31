@@ -211,6 +211,83 @@ Most findings point to the start of a word. Loop headers and arithmetic commands
 
 The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 
+#### 2.4.7 Compiling to standalone Bash
+
+The experimental `lsc --target bash FILE` command type-checks one file at
+least at the basic level, then prints standalone Bash to standard output.
+Diagnostics go to standard error, and rejected programs emit no script. The
+compiler never runs the source. The result does not depend on Lucash, but, as
+with Bash scripts generally, any external commands used by the source must
+be available. Compile with `--strict` or `--strong` for the usual higher
+levels; `--verify` is also available with the same proof limits as the normal
+checker.
+
+```bash
+#!/usr/bin/env lucash
+function greet(name: string, place: string = home): boolean
+  requires name != ""
+{
+  printf 'Hello %s from %s\n' "$name" "$place"
+}
+const hosts: string[] = ["web1", "db1"]
+for (const host of hosts) {
+  greet "$host"
+}
+```
+
+```sh
+lsc --target bash greet.lsh > greet.sh && bash greet.sh
+```
+
+The portable target shares the Lucash translator and expression parser. It
+supports plain Bash, typed signatures whose arguments require no conversion
+(such as `string` and a `...rest: string[]` parameter), default and optional
+parameters, string typed declarations, string literal and simple interpolation
+values in `var` and `const`, immutable arrays of string literals,
+closed numeric constants (using Lucash arithmetic rather than Bash
+arithmetic), boolean constants, type aliases, and simple `for … of` and
+`.each` loops over supported values. String equality and inequality
+preconditions over string parameters and literals remain explicit guards and
+stop the script with status 2 when violated. Standard Lucash shebangs become
+`#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten.
+
+At generated declaration and loop bindings, a Bash guard refuses an existing
+attributed variable (such as an integer, array, case-transformed, readonly, or
+nameref variable) rather than reinterpreting text or writing through an
+indirect name; unset names, ordinary scalars, and plain exported scalars are
+accepted. Generated loop guards wrap the entire `for … done` command in a
+single `{ …; }` group so preceding `&&`, `||`, `|`, and `!` operators still
+govern the loop; the guard resets `$?` before the first iteration runs. Function parameter bindings use `local ... || builtin exit 2`,
+which shadows outer attributes under default Bash options (do not enable
+`shopt -s localvar_inherit`) and fails closed if an outer readonly variable
+blocks binding. Status-sensitive declaration values are rejected because a
+preceding guard changes command status. Runtime type metadata is not carried
+into Bash, and the compiler is not a proof of arbitrary shell behavior. The
+initial subset rejects forms needing dynamic type conversion or validation
+(including numeric parameters and mutable typed numeric or array declarations),
+direct array or element assignments and array-reading builtins (`read -a`,
+`mapfile`, `readarray`, `printf -v 'name[...]'`) targeting a typed string variable,
+`const` inside loops or recursive functions, redeclared `const` in one function
+or script scope (including across branches or subshells), `const` names
+colliding with function parameters, `local` declarations, or active caller
+constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
+literals, Lucash syntax or unparsable code inside command substitutions
+(`$( … )` or backticks, including unquoted heredocs and array subscripts),
+other contracts including `ensures`, nonconstant expressions requiring the
+runtime, Lucash expression conditions, method chains, block parameters,
+imports, packages, WASM, and `needs`. Use ordinary Bash conditions
+and commands in portable scripts. Do not use dynamic `eval` or `source` to load
+Lucash-only code; the target does not bundle or analyze arbitrary dynamically
+loaded code. The reserved runtime identifiers and JSON expansion syntax are
+rejected. It is a compile target, not a claim that every Lucash program can
+execute unchanged under Bash. Runtime errors and diagnostic wording may differ;
+use differential tests with the actual Bash versions you deploy.
+
+Exit status is 0 on success, 1 on a type, portability, parse, or file error,
+and 2 for invalid usage. Shell redirection opens the destination before
+`lsc` runs; write to a temporary file and rename on success when replacing
+an existing deployment artifact.
+
 ### 2.5 Command output and exit status
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).

@@ -22,6 +22,33 @@ impl Declaration<'_> {
         self.type_text
     }
 
+    /// Returns whether this is a `const` declaration.
+    pub(crate) const fn is_const(&self) -> bool {
+        self.keyword.len() == 5
+    }
+
+    /// The ordinary Bash declaration for a subset of literal values. Bash's
+    /// declare creates a local inside a function and a global at script scope.
+    pub(crate) fn portable_bash(&self) -> Option<(bool, String)> {
+        let expression = crate::expression::parse(self.expression).ok()?;
+        if matches!(expression, crate::expression::Expression::Template(_))
+            && crate::portable_values::reads_status(self.expression)
+        {
+            return None;
+        }
+        let (array, value) =
+            crate::portable_values::literal(&expression, self.type_text, self.keyword)?;
+        let flags = match (self.keyword, array) {
+            ("const", true) => "-ar ",
+            ("const", false) => "-r ",
+            (_, false) => "",
+            (_, true) => return None,
+        };
+        let command = format!("declare {flags}{}={value}", self.name);
+        let guarded = crate::portable_values::guarded_declaration(self.name, &command);
+        Some((array, format!("{}{guarded}", self.indent)))
+    }
+
     /// Returns the bash line that calls the declare builtin.
     pub fn to_bash(&self) -> String {
         format!(
