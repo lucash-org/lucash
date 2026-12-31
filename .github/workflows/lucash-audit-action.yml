@@ -44,7 +44,18 @@ jobs:
           function greet(name: string) { echo "$name"; }
           greet hi
           LUCASH
-          git add hello greet.sh
+          mkdir -p .github/workflows
+          cat > .github/workflows/sample.yml <<'YAML'
+          name: Sample
+          on: [push]
+          jobs:
+            check:
+              runs-on: ubuntu-latest
+              steps:
+                - run: |
+                    echo "ok ${GITHUB_SHA}"
+          YAML
+          git add hello greet.sh .github/workflows/sample.yml
       - name: Run the composite action
         id: audit
         # Local path exercises the checked-out PR code; actionlint does not yet support $/ syntax.

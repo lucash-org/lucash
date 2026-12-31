@@ -12,6 +12,7 @@ const MAX_DEPTH: usize = 32;
 pub(super) fn check(
     script: &Script<'_>,
     lowered: &str,
+    inherited: &BTreeSet<String>,
     solver: Option<&mut Solver>,
 ) -> Vec<Diagnostic> {
     let floor = level::level(script.source)
@@ -20,7 +21,7 @@ pub(super) fn check(
     let effective = Script { floor, ..*script };
     Walker {
         solver,
-        inherited: BTreeSet::new(),
+        inherited: inherited.clone(),
     }
     .program(&effective, lowered, 0)
 }

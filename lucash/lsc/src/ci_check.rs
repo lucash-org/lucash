@@ -1,12 +1,14 @@
 //! Combined, non-executing CI checks and parser-backed dialect discovery.
 
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
-use crate::{Diagnostic, Level, Mode, Script, audit, check_with_solver, verify_solver::Solver};
+use crate::{
+    Diagnostic, Level, Mode, Script, audit, check_with_environment, verify_solver::Solver,
+};
 
 mod dependencies;
 mod nested;
-mod shebang;
+pub mod shebang;
 mod sources;
 
 /// Classify by explicit file conventions or actual Lucash lowering, not regexes
@@ -70,8 +72,11 @@ pub fn check(
     path: &str,
     source: &str,
     level: Level,
-    mut solver: Option<&mut Solver>,
+    solver: Option<&mut Solver>,
 ) -> Vec<Diagnostic> {
+    if crate::yaml::is_yaml_path(path) {
+        return crate::yaml::check(path, source, level, solver);
+    }
     let script = Script {
         name: path,
         path: Path::new(path),
@@ -79,20 +84,31 @@ pub fn check(
         floor: level,
         packages: Mode::ReadOnly,
     };
-    let mut findings = check_with_solver(&script, solver.as_deref_mut());
-    if !crate::declaration_file::is_declaration_file(Path::new(path)) {
+    check_with_env(&script, &BTreeSet::new(), solver)
+}
+
+/// Runs the combined CI check with pre-declared environment variable names.
+pub fn check_with_env(
+    script: &Script<'_>,
+    inherited: &BTreeSet<String>,
+    mut solver: Option<&mut Solver>,
+) -> Vec<Diagnostic> {
+    let path = script.name;
+    let source = script.source;
+    let mut findings = check_with_environment(script, solver.as_deref_mut(), inherited);
+    if !crate::declaration_file::is_declaration_file(script.path) {
         let lowered = lucash_syntax::translate(source);
         findings.extend(remap(
             path,
             source,
             &lowered,
-            dependencies::check(&script, &lowered),
+            dependencies::check(script, &lowered),
         ));
         findings.extend(remap(
             path,
             source,
             &lowered,
-            nested::check(&script, &lowered, solver),
+            nested::check(script, &lowered, inherited, solver),
         ));
         let type_failed = findings.iter().any(Diagnostic::is_error);
         findings.extend(
