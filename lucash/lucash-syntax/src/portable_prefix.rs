@@ -1,7 +1,7 @@
 //! Constant folding of a straight-line declaration prefix, before any shell
 //! command, definition, branch, mutable declaration or external effect.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{declaration, expression::Expression, portable_eval, portable_values, tokens};
 use brush_parser::Token;
@@ -11,12 +11,18 @@ use brush_parser::Token;
 pub struct Prefix {
     lines: BTreeMap<usize, Expression>,
     bindings: BTreeMap<String, Expression>,
+    record_sites: BTreeSet<usize>,
 }
 
 impl Prefix {
     /// The literal tree folded on one declaration line.
     pub fn get(&self, line: usize) -> Option<&Expression> {
         self.lines.get(&line)
+    }
+
+    /// Whether a record declaration is in the unconditional initial prefix.
+    pub fn record_site(&self, line: usize) -> bool {
+        self.record_sites.contains(&line)
     }
 
     /// Fold a pure array chain over preceding immutable top-level bindings.
@@ -42,42 +48,103 @@ impl Prefix {
 /// Collect the literal prefix and retain bindings for later loop chains only
 /// if the emitted program has no dynamic scope or code-loading commands.
 pub fn constants(source: &str, bash: &str, checks: crate::portable::RuntimeChecks) -> Prefix {
-    let mut bindings = BTreeMap::new();
-    let mut lines = BTreeMap::new();
-    let mut budget = 4096;
-    let mut size = 0usize;
+    let aliases = crate::portable_erase::aliases(source, bash, checks);
+    let record_sites = if checks.erased() {
+        crate::portable_records::initial_sites(source)
+    } else {
+        BTreeSet::new()
+    };
+    let mut builder = Builder {
+        prefix: Prefix {
+            lines: BTreeMap::new(),
+            bindings: BTreeMap::new(),
+            record_sites,
+        },
+        aliases,
+        checks,
+        budget: 4096,
+        size: 0,
+    };
     for (text, line) in source.lines().zip(1..) {
         let text = text.trim();
         if text.is_empty() || text.starts_with('#') {
             continue;
         }
+        if checks.erased()
+            && let Some(alias) = crate::type_alias::parse(text)
+            && builder.aliases.contains_key(alias.name())
+        {
+            continue;
+        }
         let Some(decl) = declaration::parse(text) else {
             break;
         };
-        if !decl.is_const() || special(decl.name()) || bindings.contains_key(decl.name()) {
+        if builder.add(line, &decl).is_none() {
             break;
         }
-        let Some(expr) = decl.expression() else {
-            break;
-        };
-        let Some(value) = portable_eval::evaluate(&expr, &bindings, &mut budget, 0) else {
-            break;
-        };
-        let Some((_, word)) = portable_values::literal(&value, decl.type_text(), "const", checks)
-        else {
-            break;
-        };
-        size = size.saturating_add(word.len());
-        if size > 1_048_576 || bindings.len() >= 64 {
-            break;
-        }
-        bindings.insert(decl.name().to_owned(), value.clone());
-        lines.insert(line, value);
     }
     if !scope_safe(bash) {
-        bindings.clear();
+        builder.prefix.bindings.clear();
     }
-    Prefix { lines, bindings }
+    builder.prefix
+}
+
+struct Builder {
+    prefix: Prefix,
+    aliases: crate::portable_erase::Aliases,
+    checks: crate::portable::RuntimeChecks,
+    budget: usize,
+    size: usize,
+}
+
+impl Builder {
+    fn add(&mut self, line: usize, decl: &declaration::Declaration<'_>) -> Option<()> {
+        if !decl.is_const()
+            || special(decl.name())
+            || self.prefix.bindings.contains_key(decl.name())
+        {
+            return None;
+        }
+        let value = self.value(&decl.expression()?)?;
+        let word = self.word(line, &value, decl.type_text())?;
+        self.size = self.size.saturating_add(word.len());
+        if self.size > 1_048_576 || self.prefix.bindings.len() >= 64 {
+            return None;
+        }
+        self.prefix
+            .bindings
+            .insert(decl.name().to_owned(), value.clone());
+        self.prefix.lines.insert(line, value);
+        Some(())
+    }
+
+    fn value(&mut self, expr: &Expression) -> Option<Expression> {
+        portable_eval::evaluate_mode(
+            expr,
+            &self.prefix.bindings,
+            &mut self.budget,
+            (0, self.checks),
+        )
+        .or_else(|| {
+            (self.checks.erased() && crate::portable_records::optional_null(expr))
+                .then_some(Expression::Null)
+        })
+    }
+
+    fn word(&self, line: usize, value: &Expression, ty: &str) -> Option<String> {
+        let ty = if self.checks.erased() {
+            crate::portable_erase::resolved(ty, &self.aliases)
+        } else {
+            ty.to_owned()
+        };
+        portable_values::literal(value, &ty, "const", self.checks)
+            .map(|(_, word)| word)
+            .or_else(|| {
+                (self.checks.erased() && self.prefix.record_sites.contains(&line))
+                    .then(|| crate::portable_collections::closed_record(value, &ty))
+                    .flatten()
+            })
+    }
 }
 
 fn scope_safe(bash: &str) -> bool {

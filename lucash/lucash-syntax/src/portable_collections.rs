@@ -62,6 +62,38 @@ pub fn nested_array(expr: &Expression, ty: &str) -> Option<(bool, String)> {
     Some((true, format!("({})", words.join(" "))))
 }
 
+/// Compile a closed record into literal-key Bash associative-array words.
+pub fn closed_record(expr: &Expression, ty: &str) -> Option<String> {
+    let value = portable_eval::evaluate_mode(
+        expr,
+        &portable_eval::Bindings::new(),
+        &mut 4096,
+        (0, crate::portable::RuntimeChecks::Erase),
+    )?;
+    if !ty.is_empty() && !types::accepts(&types::parse(ty).ok()?, Tree(&value)) {
+        return None;
+    }
+    record_words(&value)
+}
+
+fn record_words(value: &Expression) -> Option<String> {
+    let Expression::Record(entries) = value else {
+        return None;
+    };
+    let mut keys = std::collections::BTreeSet::new();
+    let words = entries
+        .iter()
+        .map(|(key, entry)| {
+            crate::signature::identifier(key)?;
+            if !keys.insert(key.as_str()) {
+                return None;
+            }
+            Some(format!("[{key}]={}", element(entry)?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(format!("({})", words.join(" ")))
+}
+
 fn element(value: &Expression) -> Option<String> {
     let text = match value {
         Expression::Text(text) | Expression::Number(text) => text.clone(),
@@ -140,24 +172,37 @@ fn json_string(text: &str) -> Option<String> {
 /// Convert exact single-quoted JSON array literals by checking their shape
 /// and round-tripping through the closed-expression JSON serializer.
 pub fn literal_json_array(raw: &str, ty: &str) -> Option<String> {
-    let text = raw.strip_prefix('\'')?.strip_suffix('\'')?;
-    if text.contains('\'') || text.len() > 65536 {
-        return None;
-    }
     let expected = types::parse(ty).ok()?;
     if !matches!(expected, types::Type::Array(_)) {
         return None;
     }
-    let compact = json_tokens(text)?;
-    let expr = crate::expression::parse(&compact).ok()?;
-    if json(&expr)? != compact || !types::accepts(&expected, Tree(&expr)) {
-        return None;
-    }
-    let Expression::Array(items) = expr else {
+    let Expression::Array(items) = literal_json_value(raw, &expected)? else {
         return None;
     };
     let words = items.iter().map(element).collect::<Option<Vec<_>>>()?;
     Some(format!("({})", words.join(" ")))
+}
+
+/// Convert an exact single-quoted JSON object to literal associative words.
+pub fn literal_json_record(raw: &str, ty: &str) -> Option<String> {
+    let expected = types::parse(ty).ok()?;
+    if !matches!(expected, types::Type::Record(..) | types::Type::Object(_)) {
+        return None;
+    }
+    record_words(&literal_json_value(raw, &expected)?)
+}
+
+fn literal_json_value(raw: &str, expected: &types::Type) -> Option<Expression> {
+    let text = raw.strip_prefix('\'')?.strip_suffix('\'')?;
+    if text.contains('\'') || text.len() > 65536 {
+        return None;
+    }
+    let compact = json_tokens(text)?;
+    let expr = crate::expression::parse(&compact).ok()?;
+    if json(&expr)? != compact || !types::accepts(expected, Tree(&expr)) {
+        return None;
+    }
+    Some(expr)
 }
 
 fn json_tokens(text: &str) -> Option<String> {

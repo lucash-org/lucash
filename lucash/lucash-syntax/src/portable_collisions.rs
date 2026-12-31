@@ -13,6 +13,8 @@ pub struct Metadata {
     /// Exact generated local names for status initializers, whose guarded
     /// declaration has a dynamically constructed assignment argument.
     pub status_lines: BTreeMap<usize, BTreeSet<String>>,
+    /// Unique initial associative declarations and their one-based source line.
+    pub record_lines: BTreeMap<String, usize>,
     /// Names declared as portable string arrays or rest parameters.
     pub array_names: BTreeSet<String>,
     /// Names bound as parameters of typed functions.

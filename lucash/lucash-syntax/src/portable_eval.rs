@@ -15,12 +15,18 @@ pub struct Evaluation<'a> {
     names: &'a Bindings,
     budget: &'a mut usize,
     depth: usize,
+    checks: crate::portable::RuntimeChecks,
 }
 
 impl Evaluation<'_> {
     /// Evaluate an expression in the current scope.
     pub fn value(&mut self, expr: &Expression) -> Option<Expression> {
-        evaluate(expr, self.names, self.budget, self.depth)
+        evaluate_mode(expr, self.names, self.budget, (self.depth, self.checks))
+    }
+
+    /// Whether the explicit erasure mode is active.
+    pub const fn erased(&self) -> bool {
+        self.checks.erased()
     }
 
     /// Evaluate an arrow body in a fresh scope without resetting the budget.
@@ -34,7 +40,7 @@ impl Evaluation<'_> {
         for (name, value) in parameters.iter().zip(values) {
             scope.insert(name.clone(), value.clone());
         }
-        evaluate(body, &scope, self.budget, self.depth)
+        evaluate_mode(body, &scope, self.budget, (self.depth, self.checks))
     }
 }
 
@@ -46,6 +52,21 @@ pub fn evaluate(
     budget: &mut usize,
     depth: usize,
 ) -> Option<Expression> {
+    evaluate_mode(
+        expr,
+        names,
+        budget,
+        (depth, crate::portable::RuntimeChecks::Preserve),
+    )
+}
+
+/// Evaluate under a specific portable mode, retaining the same bound.
+pub fn evaluate_mode(
+    expr: &Expression,
+    names: &Bindings,
+    budget: &mut usize,
+    (depth, checks): (usize, crate::portable::RuntimeChecks),
+) -> Option<Expression> {
     if depth >= 64 || *budget == 0 {
         return None;
     }
@@ -56,6 +77,7 @@ pub fn evaluate(
             names,
             budget,
             depth: depth + 1,
+            checks,
         },
     )?;
     let units = crate::portable_eval_size::size(&result)?.div_ceil(256);

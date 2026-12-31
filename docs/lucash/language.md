@@ -286,7 +286,18 @@ as compact JSON text, literal null initializers of nullable scalar declaration
 commands, and a checked subset of single-quoted JSON array literals in
 typed declaration commands, including resolved array aliases. The latter
 accepts only bounded canonicalizable JSON literals without shell interpolation;
-dynamic JSON input and general associative-array lowering remain unsupported.
+dynamic JSON input remains unsupported. The opt-in target also supports
+closed associative-record literals and checked canonical object JSON
+initializers in the unconditional initial declaration prefix, with an
+explicit Bash 5.2-or-newer version guard. Record keys at initialization
+and writes must be literal shell identifiers; simple key reads may use
+a scalar name. The guard establishes the associative attribute before
+assigning values. In scripts that lower records, only checked declarations,
+assignments, literal-format output and simple commands are supported;
+arithmetic and indirect expansions, dynamic commands, function definitions,
+record rebinding, ordinal/key iteration and other potentially reinterpreted
+operations fail closed. Associative arrays are not emulated in Bash 3.2.
+Use a standalone Bash process without user overrides of shell builtins.
 Erased numeric declaration commands also support exact `$?` initializers:
 the status is captured before any attribute guard runs. Initial numeric
 declarations normalize surrounding ASCII whitespace without arithmetic

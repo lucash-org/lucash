@@ -9,6 +9,8 @@ pub enum PortableLocal {
     Scalar,
     /// An indexed array declaration.
     Array,
+    /// An associative record declaration.
+    Record,
     /// A scalar declaration with an exact previous-status initializer.
     Status,
 }
@@ -28,6 +30,19 @@ impl TypedLocal<'_> {
             && !crate::portable_prefix::special(self.name);
         if numeric && let Some(binding) = status_binding(self.keyword, self.name, self.value) {
             return Some((PortableLocal::Status, format!("{}{binding}", self.indent)));
+        }
+        if checks.erased()
+            && self.keyword != "readonly"
+            && let Some(words) = self
+                .value
+                .and_then(|raw| crate::portable_collections::literal_json_record(raw, &ty))
+        {
+            let guarded = crate::portable_records::guarded_record(
+                self.name,
+                &words,
+                crate::portable_records::RecordBinding::Mutable,
+            )?;
+            return Some((PortableLocal::Record, format!("{}{guarded}", self.indent)));
         }
         let (array, command) = self.portable_command(checks, aliases)?;
         let command = if numeric && self.value.is_some() {

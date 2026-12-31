@@ -53,6 +53,7 @@ mod portable_eval_size;
 mod portable_guards;
 mod portable_loops;
 mod portable_prefix;
+mod portable_records;
 mod portable_reserved;
 mod portable_runtime_commands;
 mod portable_substitutions;

@@ -11,6 +11,17 @@ pub struct Declaration<'source> {
     expression: &'source str,
 }
 
+/// Storage used by a standalone Bash declaration.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PortableStorage {
+    /// A scalar declaration.
+    Scalar,
+    /// An indexed array declaration.
+    Array,
+    /// An associative record declaration.
+    Record,
+}
+
 impl Declaration<'_> {
     /// Returns the declared name.
     pub const fn name(&self) -> &str {
@@ -39,7 +50,7 @@ impl Declaration<'_> {
         folded: Option<&crate::expression::Expression>,
         checks: crate::portable::RuntimeChecks,
         aliases: &crate::portable_erase::Aliases,
-    ) -> Option<(bool, String)> {
+    ) -> Option<(PortableStorage, String)> {
         let parsed = self.expression()?;
         let expression = folded.unwrap_or(&parsed);
         if matches!(parsed, crate::expression::Expression::Template(_))
@@ -52,6 +63,11 @@ impl Declaration<'_> {
         } else {
             self.type_text.to_owned()
         };
+        if checks.erased()
+            && let Some(record) = self.portable_record(expression, &ty)
+        {
+            return Some((PortableStorage::Record, record));
+        }
         let (array, value) =
             crate::portable_values::literal(expression, &ty, self.keyword, checks)?;
         let flags = match (self.keyword, array) {
@@ -63,7 +79,30 @@ impl Declaration<'_> {
         };
         let command = format!("declare {flags}{}={value}", self.name);
         let guarded = crate::portable_values::guarded_declaration(self.name, &command);
-        Some((array, format!("{}{guarded}", self.indent)))
+        Some((
+            if array {
+                PortableStorage::Array
+            } else {
+                PortableStorage::Scalar
+            },
+            format!("{}{guarded}", self.indent),
+        ))
+    }
+
+    fn portable_record(
+        &self,
+        expression: &crate::expression::Expression,
+        ty: &str,
+    ) -> Option<String> {
+        use crate::portable_records::RecordBinding;
+        let words = crate::portable_collections::closed_record(expression, ty)?;
+        let binding = if self.is_const() {
+            RecordBinding::Readonly
+        } else {
+            RecordBinding::Mutable
+        };
+        let guarded = crate::portable_records::guarded_record(self.name, &words, binding)?;
+        Some(format!("{}{guarded}", self.indent))
     }
 
     /// Returns the bash line that calls the declare builtin.

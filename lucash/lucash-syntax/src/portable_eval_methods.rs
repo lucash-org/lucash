@@ -99,20 +99,8 @@ fn array(
         ("filter" | "map" | "find" | "some" | "every", [arrow]) => {
             transform(values, method, arrow, ctx)
         }
-        ("reduce", [arrow, first]) => {
-            if !matches!(arrow, Expression::Arrow { .. }) {
-                return None;
-            }
-            let mut total = ctx.value(first)?;
-            for (at, value) in values.into_iter().enumerate() {
-                total = apply(
-                    arrow,
-                    &[total, value, Expression::Number(at.to_string())],
-                    ctx,
-                )?;
-            }
-            Some(total)
-        }
+        ("reduce", [arrow, first]) => reduce(values, arrow, Some(first), ctx),
+        ("reduce", [arrow]) if ctx.erased() => reduce(values, arrow, None, ctx),
         ("sort", []) => crate::portable_eval_order::sort(values),
         ("slice", args) => crate::portable_eval_order::slice(values, args, ctx),
         ("join", []) => join(&values, ","),
@@ -125,6 +113,30 @@ fn array(
         ("includes", [arg]) => includes(&values, &ctx.value(arg)?),
         _ => None,
     }
+}
+
+fn reduce(
+    values: Vec<Expression>,
+    arrow: &Expression,
+    first: Option<&Expression>,
+    ctx: &mut Evaluation<'_>,
+) -> Option<Expression> {
+    if !matches!(arrow, Expression::Arrow { .. }) {
+        return None;
+    }
+    let mut items = values.into_iter().enumerate();
+    let mut total = match first {
+        Some(first) => ctx.value(first)?,
+        None => items.next()?.1,
+    };
+    for (at, value) in items {
+        total = apply(
+            arrow,
+            &[total, value, Expression::Number(at.to_string())],
+            ctx,
+        )?;
+    }
+    Some(total)
 }
 
 fn includes(values: &[Expression], wanted: &Expression) -> Option<Expression> {

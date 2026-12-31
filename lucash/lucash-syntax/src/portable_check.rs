@@ -1,6 +1,7 @@
 //! Static AST checks on the emitted Bash for forms that Bash cannot safely
 
 mod compound;
+mod records;
 
 use std::io::BufReader;
 
@@ -112,6 +113,7 @@ impl<'meta> Checker<'meta> {
     }
 
     fn function(&mut self, definition: &FunctionDefinition) -> Result<(), Error> {
+        self.no_record_context("function definition", 1)?;
         let previous = self.function.replace(definition.fname.value.clone());
         let previous_loop = self.loop_depth;
         self.loop_depth = 0;
@@ -129,6 +131,7 @@ impl<'meta> Checker<'meta> {
             self.check_word_substitutions(&word.value, line)?;
             let (target_name, rest_index) = unwrap_command(command, &word.value);
             portable_runtime_commands::check(&target_name, line)?;
+            self.check_record_command(command, (&target_name, rest_index), line)?;
             self.record_simple_effects(command, (&target_name, rest_index), line)?;
         }
         self.simple_items(command)
@@ -146,7 +149,10 @@ impl<'meta> Checker<'meta> {
             } else {
                 &self.function
             };
-            for name in declared_targets(command, target.1) {
+            let names = declared_targets(command, target.1);
+            for name in names.into_iter().filter(|name| {
+                target.0 != "declare" || self.meta.record_lines.get(name) != Some(&line)
+            }) {
                 record_const(
                     self.meta,
                     &mut self.scopes,
@@ -180,6 +186,7 @@ impl<'meta> Checker<'meta> {
     }
 
     fn check_assignment(&mut self, assignment: &Assignment, line: usize) -> Result<(), Error> {
+        self.check_record_assignment(assignment, line)?;
         let name = match &assignment.name {
             AssignmentName::VariableName(name) => name,
             AssignmentName::ArrayElementName(name, index) => {
@@ -225,10 +232,12 @@ impl<'meta> Checker<'meta> {
         let Some(expr) = expr else {
             return Ok(());
         };
+        self.no_record_context("arithmetic evaluation", self.line_of(line))?;
         self.check_word_substitutions(&expr.value, self.line_of(line))
     }
 
     fn check_word_substitutions(&mut self, word: &str, line: usize) -> Result<(), Error> {
+        self.check_record_word(word, line)?;
         let substitutions = portable_substitutions::extract_from_word(word, line)?;
         self.walk_substitutions(&substitutions, line)
     }

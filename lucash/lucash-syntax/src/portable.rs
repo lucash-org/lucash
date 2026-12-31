@@ -4,6 +4,8 @@
 //! forms for lowering runtime-dependent operations. An unhandled runtime
 //! operation is an error, not an instruction to erase the operation.
 
+mod local_metadata;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -207,8 +209,12 @@ impl LowerState<'_> {
 
     fn lower_declaration(&mut self, line: usize, input: &str) -> Option<String> {
         let declaration = declaration::parse(input)?;
-        let (is_array, bash) =
+        let (storage, bash) =
             declaration.portable_bash(self.prefix.get(line), self.checks, &self.aliases)?;
+        let is_array = storage != declaration::PortableStorage::Scalar;
+        if storage == declaration::PortableStorage::Record {
+            self.register_record(line, declaration.name())?;
+        }
         if declaration.is_const() {
             self.meta
                 .const_lines
@@ -235,7 +241,7 @@ impl LowerState<'_> {
             .map(|edit| {
                 let declaration = typed_local::parse(input.get(edit.start..edit.end)?)?;
                 let (kind, bash) = declaration.portable_bash(self.checks, &self.aliases)?;
-                self.record_local_kind(line, declaration.name(), kind);
+                self.record_local_kind(line, declaration.name(), kind)?;
                 if declaration.is_readonly() {
                     readonly_names.push(declaration.name().to_owned());
                 }
@@ -254,24 +260,5 @@ impl LowerState<'_> {
                 .extend(readonly_names);
         }
         Some(typed_local::apply(input, &replacements))
-    }
-
-    fn record_local_kind(&mut self, line: usize, name: &str, kind: typed_local::PortableLocal) {
-        match kind {
-            typed_local::PortableLocal::Array => {
-                self.meta.array_names.insert(name.to_owned());
-            }
-            typed_local::PortableLocal::Scalar => {
-                self.meta.scalar_vars.insert(name.to_owned());
-            }
-            typed_local::PortableLocal::Status => {
-                self.meta
-                    .status_lines
-                    .entry(line)
-                    .or_default()
-                    .insert(name.to_owned());
-                self.meta.scalar_vars.insert(name.to_owned());
-            }
-        }
     }
 }

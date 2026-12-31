@@ -26,6 +26,7 @@ impl Checker<'_> {
             | IoRedirect::OutputAndError(word, _) => self.check_word(word),
             IoRedirect::HereDocument(_, doc) if doc.requires_expansion => {
                 let line = self.word_line(&doc.doc);
+                self.no_record_context("expanding heredoc", line)?;
                 let subs = portable_substitutions::extract_from_heredoc(&doc.doc.value, line)?;
                 self.walk_substitutions(&subs, line)
             }
@@ -38,6 +39,7 @@ impl Checker<'_> {
             CompoundCommand::BraceGroup(group) => self.list(&group.list),
             CompoundCommand::Subshell(subshell) => self.list(&subshell.list),
             CompoundCommand::ForClause(clause) => {
+                self.no_record_context("for loop", clause.loc.start.line)?;
                 for word in clause.values.iter().flatten() {
                     self.check_word(word)?;
                 }
@@ -57,11 +59,17 @@ impl Checker<'_> {
                 }),
             CompoundCommand::IfClause(clause) => self.if_clause(clause),
             CompoundCommand::CaseClause(clause) => self.case_clause(clause),
-            CompoundCommand::ExtendedTest(test) => self.extended_test(&test.expr),
+            CompoundCommand::ExtendedTest(test) => {
+                self.no_record_context("extended test", 1)?;
+                self.extended_test(&test.expr)
+            }
             CompoundCommand::Arithmetic(cmd) => {
                 self.check_arithmetic(Some(&cmd.expr), cmd.loc.start.line)
             }
-            CompoundCommand::Coprocess(coproc) => self.command(&coproc.body),
+            CompoundCommand::Coprocess(coproc) => {
+                self.no_record_context("coprocess", 1)?;
+                self.command(&coproc.body)
+            }
         }
     }
 
