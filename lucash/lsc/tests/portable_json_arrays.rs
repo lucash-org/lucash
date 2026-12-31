@@ -4,25 +4,29 @@
 
 #[cfg(test)]
 mod tests {
-    use std::process::{Command, Output};
+    use std::{
+        fs,
+        path::Path,
+        process::{Command, Output},
+    };
+
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
 
     fn compile(source: &str) -> Output {
-        use std::io::Write;
-        let mut child = Command::new(assert_cmd::cargo::cargo_bin!("lsc"))
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("test.lsh"), source).unwrap();
+        Command::new(assert_cmd::cargo::cargo_bin!("lsc"))
+            .current_dir(directory.path())
             .env_remove("LUCASH_LEVEL")
-            .args(["--target", "bash", "--erase-types", "/dev/stdin"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
+            .args(["--target", "bash", "--erase-types", "test.lsh"])
+            .output()
             .unwrap()
-            .write_all(source.as_bytes())
-            .unwrap();
-        child.wait_with_output().unwrap()
     }
 
     fn run(shell: &str, source: &str, input: &str) -> Output {
@@ -54,7 +58,7 @@ count "$1"
 declare ports: number[] = "$(echo '[80, 443]')"
 echo "${ports[*]}"
 "#;
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = run(shell, source, r#"["a b","", "x,[]{}!", "$(printf BAD)"]"#);
             assert!(output.status.success(), "{output:?}");
             assert_eq!(
@@ -68,7 +72,7 @@ echo "${ports[*]}"
     #[test]
     fn malformed_json_is_rejected_without_evaluating_input() {
         let source = "function count(hosts: number[]) { echo \"${hosts[*]}\"; }\ncount \"$1\"\n";
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             for input in [
                 "[01]",
                 "[1,]",
@@ -98,7 +102,7 @@ show "$1" '[-0.50]' '[true]'
 declare items: string[] = $1
 echo "${#items[@]}"
 "#;
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = run(shell, source, r#"["x -i injected=$(printf BAD >&2)"]"#);
             assert!(output.status.success(), "{output:?}");
             assert_eq!(

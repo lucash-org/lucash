@@ -20,11 +20,19 @@ mod tests {
 
     const ERASE: &[&str] = &["--target", "bash", "--erase-types"];
 
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     fn run(source: &str, expected: &[u8]) {
         let compiled = compile(source, ERASE);
         assert!(compiled.status.success(), "{compiled:?}");
         let script = String::from_utf8(compiled.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let result = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script])
                 .env_remove("BASH_ENV")
@@ -90,7 +98,7 @@ sh -c 'printf "%s:%s\n" "$hosts" "$ports"'
         let compiled = compile(source, ERASE);
         assert!(compiled.status.success(), "{compiled:?}");
         let script = String::from_utf8(compiled.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script])
                 .env_remove("BASH_ENV")

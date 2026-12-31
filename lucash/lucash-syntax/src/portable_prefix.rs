@@ -79,7 +79,8 @@ impl Prefix {
             })
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        let Expression::Array(values) = portable_eval::evaluate(expr, &earlier, &mut 4096, 0)?
+        let Expression::Array(values) =
+            portable_eval::evaluate_mode(expr, &earlier, &mut 4096, (0, self.checks))?
         else {
             return None;
         };
@@ -163,14 +164,27 @@ impl Builder {
             return None;
         }
         let value = self.value(&decl.expression()?)?;
+        let resolved_ty = if self.checks.erased() {
+            crate::portable_erase::resolved(decl.type_text(), &self.aliases)
+        } else {
+            decl.type_text().to_owned()
+        };
+        if !resolved_ty.is_empty()
+            && !matches!(resolved_ty.as_str(), "string" | "any" | "unknown")
+            && matches!(value, Expression::Text(_))
+        {
+            return None;
+        }
         let word = self.word(line, &value, decl.type_text())?;
         self.size = self.size.saturating_add(word.len());
         if self.size > 1_048_576 || self.prefix.bindings.len() >= 64 {
             return None;
         }
-        self.prefix
-            .bindings
-            .insert(decl.name().to_owned(), value.clone());
+        let mut bound = value.clone();
+        if let Expression::Record(entries) = &mut bound {
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
+        }
+        self.prefix.bindings.insert(decl.name().to_owned(), bound);
         self.prefix.bindings_at.insert(decl.name().to_owned(), line);
         self.prefix.lines.insert(line, value);
         Some(())
@@ -210,10 +224,14 @@ fn scope_safe(bash: &str) -> bool {
         return false;
     };
     !list.iter().enumerate().any(|(index, token)| match token {
-        Token::Word(word, _) => matches!(
-            word.as_str(),
-            "function" | "eval" | "source" | "." | "alias" | "enable" | "trap"
-        ),
+        Token::Word(word, _) => {
+            let unquoted = brush_parser::unquote_str(word);
+            let command = tokens::starts_command(tokens::before(&list, index, 1));
+            matches!(
+                unquoted.as_str(),
+                "function" | "eval" | "source" | "." | "alias" | "enable" | "trap"
+            ) || (command && word.contains(['$', '`']))
+        }
         Token::Operator(op, _) if op == "(" => {
             matches!(list.get(index + 1), Some(Token::Operator(after, _)) if after == ")")
         }
@@ -226,15 +244,20 @@ pub fn special(name: &str) -> bool {
     name.starts_with("BASH_")
         || matches!(
             name,
-            "_" | "RANDOM"
+            "_" | "BASH"
+                | "BASHPID"
+                | "BASHOPTS"
+                | "RANDOM"
                 | "SRANDOM"
                 | "SECONDS"
                 | "LINENO"
                 | "FUNCNAME"
+                | "FUNCNEST"
                 | "GROUPS"
                 | "DIRSTACK"
                 | "PIPESTATUS"
                 | "OPTIND"
+                | "OPTARG"
                 | "EUID"
                 | "UID"
                 | "PPID"
@@ -244,5 +267,14 @@ pub fn special(name: &str) -> bool {
                 | "EPOCHSECONDS"
                 | "EPOCHREALTIME"
                 | "SHELLOPTS"
+                | "HISTCMD"
+                | "EXECIGNORE"
+                | "TMOUT"
+                | "REPLY"
+                | "MAPFILE"
+                | "LC_ALL"
+                | "LC_CTYPE"
+                | "LC_COLLATE"
+                | "LANG"
         )
 }

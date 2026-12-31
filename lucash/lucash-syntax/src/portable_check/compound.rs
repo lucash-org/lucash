@@ -21,7 +21,11 @@ impl Checker<'_> {
             IoRedirect::File(_, _, IoFileRedirectTarget::ProcessSubstitution(_, subshell)) => {
                 self.list(&subshell.list)
             }
-            IoRedirect::File(_, _, IoFileRedirectTarget::Filename(word))
+            IoRedirect::File(
+                _,
+                _,
+                IoFileRedirectTarget::Filename(word) | IoFileRedirectTarget::Duplicate(word),
+            )
             | IoRedirect::HereString(_, word)
             | IoRedirect::OutputAndError(word, _) => self.check_word(word),
             IoRedirect::HereDocument(_, doc) if doc.requires_expansion => {
@@ -47,6 +51,7 @@ impl Checker<'_> {
             }
             CompoundCommand::ArithmeticForClause(clause) => {
                 let line = clause.loc.start.line;
+                self.no_record_context("arithmetic for loop", self.line_of(line))?;
                 self.check_arithmetic(clause.initializer.as_ref(), line)?;
                 self.check_arithmetic(clause.condition.as_ref(), line)?;
                 self.check_arithmetic(clause.updater.as_ref(), line)?;

@@ -27,6 +27,7 @@ struct Program {
     active: Option<Active>,
     globals: BTreeSet<String>,
     constants: BTreeSet<String>,
+    params: BTreeSet<String>,
     next_slot: usize,
     calls: usize,
 }
@@ -96,10 +97,10 @@ impl Program {
 
     fn open_function(
         &mut self,
-        text: &str,
+        _text: &str,
         signature: &signature::Signature<'_>,
     ) -> Option<String> {
-        if !text.ends_with('{') {
+        if !signature.body().trim().is_empty() {
             return None;
         }
         let name = signature.name();
@@ -114,16 +115,18 @@ impl Program {
             if parameter.kind != "required"
                 || parameter.type_text != "string"
                 || self.globals.contains(target)
+                || self.constants.contains(target)
                 || portable_records::special(target)
                 || !names.insert(target.to_owned())
             {
                 return None;
             }
             bindings.push(format!(
-                "{}; builtin local {target}=\"${position}\" || builtin exit 2",
+                "{}; builtin local {target}=\"${{{position}}}\" || builtin exit 2",
                 attribute_guard(target)
             ));
         }
+        self.params.extend(names.iter().cloned());
         self.active = Some(Active::new(name, kind, names));
         let binds = bindings.join("; ");
         let suffix = if binds.is_empty() { "" } else { ";" };
@@ -144,7 +147,7 @@ impl Program {
     }
 
     fn declare(&mut self, decl: &declaration::Declaration<'_>) -> Option<String> {
-        if !decl.is_const() || !decl.type_text().is_empty() {
+        if !decl.is_const() || !decl.type_text().is_empty() || self.params.contains(decl.name()) {
             return None;
         }
         self.fresh(decl.name())?;

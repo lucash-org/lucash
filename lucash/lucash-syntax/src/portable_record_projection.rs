@@ -15,8 +15,9 @@ use crate::{
     portable_values::attribute_guard, signature, tokens, typed_local,
 };
 use brush_parser::Token;
-use decoder::Fields;
-use shape::{local_fields, object_fields, primitive};
+use decoder::{Fields, RecordShape};
+pub use shape::safe_function;
+use shape::{local_shape, object_fields, primitive};
 
 #[derive(Default)]
 struct Projection {
@@ -95,6 +96,9 @@ impl Projection {
     }
 
     fn open_typed(&mut self, typed: &signature::Signature<'_>) -> Option<String> {
+        if !typed.body().trim().is_empty() {
+            return None;
+        }
         safe_function(typed.name())?;
         self.function = Some(typed.name().to_owned());
         let params = typed.parameter_records();
@@ -116,9 +120,9 @@ impl Projection {
 
     fn parameter(&mut self, name: &str, ty: &str, position: usize) -> Option<String> {
         self.fresh(name)?;
-        let raw = format!("\"${position}\"");
+        let raw = format!("\"${{{position}}}\"");
         if let Some(fields) = object_fields(ty) {
-            let binding = decoder::binding(name, &raw, &fields)?;
+            let binding = decoder::binding(name, &raw, &RecordShape::Object(&fields))?;
             self.records.insert(name.to_owned(), fields);
             return Some(binding);
         }
@@ -225,8 +229,16 @@ impl Projection {
         if !words::template(raw, &self.scalars) {
             return None;
         }
-        if let Some(fields) = local_fields(name, ty, source) {
-            let binding = decoder::binding(name, raw, &fields)?;
+        if let Some((fields, value_type)) = local_shape(name, ty, source) {
+            let shape = value_type
+                .as_ref()
+                .map_or(RecordShape::Object(&fields), |value| {
+                    RecordShape::OpenRecord {
+                        fields: &fields,
+                        value_type: value,
+                    }
+                });
+            let binding = decoder::binding(name, raw, &shape)?;
             self.records.insert(name.to_owned(), fields);
             return Some(binding);
         }
@@ -236,40 +248,4 @@ impl Projection {
         }
         None
     }
-}
-
-/// A function name that cannot shadow the sealed subset's builtins.
-pub fn safe_function(name: &str) -> Option<()> {
-    signature::identifier(name)?;
-    if portable_records::special(name)
-        || matches!(
-            name,
-            "builtin"
-                | "command"
-                | "echo"
-                | "printf"
-                | "test"
-                | "local"
-                | "declare"
-                | "typeset"
-                | "unset"
-                | "exit"
-                | "return"
-                | "break"
-                | "continue"
-                | "true"
-                | "false"
-                | "case"
-                | "for"
-                | "while"
-                | "done"
-                | "if"
-                | "fi"
-                | "then"
-                | "else"
-        )
-    {
-        return None;
-    }
-    Some(())
 }

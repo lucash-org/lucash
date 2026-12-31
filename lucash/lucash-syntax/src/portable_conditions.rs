@@ -17,11 +17,18 @@ pub fn lower(
     if sites.is_empty() {
         return None;
     }
+    let filtered = names.map(|names| {
+        names
+            .iter()
+            .filter(|name| hints.is_none_or(|hints| !hints.non_loop_text(name)))
+            .cloned()
+            .collect::<BTreeSet<_>>()
+    });
     let mut result = translated.trim_end_matches('\n').to_owned();
     for site in sites {
         let expression = expression::parse(&site.expression).ok()?;
         let replacement = portable_constants::test(&expression)
-            .or_else(|| portable_text_predicates::lower(&expression, names?, 0))
+            .or_else(|| portable_text_predicates::lower(&expression, filtered.as_ref()?, 0))
             .or_else(|| portable_text_predicates::lower(&expression, &hints?.text_names(), 0))
             .or_else(|| crate::portable_erase_conditions::lower(&expression, hints?, 0))?;
         let call = format!(

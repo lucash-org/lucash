@@ -115,6 +115,17 @@ pub fn attribute_guard(name: &str) -> String {
     )
 }
 
+/// Like `attribute_guard`, but permits readonly scalars (`const`/`readonly`)
+/// when the variable is only read (such as in a condition).
+pub fn readable_scalar_guard(name: &str) -> String {
+    let message = single_quoted(&format!(
+        "Bash target: {name} has unsupported shell attributes"
+    ));
+    format!(
+        "(builtin shopt -u nocasematch; case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- '*|'declare -x '*|'declare -r '*|'declare -rx '*|'declare -xr '*) ;; (*) builtin exit 2;; esac) || {{ builtin printf '%s\\n' {message} >&2; builtin exit 2; }}"
+    )
+}
+
 /// A guarded declaration remains a single shell command in pipelines and
 /// AND/OR lists.
 pub fn guarded_declaration(name: &str, command: &str) -> String {

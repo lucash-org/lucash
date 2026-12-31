@@ -16,6 +16,15 @@ mod tests {
             .unwrap()
     }
 
+    #[cfg(unix)]
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     const ERASE: &[&str] = &["--target", "bash", "--erase-types"];
 
     #[test]
@@ -49,7 +58,7 @@ greet "$1" "$2"
         assert!(result.status.success(), "{result:?}");
         let script = String::from_utf8(result.stdout).unwrap();
         assert!(!script.contains("__lucash_"));
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let run = |arg: &str, n: &str| {
                 process::Command::new(shell)
                     .args(["--noprofile", "--norc", "-c", &script, "test.sh", arg, n])
@@ -95,7 +104,7 @@ f "$1" "$2"
         let result = compile(source, ERASE);
         assert!(result.status.success(), "{result:?}");
         let script = String::from_utf8(result.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let run = |flag: &str, n: &str| {
                 process::Command::new(shell)
                     .args(["--noprofile", "--norc", "-c", &script, "test.sh", flag, n])
@@ -134,7 +143,7 @@ show "$value"
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let result = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
                 .env_remove("BASH_ENV")
@@ -156,7 +165,7 @@ printf '%s\n' "${matrix[0]}" "$second" "${escaped[0]}"
         let result = compile(source, ERASE);
         assert!(result.status.success(), "{result:?}");
         let script = String::from_utf8(result.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
                 .env_remove("BASH_ENV")
@@ -184,7 +193,7 @@ printf '[%s] %s\n' "$last" "$#"
         let result = compile(source, ERASE);
         assert!(result.status.success(), "{result:?}");
         let script = String::from_utf8(result.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
                 .env_remove("BASH_ENV")
@@ -206,7 +215,7 @@ printf '%s\n' "${hosts[*]}"
         let result = compile(source, ERASE);
         assert!(result.status.success(), "{result:?}");
         let script = String::from_utf8(result.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let output = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
                 .env_remove("BASH_ENV")

@@ -2,15 +2,26 @@
 //! compound command so preceding `&&`, `||`, `|`, and `!` operators govern the
 //! whole loop rather than only the guard.
 
+mod shadow;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::Token;
 
 use crate::{each, for_of, portable::Error, portable_values::attribute_guard, tokens};
 
-/// Rewrites a portable `for … of` or `.each` loop line to use Bash 3.2-safe
-/// empty-array expansion and returns the loop variable name to guard.
-pub fn rewrite_line(text: &str, lowered: &str) -> Option<(String, String)> {
+/// Guard metadata for one lowered `for` loop.
+pub struct LoopGuard {
+    /// Loop variable guarded against unsupported attributes.
+    pub name: String,
+    /// Optional indexed array name needing a nonempty Bash 3.2 guard.
+    pub array: Option<String>,
+}
+
+/// Identifies a portable `for … of` or `.each` loop line and returns its
+/// loop variable and array name so `wrap` can guard empty arrays safely on
+/// Bash 3.2 without corrupting elements when `IFS=""`.
+pub fn rewrite_line(text: &str, lowered: &str) -> Option<(LoopGuard, String)> {
     let (name, values) = if let Some(loop_head) = for_of::parse(text) {
         (loop_head.name(), loop_head.values())
     } else {
@@ -21,8 +32,13 @@ pub fn rewrite_line(text: &str, lowered: &str) -> Option<(String, String)> {
     if !lowered.contains(&needle) {
         return None;
     }
-    let replacement = format!("for {name} in ${{{values}[@]+\"${{{values}[@]}}\"}}");
-    Some((name.to_owned(), lowered.replacen(&needle, &replacement, 1)))
+    Some((
+        LoopGuard {
+            name: name.to_owned(),
+            array: Some(values.to_owned()),
+        },
+        lowered.to_owned(),
+    ))
 }
 
 /// Lower a pure array chain over an immutable, scope-safe prefix to a
@@ -58,7 +74,11 @@ pub fn output_only_each(text: &str) -> Option<crate::each::Each<'_>> {
     }
     let words = tokens::of(body)?;
     if matches!(words.first(), Some(Token::Word(word, _)) if word == "echo")
-        && words.iter().all(|token| matches!(token, Token::Word(word, _) if !["$(", "${", "$["].iter().any(|pattern| word.contains(pattern)) && !word.contains('`')))
+        && words.iter().all(|token| {
+            matches!(token, Token::Word(word, _)
+                if !["$(", "${", "$[", "<(", ">("].iter().any(|pattern| word.contains(pattern))
+                    && !word.contains('`'))
+        })
     {
         Some(head)
     } else {
@@ -77,6 +97,7 @@ pub fn text_scopes(
         return BTreeMap::new();
     };
     let mut map = BTreeMap::<usize, BTreeSet<String>>::new();
+    let mut text_loops = BTreeSet::<usize>::new();
     for (text, line) in source.lines().zip(1..) {
         let (name, expr) = if let Some(head) = for_of::parse(text) {
             (
@@ -104,16 +125,18 @@ pub fn text_scopes(
             continue;
         };
         let end_line = before.lines().count();
+        text_loops.insert(line);
         for inner in line + 1..=end_line {
             map.entry(inner).or_default().insert(name.to_owned());
         }
     }
+    shadow::prune((source, bash), &list, &text_loops, &mut map);
     map
 }
 
 /// Wraps each guarded loop line from `for` through its matching `done` inside
-/// `{ guard; for … done; }`. Preserves line numbers.
-pub fn wrap(bash: &str, loops: &BTreeMap<usize, String>) -> Result<String, Error> {
+/// `{ guard; for … done; }` (with an empty-array check when iterating an array).
+pub fn wrap(bash: &str, loops: &BTreeMap<usize, LoopGuard>) -> Result<String, Error> {
     if loops.is_empty() {
         return Ok(bash.to_owned());
     }
@@ -124,15 +147,23 @@ pub fn wrap(bash: &str, loops: &BTreeMap<usize, String>) -> Result<String, Error
         ));
     };
     let mut edits = Vec::with_capacity(loops.len() * 2);
-    for (&line, name) in loops {
+    for (&line, loop_guard) in loops {
         let (for_index, for_start) = find_for(&list, line).ok_or_else(|| {
             Error::at(line, "loop header could not be guarded for the Bash target")
         })?;
         let done_end = find_done(&list, for_index)
             .ok_or_else(|| Error::at(line, "loop end could not be matched for the Bash target"))?;
-        let guard = attribute_guard(name);
-        edits.push((for_start, format!("{{ {guard}; ")));
-        edits.push((done_end, String::from("; }")));
+        let guard = attribute_guard(&loop_guard.name);
+        if let Some(array) = &loop_guard.array {
+            edits.push((
+                for_start,
+                format!("{{ {guard}; if builtin test \"${{#{array}[@]}}\" -gt 0; then "),
+            ));
+            edits.push((done_end, String::from("; fi; }")));
+        } else {
+            edits.push((for_start, format!("{{ {guard}; ")));
+            edits.push((done_end, String::from("; }")));
+        }
     }
     edits.sort_by_key(|(offset, _)| *offset);
     Ok(apply_insertions(bash, &edits))
@@ -153,7 +184,10 @@ fn find_done(list: &[Token], for_index: usize) -> Option<usize> {
         let Some(Token::Word(word, span)) = list.get(index) else {
             continue;
         };
-        if !tokens::starts_command(tokens::before(list, index, 1)) || next_is_rparen(list, index) {
+        if !tokens::starts_command(tokens::before(list, index, 1))
+            || matches!(tokens::before(list, index, 1), Some(Token::Operator(op, _)) if op == "|")
+            || next_is_case_punct(list, index)
+        {
             continue;
         }
         if word == "do" {
@@ -168,10 +202,10 @@ fn find_done(list: &[Token], for_index: usize) -> Option<usize> {
     None
 }
 
-fn next_is_rparen(list: &[Token], index: usize) -> bool {
+fn next_is_case_punct(list: &[Token], index: usize) -> bool {
     matches!(
         list.get(index + 1),
-        Some(Token::Operator(operator, _)) if operator == ")"
+        Some(Token::Operator(operator, _)) if operator == ")" || operator == "|"
     )
 }
 

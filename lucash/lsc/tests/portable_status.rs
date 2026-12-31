@@ -16,6 +16,15 @@ mod tests {
             .unwrap()
     }
 
+    #[cfg(unix)]
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     const ERASE: &[&str] = &["--target", "bash", "--erase-types"];
 
     #[cfg(unix)]
@@ -35,7 +44,7 @@ check keep
         assert!(result.status.success(), "{result:?}");
         assert!(!compile(source, &["--target", "bash"]).status.success());
         let script = String::from_utf8(result.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let run = |prefix: &str| {
                 process::Command::new(shell)
                     .args([
@@ -88,7 +97,7 @@ count_lines
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let result = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test.sh"])
                 .env_remove("BASH_ENV")

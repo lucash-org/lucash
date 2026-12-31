@@ -33,12 +33,20 @@ mod tests {
         run(shell, "test \"${BASH_VERSINFO[0]}\" -gt 5 || { test \"${BASH_VERSINFO[0]}\" -eq 5 && test \"${BASH_VERSINFO[1]}\" -ge 2; }", "").status.success()
     }
 
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     fn assert_record_output(source: &str, arg: &str, expected: &[u8]) {
         assert!(!compile(source, STRICT).status.success());
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let result = run(shell, &script, arg);
             assert_shell_output(shell, &result, expected);
         }
@@ -111,7 +119,7 @@ done
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let result = run(shell, &script, "");
             if supports_records(shell) {
                 assert_eq!(result.stdout, b"host a\nhost b\nport 80\nport 443\n");

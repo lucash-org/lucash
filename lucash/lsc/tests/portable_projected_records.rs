@@ -20,11 +20,19 @@ mod tests {
 
     const ERASE: &[&str] = &["--target", "bash", "--erase-types"];
 
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     fn run(source: &str, argument: &str, expected: &[u8]) {
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let actual = process::Command::new(shell)
                 .args(["--noprofile", "--norc", "-c", &script, "test", argument])
                 .env_remove("BASH_ENV")
@@ -95,7 +103,7 @@ show "$1"
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             for input in [
                 r#"{"a":"x"}"#,
                 r#"{"a":"x","a":"y","a_seen":1}"#,
@@ -127,7 +135,7 @@ show
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let run = |value: &str| {
                 process::Command::new(shell)
                     .args(["--noprofile", "--norc", "-c", &script])

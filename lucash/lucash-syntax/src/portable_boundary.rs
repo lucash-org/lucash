@@ -80,7 +80,10 @@ impl Boundary {
             return self.export(&words);
         }
         self.output = true;
-        if text.contains("@J}") {
+        if words
+            .iter()
+            .any(|token| matches!(token, Token::Word(word, _) if word.contains("@J}")))
+        {
             return self.json_output(&words);
         }
         shell::output_or_external(&words, &self.projected, &self.exported)

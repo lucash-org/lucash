@@ -208,9 +208,9 @@ fn declarations_loops_and_constants_handle_limits_and_status_vars() {
         "const xs: string[] = []\n[ \"$1\" = yes ] &&\nfor (const x of xs) {\n  echo \"$x\"\n}\n",
     )
     .unwrap();
-    assert!(loop_code.contains("${xs[@]+\"${xs[@]}\"}"));
+    assert!(loop_code.contains("builtin test \"${#xs[@]}\" -gt 0"));
     assert!(loop_code.contains("{ case "));
-    assert!(loop_code.contains("done; }"));
+    assert!(loop_code.contains("done; fi; }"));
 
     for rejected in [
         "local s: string = \"${?:-0}\"\n",

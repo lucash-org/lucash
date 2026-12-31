@@ -7,7 +7,7 @@ use crate::{
     declaration::single_quoted,
     expression::{Expression, Operator},
     portable_constants::{self, Constant},
-    portable_values::attribute_guard,
+    portable_values::readable_scalar_guard,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,11 @@ impl Hints {
     /// Check that the loop element remained a scalar text binding.
     pub fn loop_text(&self, name: &str) -> bool {
         self.0.get(name) == Some(&Kind::LoopText)
+    }
+
+    /// Whether scope tracking proved this name is no longer a loop text binding.
+    pub fn non_loop_text(&self, name: &str) -> bool {
+        self.0.get(name).is_some_and(|kind| *kind != Kind::LoopText)
     }
 
     /// Text names proved for this particular condition.
@@ -176,13 +181,13 @@ fn numeric(expr: &Expression, hints: &Hints) -> Option<(String, String)> {
     let Constant::Number(value) = portable_constants::fold(expr, 0)? else {
         return None;
     };
-    let digits = value.trim_start_matches(['+', '-']);
+    let digits = value.strip_prefix(['+', '-']).unwrap_or(&value);
     (digits.len() <= 18 && !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
         .then(|| (String::new(), single_quoted(&value)))
 }
 
 fn variable(name: &str, kind: Kind) -> (String, String) {
-    let guard = attribute_guard(name);
+    let guard = readable_scalar_guard(name);
     let word = format!("\"${{{name}-}}\"");
     let expression = match kind {
         Kind::Numeric => "^[-+]?[0123456789]{1,18}$",

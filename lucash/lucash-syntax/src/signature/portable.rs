@@ -59,7 +59,7 @@ impl Signature<'_> {
             .map(|(parameter, position)| {
                 if json_array_parameter(parameter, aliases) {
                     let ty = crate::portable_erase::resolved(&parameter.type_text, aliases);
-                    let raw = format!("\"${position}\"");
+                    let raw = format!("\"${{{position}}}\"");
                     Some(format!(
                         "{};",
                         crate::portable_json_arrays::binding("local", parameter.name, &raw, &ty)?

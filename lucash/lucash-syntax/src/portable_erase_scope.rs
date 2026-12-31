@@ -19,8 +19,9 @@ use crate::{
     declaration,
     portable_commands::{declared_targets, unwrap_command},
     portable_erase_conditions::Hints,
-    signature, typed_local,
+    signature,
 };
+use loop_scope::{has_printf_v, parameter_binding, standalone_local};
 
 /// Gather facts at condition lines from actual parsed control-flow and local binding sites.
 pub fn hints(
@@ -74,10 +75,13 @@ impl Walker<'_> {
         if self.generated_signature_check(list) {
             return;
         }
-        self.pipeline(&list.first, &mut scope.clone());
+        let mut current = scope.clone();
+        self.pipeline(&list.first, &mut current);
         for next in &list.additional {
             let (brush_parser::ast::AndOr::And(pipe) | brush_parser::ast::AndOr::Or(pipe)) = next;
-            self.pipeline(pipe, &mut scope.clone());
+            let mut branch = current.clone();
+            self.pipeline(pipe, &mut branch);
+            current.retain_shared(&branch);
         }
         scope.clear();
     }
@@ -85,7 +89,9 @@ impl Walker<'_> {
     fn generated_signature_check(&self, list: &AndOrList) -> bool {
         list.location()
             .and_then(|span| self.lines.get(span.start.line.saturating_sub(1)))
-            .is_some_and(|text| text.trim_end().ends_with('{') && signature::parse(text).is_some())
+            .is_some_and(|text| {
+                signature::parse(text).is_some_and(|sig| sig.body().trim().is_empty())
+            })
     }
 
     fn pipeline(&mut self, pipeline: &Pipeline, scope: &mut Hints) {
@@ -122,7 +128,11 @@ impl Walker<'_> {
             && let Some(sig) = signature::parse(text)
             && sig.name() == definition.fname.value
         {
-            for parameter in sig.parameter_records() {
+            for parameter in sig
+                .parameter_records()
+                .into_iter()
+                .filter(|parameter| parameter.kind != "optional")
+            {
                 locals.record(&parameter.name, &parameter.type_text);
             }
         }
@@ -163,7 +173,9 @@ impl Walker<'_> {
                     self.plain_declaration(command, start, scope);
                 }
             }
-            "eval" | "source" | "." | "unset" | "alias" | "trap" | "enable" => self.opaque = true,
+            "printf" if has_printf_v(command, start) => self.opaque = true,
+            "export" | "eval" | "source" | "." | "unset" | "alias" | "trap" | "enable" | "let"
+            | "read" | "mapfile" | "readarray" => self.opaque = true,
             _ if name.contains(['$', '`']) => self.opaque = true,
             _ => {}
         }
@@ -180,6 +192,7 @@ impl Walker<'_> {
                 self.branch(&clause.1.list, scope);
                 self.branch(&clause.0, scope);
                 self.branch(&clause.1.list, scope);
+                self.branch(&clause.0, scope);
             }
             CompoundCommand::ForClause(clause) => self.for_loop(clause, scope),
             CompoundCommand::ArithmeticForClause(clause) => {
@@ -232,7 +245,11 @@ impl Walker<'_> {
             .flat_map(|suffix| suffix.0.iter())
             .skip(start);
         if options.into_iter().any(|item| {
-            matches!(item, CommandPrefixOrSuffixItem::Word(word) if word.value.starts_with('-') && word.value.contains(['g', 'n']))
+            matches!(item, CommandPrefixOrSuffixItem::Word(word) if {
+                let unquoted = brush_parser::unquote_str(&word.value);
+                word.value.contains(['$', '`'])
+                    || (unquoted.starts_with('-') && unquoted.contains(['g', 'n']))
+            })
         }) {
             self.opaque = true;
         }
@@ -243,27 +260,4 @@ impl Walker<'_> {
             scope.invalidate(&target);
         }
     }
-}
-
-fn standalone_local(text: &str) -> Option<typed_local::TypedLocal<'_>> {
-    let edits = typed_local::edits(text);
-    let [edit] = edits.as_slice() else {
-        return None;
-    };
-    let form = text.trim();
-    if text.get(edit.start..edit.end)? == form {
-        typed_local::parse(form)
-    } else {
-        None
-    }
-}
-
-fn parameter_binding(text: &str, column: usize) -> bool {
-    signature::parse(text).is_some_and(|sig| {
-        let lowered = sig.to_bash();
-        lowered
-            .find("{ local ")
-            .and_then(|offset| lowered.get(..offset + 2))
-            .is_some_and(|before| before.chars().count() + 1 == column)
-    })
 }

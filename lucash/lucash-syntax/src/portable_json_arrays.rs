@@ -17,7 +17,7 @@ pub const PART: &str = "_lsh_portable_json_part";
 pub const FAIL: &str =
     "builtin printf '%s\\n' 'Bash target: unsupported JSON array input' >&2; builtin exit 2";
 
-const TRIM: &str = r#"while builtin :; do case "$TEXT" in ([$' \t\r\n']*) TEXT=${TEXT#?};; (*) break;; esac; done"#;
+const TRIM: &str = r#"TEXT=${TEXT#"${TEXT%%[!$' \t\r\n']*}"}"#;
 
 const STRING: &str = r#"case "$TEXT" in (\"*) TEXT=${TEXT#\"};; (*) FAIL;; esac;
 case "$TEXT" in (*\"*) ;; (*) FAIL;; esac;
@@ -94,6 +94,9 @@ pub fn binding(keyword: &str, name: &str, raw: &str, ty: &str) -> Option<String>
     if portable_records::special(name) || !matches!(keyword, "local" | "declare" | "typeset") {
         return None;
     }
+    if keyword == "local" {
+        return local_repeated_binding(name, raw, ty);
+    }
     binding_with_guard((keyword, name), raw, ty, &attribute_guard(name))
 }
 
@@ -103,7 +106,7 @@ pub fn local_repeated_binding(name: &str, raw: &str, ty: &str) -> Option<String>
         return None;
     }
     let guard = format!(
-        "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- '*|'declare -x '*|'declare -a '*) ;; (*) {FAIL};; esac"
+        "(builtin shopt -u nocasematch; case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- '*|'declare -x '*|'declare -a '*) ;; (*) builtin exit 2;; esac) || {{ {FAIL}; }}"
     );
     binding_with_guard(("local", name), raw, ty, &guard)
 }
@@ -137,7 +140,7 @@ pub fn scratch_declaration(keyword: &str, raw: &str) -> String {
         .iter()
         .map(|name| {
             format!(
-                "case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- {name}') ;; (*) {FAIL};; esac"
+                "(builtin shopt -u nocasematch; case \"$(builtin declare -p {name} 2>/dev/null || :)\" in (''|'declare -- {name}'|'declare -- {name}='*) ;; (*) builtin exit 2;; esac) || {{ {FAIL}; }}"
             )
         })
         .collect::<Vec<_>>()

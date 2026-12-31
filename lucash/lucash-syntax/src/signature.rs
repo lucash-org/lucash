@@ -66,6 +66,11 @@ impl Signature<'_> {
         &self.return_type
     }
 
+    /// Returns any text after `{` on the signature line.
+    pub(crate) const fn body(&self) -> &str {
+        self.body
+    }
+
     /// Parameters as `name:type` for contract builtins.
     pub fn parameter_words(&self) -> Vec<String> {
         self.parameters

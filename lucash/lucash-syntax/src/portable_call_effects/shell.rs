@@ -105,6 +105,8 @@ fn case_branch<'tokens>(
     let args = echo_tokens(after.get(..separator)?, names)?;
     let pattern = if pattern == "*" {
         "*".to_owned()
+    } else if pattern == "esac" {
+        return None;
     } else {
         single_quoted(&literal(pattern)?)
     };
@@ -113,10 +115,20 @@ fn case_branch<'tokens>(
 }
 
 pub(super) fn boolean_test(text: &str, names: &BTreeSet<String>) -> Option<String> {
-    let list = text.split_whitespace().collect::<Vec<_>>();
-    let ["[[", raw, "==", pattern, "]]"] = list.as_slice() else {
+    let list = tokens::of(text)?;
+    let [
+        Token::Word(open, _),
+        Token::Word(raw, _),
+        Token::Word(op, _),
+        Token::Word(pattern, _),
+        Token::Word(close, _),
+    ] = list.as_slice()
+    else {
         return None;
     };
+    if open != "[[" || op != "==" || close != "]]" {
+        return None;
+    }
     let value = known_variable(raw, names)?;
     if !pattern
         .chars()

@@ -78,19 +78,16 @@ struct State {
 
 impl State {
     fn declare(&mut self, line: usize, decl: &declaration::Declaration<'_>) -> Option<()> {
+        if !self.refined.is_empty() {
+            self.flow.facts.insert(line, self.refined.clone());
+        }
         if self.names.len() >= 64
             || portable_records::special(decl.name())
             || self.names.contains_key(decl.name())
         {
             return None;
         }
-        if !self.refined.is_empty() {
-            self.flow.facts.insert(line, self.refined.clone());
-        }
         let parsed = decl.expression()?;
-        if !decl.type_text().is_empty() {
-            return None;
-        }
         let value = portable_eval::evaluate_mode(
             &parsed,
             &self.names,
@@ -98,6 +95,9 @@ impl State {
             (0, crate::portable::RuntimeChecks::Erase),
         )?;
         let kind = scalar_kind(&value)?;
+        if !decl.type_text().is_empty() {
+            return decl.is_const().then_some(());
+        }
         if !decl.is_const() {
             self.tags.insert(decl.name().to_owned(), kind);
         }
@@ -140,6 +140,9 @@ impl State {
             .strip_prefix("$((")
             .and_then(|raw| raw.strip_suffix("))"))
         {
+            if arithmetic.contains("--") || arithmetic.contains("++") {
+                return None;
+            }
             let expression = expression::parse(arithmetic).ok()?;
             let value = exact_integer(&expression, &self.names, 0)?.to_string();
             self.flow.rewrites.insert(line, format!("{name}={value}"));
@@ -202,19 +205,23 @@ fn literal_word(raw: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
+fn bound_integer(name: &str, names: &portable_eval::Bindings) -> Option<i64> {
+    let Expression::Number(text) = names.get(name)? else {
+        return None;
+    };
+    decimal(text)
+}
+
 fn exact_integer(expr: &Expression, names: &portable_eval::Bindings, depth: usize) -> Option<i64> {
     if depth >= 32 {
         return None;
     }
     let value = match expr {
         Expression::Number(text) => decimal(text)?,
-        Expression::Name(name) => {
-            let Expression::Number(text) = names.get(name)? else {
-                return None;
-            };
-            decimal(text)?
+        Expression::Name(name) => bound_integer(name, names)?,
+        Expression::Negate(value) if !matches!(value.as_ref(), Expression::Negate(_)) => {
+            exact_integer(value, names, depth + 1)?.checked_neg()?
         }
-        Expression::Negate(value) => exact_integer(value, names, depth + 1)?.checked_neg()?,
         Expression::Binary {
             operator,
             left,
@@ -224,7 +231,8 @@ fn exact_integer(expr: &Expression, names: &portable_eval::Bindings, depth: usiz
             let right = exact_integer(right, names, depth + 1)?;
             exact_binary(*operator, left, right)?
         }
-        Expression::Text(_)
+        Expression::Negate(_)
+        | Expression::Text(_)
         | Expression::Template(_)
         | Expression::Boolean(_)
         | Expression::Null

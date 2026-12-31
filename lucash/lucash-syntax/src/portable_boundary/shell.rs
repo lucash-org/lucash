@@ -58,6 +58,12 @@ pub fn assignment(text: &str) -> Option<(String, Expression)> {
     let (name, raw) = text.split_once('=')?;
     identifier(name)?;
     if let Some(body) = raw.strip_prefix('(').and_then(|raw| raw.strip_suffix(')')) {
+        if !matches!(
+            tokens::of(text)?.last(),
+            Some(Token::Operator(op, _)) if op == ")"
+        ) {
+            return None;
+        }
         let words = tokens::of(body)?;
         let values = words
             .iter()
@@ -134,21 +140,64 @@ fn command(
     ))
 }
 
+const FORBIDDEN_BUILTINS: &[&str] = &[
+    "alias",
+    "bg",
+    "bind",
+    "break",
+    "builtin",
+    "caller",
+    "cd",
+    "command",
+    "compgen",
+    "complete",
+    "compopt",
+    "continue",
+    "declare",
+    "dirs",
+    "disown",
+    "enable",
+    "eval",
+    "exec",
+    "exit",
+    "export",
+    "fc",
+    "fg",
+    "getopts",
+    "hash",
+    "help",
+    "history",
+    "jobs",
+    "kill",
+    "let",
+    "local",
+    "logout",
+    "mapfile",
+    "popd",
+    "printf",
+    "pushd",
+    "pwd",
+    "read",
+    "readarray",
+    "readonly",
+    "return",
+    "set",
+    "shift",
+    "shopt",
+    "source",
+    "suspend",
+    "test",
+    "times",
+    "trap",
+    "type",
+    "typeset",
+    "ulimit",
+    "umask",
+    "unalias",
+    "unset",
+    "wait",
+];
+
 fn forbidden_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "eval"
-            | "source"
-            | "set"
-            | "unset"
-            | "declare"
-            | "typeset"
-            | "export"
-            | "alias"
-            | "trap"
-            | "exec"
-            | "builtin"
-            | "command"
-            | "printf"
-    )
+    FORBIDDEN_BUILTINS.contains(&name)
 }

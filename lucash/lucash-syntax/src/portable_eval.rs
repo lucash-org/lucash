@@ -1,5 +1,7 @@
 //! Bounded evaluation of immutable, effect-free prefix values.
 
+mod scope;
+
 use std::collections::BTreeMap;
 
 use crate::{
@@ -7,12 +9,13 @@ use crate::{
     portable_constants::{self, Constant},
     portable_eval_methods,
 };
+use scope::Scope;
 
 pub type Bindings = BTreeMap<String, Expression>;
 
 /// The immutable name scope and shared evaluation budget.
 pub struct Evaluation<'a> {
-    names: &'a Bindings,
+    names: &'a Scope<'a>,
     budget: &'a mut usize,
     depth: usize,
     checks: crate::portable::RuntimeChecks,
@@ -21,7 +24,7 @@ pub struct Evaluation<'a> {
 impl Evaluation<'_> {
     /// Evaluate an expression in the current scope.
     pub fn value(&mut self, expr: &Expression) -> Option<Expression> {
-        evaluate_mode(expr, self.names, self.budget, (self.depth, self.checks))
+        evaluate_scope(expr, self.names, self.budget, (self.depth, self.checks))
     }
 
     /// Whether the explicit erasure mode is active.
@@ -36,11 +39,16 @@ impl Evaluation<'_> {
         parameters: &[String],
         values: &[Expression],
     ) -> Option<Expression> {
-        let mut scope = self.names.clone();
-        for (name, value) in parameters.iter().zip(values) {
-            scope.insert(name.clone(), value.clone());
-        }
-        evaluate_mode(body, &scope, self.budget, (self.depth, self.checks))
+        let entries = parameters
+            .iter()
+            .zip(values)
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect::<Vec<_>>();
+        let scope = Scope::Frame {
+            parent: self.names,
+            entries: &entries,
+        };
+        evaluate_scope(body, &scope, self.budget, (self.depth, self.checks))
     }
 }
 
@@ -64,6 +72,15 @@ pub fn evaluate(
 pub fn evaluate_mode(
     expr: &Expression,
     names: &Bindings,
+    budget: &mut usize,
+    mode: (usize, crate::portable::RuntimeChecks),
+) -> Option<Expression> {
+    evaluate_scope(expr, &Scope::Root(names), budget, mode)
+}
+
+fn evaluate_scope(
+    expr: &Expression,
+    names: &Scope<'_>,
     budget: &mut usize,
     (depth, checks): (usize, crate::portable::RuntimeChecks),
 ) -> Option<Expression> {

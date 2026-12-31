@@ -37,7 +37,11 @@ mod tests {
         assert!(native.status.success(), "{native:?}");
         assert_eq!(native.stdout, expected.0, "{native:?}");
         assert_eq!(native.stderr, expected.1);
-        for shell in ["bash", "/bin/bash"] {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        for shell in shells {
             let actual = run(shell, &output);
             assert_eq!(actual.status, native.status, "{actual:?}");
             assert_eq!(actual.stdout, native.stdout, "{shell}");

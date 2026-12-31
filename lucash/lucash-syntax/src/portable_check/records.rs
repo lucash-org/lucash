@@ -63,7 +63,7 @@ impl Checker<'_> {
             .word_or_name
             .as_ref()
             .map(|word| word.value.as_str());
-        if !matches!(initial, Some("builtin")) && initial != Some(name) {
+        if !is_direct_builtin(command, initial, (name, start)) && initial != Some(name) {
             return Err(record_error(line, "dynamic or wrapped command"));
         }
         let args = command
@@ -173,13 +173,33 @@ impl Checker<'_> {
     }
 }
 
+fn is_direct_builtin(
+    command: &SimpleCommand,
+    initial: Option<&str>,
+    (name, start): (&str, usize),
+) -> bool {
+    initial == Some("builtin")
+        && start == 1
+        && matches!(
+            command.suffix.as_ref().and_then(|suffix| suffix.0.first()),
+            Some(Item::Word(word)) if word.value == name
+        )
+}
+
 fn printf_format(word: &str) -> bool {
-    let Some(format) = word
-        .strip_prefix('\'')
-        .and_then(|word| word.strip_suffix('\''))
+    let Ok(pieces) = brush_parser::word::parse(word, &brush_parser::ParserOptions::default())
     else {
         return false;
     };
+    let [piece] = pieces.as_slice() else {
+        return false;
+    };
+    let brush_parser::word::WordPiece::SingleQuotedText(format) = &piece.piece else {
+        return false;
+    };
+    if format.starts_with('-') {
+        return false;
+    }
     let mut chars = format.chars();
     while let Some(ch) = chars.next() {
         if ch == '%' && !matches!(chars.next(), Some('s' | '%')) {

@@ -81,6 +81,7 @@ pub(super) fn json_word(
     }
     let mut raw = word.strip_prefix('"')?.strip_suffix('"')?;
     let mut result = String::new();
+    let mut replaced = false;
     while let Some((literal, next)) = raw.split_once("${") {
         append_text(&mut result, literal)?;
         let (name, tail) = next.split_once("@J}")?;
@@ -90,10 +91,11 @@ pub(super) fn json_word(
         if result.len() > 1_048_576 {
             return None;
         }
+        replaced = true;
         raw = tail;
     }
     append_text(&mut result, raw)?;
-    Some(result)
+    replaced.then_some(result)
 }
 
 fn append_text(result: &mut String, text: &str) -> Option<()> {

@@ -152,7 +152,7 @@ struct LowerState<'state> {
     prefix: &'state portable_prefix::Prefix,
     quoted: &'state BTreeSet<usize>,
     guards: &'state BTreeMap<usize, String>,
-    loops: BTreeMap<usize, String>,
+    loops: BTreeMap<usize, portable_loops::LoopGuard>,
     meta: Metadata,
 }
 
@@ -171,9 +171,9 @@ impl LowerState<'_> {
                 )
             })?
         } else if !self.quoted.contains(&(line - 1))
-            && let Some((name, loop_line)) = portable_loops::rewrite_line(text, lowered)
+            && let Some((loop_guard, loop_line)) = portable_loops::rewrite_line(text, lowered)
         {
-            self.loops.insert(line, name);
+            self.loops.insert(line, loop_guard);
             return Ok(loop_line);
         } else {
             return Ok(lowered.to_owned());
@@ -194,7 +194,8 @@ impl LowerState<'_> {
             return self.lower_declaration(line, input).or_else(|| {
                 let (name, bash) = portable_loops::fold_chain(input, lowered, self.prefix, line)?;
                 self.meta.folded_loops.insert(line, name.clone());
-                self.loops.insert(line, name);
+                self.loops
+                    .insert(line, portable_loops::LoopGuard { name, array: None });
                 Some(bash)
             });
         }

@@ -28,11 +28,19 @@ mod tests {
             .unwrap()
     }
 
+    fn shells() -> Vec<&'static str> {
+        let mut shells = vec!["bash"];
+        if std::path::Path::new("/bin/bash").exists() {
+            shells.push("/bin/bash");
+        }
+        shells
+    }
+
     fn verify(source: &str, status: i32, expected: (&[u8], &[u8])) {
         let output = compile(source, ERASE);
         assert!(output.status.success(), "{output:?}");
         let script = String::from_utf8(output.stdout).unwrap();
-        for shell in ["bash", "/bin/bash"] {
+        for shell in shells() {
             let actual = run(shell, &script);
             assert_eq!(actual.status.code(), Some(status), "{actual:?}");
             assert_eq!(actual.stdout, expected.0, "{shell}");
