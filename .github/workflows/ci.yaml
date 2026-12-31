@@ -3,6 +3,15 @@ on:
   pull_request:
     paths-ignore:
       - "release-plz.toml"
+      - "**.md"
+      - "docs/**"
+      - "lucash/**"
+      - "scripts/lucash/**"
+      - "justfile"
+      - "CLAUDE.md"
+      - ".github/workflows/lucash.yml"
+      - ".github/workflows/upstream-sync.yml"
+      - ".github/workflows/lucash-release.yml"
   push:
     paths-ignore:
       - "docs/**"
@@ -75,13 +84,12 @@ jobs:
             arch: "x86_64"
             binary_name: "brush"
             extra_build_args: ""
-          # Build for aarch64/macos target on native host.
-          - host: "macos-latest"
+          - host: "macos-26-intel"
             target: ""
             cross_command: ""
             cross_tool_to_install: ""
             os: "macos"
-            arch: "aarch64"
+            arch: "x86_64"
             required_tools: ""
             binary_name: "brush"
             extra_build_args: ""
@@ -192,6 +200,7 @@ jobs:
 
     name: "${{ matrix.check_only && 'Check' || 'Build' }} (${{ matrix.arch }}/${{ matrix.os }})"
     runs-on: ${{ matrix.host }}
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -223,6 +232,7 @@ jobs:
           if [[ -n "${TARGET}" ]]; then rustup target add "${TARGET}"; fi
           if [[ -n "${COMPONENTS}" ]]; then rustup component add "${COMPONENTS}"; fi
 
+      - { name: Prefer rustup rustc, if: matrix.os == 'macos', run: scripts/ci/prefer-rustup-rustc.sh }
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -305,9 +315,7 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
-          # Pin the current native ARM64 image explicitly. Keep the complete
-          # macOS integration and coverage gate on a standard hosted runner.
-          - host: "macos-26"
+          - host: "macos-26-intel"
             variant: "macos"
             artifact_suffix: "-macos"
             name_suffix: "(macOS)"
@@ -337,6 +345,7 @@ jobs:
 
     name: "Test ${{ matrix.name_suffix }}"
     runs-on: ${{ matrix.host }}
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
@@ -425,6 +434,15 @@ jobs:
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
 
+      - { name: Prefer rustup rustc, if: "${{ matrix.homebrew_supported }}", run: scripts/ci/prefer-rustup-rustc.sh }
+      - name: Ensure llvm-cov tools
+        if: ${{ matrix.coverage }}
+        run: |
+          rustup component add llvm-tools
+          root="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/^host:/{print $2}')/bin"
+          echo "LLVM_COV=$root/llvm-cov" >> "$GITHUB_ENV"
+          echo "LLVM_PROFDATA=$root/llvm-profdata" >> "$GITHUB_ENV"
+
       - name: Test
         env:
           VARIANT: ${{ matrix.variant }}
@@ -468,6 +486,7 @@ jobs:
   check:
     name: "Source code checks"
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
 
     strategy:
       matrix:
@@ -476,7 +495,7 @@ jobs:
         # latest stable release; the label is kept so check names don't change.
         rust-version: ["stable", "1.88.0"]
         # Run checks on Linux, Windows, and macOS.
-        os: ["ubuntu-26.04", "windows-2025", "macos-latest"]
+        os: ["ubuntu-26.04", "windows-2025", "macos-26-intel"]
         # Extra args for the build check, per toolchain. Spelled out for both
         # legs so it's clear that stable compiles every crate in the workspace.
         include:
@@ -507,6 +526,7 @@ jobs:
             rustup toolchain install --profile minimal
           fi
 
+      - { name: Prefer rustup rustc, if: matrix.os == 'macos-26-intel', run: scripts/ci/prefer-rustup-rustc.sh }
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -527,6 +547,7 @@ jobs:
   check-deps:
     name: "Check for unneeded dependencies"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -553,6 +574,7 @@ jobs:
   check-schemas:
     name: "Check generated schemas"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -573,6 +595,7 @@ jobs:
     if: github.event_name == 'pull_request'
     name: "Analyze public API"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -613,6 +636,7 @@ jobs:
     if: github.event_name == 'pull_request'
     name: "Benchmarks"
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -780,6 +804,7 @@ jobs:
 
     name: "OS target tests (${{ matrix.description }})"
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read

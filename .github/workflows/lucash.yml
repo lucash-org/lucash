@@ -18,8 +18,9 @@ env:
 
 jobs:
   guardrails:
-    name: Guardrails, lint, tests, and coverage
+    name: Guardrails and format
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,17 +34,66 @@ jobs:
           git fetch --no-tags upstream main
 
       - name: Install the pinned Rust toolchain
-        run: |
-          rustup toolchain install --profile minimal
-          rustup component add llvm-tools
+        run: rustup toolchain install --profile minimal
 
       - name: Enable the cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Install just and cargo-llvm-cov
+      - name: Install just
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
-          tool: just,cargo-llvm-cov
+          tool: just
+
+      - name: Guardrail scripts
+        run: just guardrails
+
+      - name: Format
+        run: just fmt-check
+
+  lint:
+    name: Strict lint of the lucash crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install --profile minimal
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install just
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: just
+
+      - name: Strict lint of the lucash crates
+        run: just lint
+
+  test:
+    name: Tests of the lucash crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install --profile minimal
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
 
       - name: Install Z3 for contract proofs
         run: |
@@ -64,23 +114,85 @@ jobs:
                 ;;
             esac
           done
-          sudo apt-get update
-          sudo apt-get install -y z3
-
-      - name: Guardrail scripts
-        run: just guardrails
-
-      - name: Format
-        run: just fmt-check
-
-      - name: Strict lint of the lucash crates
-        run: just lint
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y z3 && break
+            sleep $((attempt * 5))
+          done
+          command -v z3
 
       - name: Tests of the lucash crates
-        run: just test
+        run: cargo nextest run -p lucash -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
+
+      - name: Doctests of the lucash crates
+        run: cargo test --doc -p lucash -p lsc -p lucash-syntax -p lucash-runtime -p lucash-lv -p lucash-wasm
+
+  std:
+    name: Standard library
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install --profile minimal
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install just
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: just
 
       - name: The standard library, with lest and no network
         run: just std
+
+  coverage:
+    name: Coverage of the lucash crates (minimum 90%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal
+          rustup component add llvm-tools
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install just and cargo-llvm-cov
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: just,cargo-llvm-cov
+
+      - name: Install Z3 for contract proofs
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "${source}" ] || continue
+            case "${source}" in
+              */microsoft*)
+                sudo rm -f "${source}"
+                ;;
+              *)
+                if grep -Fq 'packages.microsoft.com' "${source}"; then
+                  sudo rm -f "${source}"
+                fi
+                ;;
+            esac
+          done
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y z3 && break
+            sleep $((attempt * 5))
+          done
+          command -v z3
 
       - name: Coverage of the lucash crates (minimum 90%)
         run: just coverage
@@ -88,6 +200,7 @@ jobs:
   wasm:
     name: lucash and lsc as WebAssembly (WASI)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,6 +226,7 @@ jobs:
   compat:
     name: Bash compatibility against bash from Homebrew
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,3 +262,51 @@ jobs:
 
       - name: Run the compat suite and print the score
         run: just compat
+
+  # lucash-only pull requests skip ci.yaml, which is where these two checks
+  # otherwise run. They stay here so a lucash change still gets the MSRV
+  # build and the unused-dependency check. Both jobs run beside the others.
+  msrv:
+    name: MSRV build of the workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the MSRV toolchain
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup override set 1.88.0
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: MSRV build of the workspace
+        run: cargo xtask check build --workspace-msrv
+
+  udeps:
+    name: Unused dependencies of the workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same pin as ci.yaml. Floating nightly currently fails to compile brush-core.
+      - name: Set up nightly rust toolchain
+        run: |
+          rustup toolchain install nightly-2026-10-31 --profile minimal
+          rustup override set nightly-2026-10-31
+
+      - name: Install cargo-udeps
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-udeps
+
+      - name: Check for unused dependencies
+        run: cargo xtask check unused-deps --toolchain nightly-2026-10-31

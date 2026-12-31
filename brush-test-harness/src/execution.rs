@@ -11,7 +11,10 @@ use std::os::unix::process::ExitStatusExt;
 use std::{path::PathBuf, process::ExitStatus};
 
 /// Default timeout for test commands in seconds.
-pub const DEFAULT_TIMEOUT_IN_SECONDS: u64 = 15;
+///
+/// The macOS CI job collects coverage on an Intel runner, where nested-word
+/// compat cases already take more than 10 seconds. Other platforms keep 15.
+pub const DEFAULT_TIMEOUT_IN_SECONDS: u64 = if cfg!(target_os = "macos") { 30 } else { 15 };
 
 /// Result of running a shell command.
 #[derive(Debug)]
@@ -221,9 +224,12 @@ impl TestCase {
         // with no time limit, to see it on. If the shell turned it off in between, as it does to
         // edit a line, that wait would never end.
         let mut p = expectrl::session::log(expectrl::Session::spawn(cmd)?, writer)?;
-        if let Some(timeout) = self.timeout_in_seconds {
-            p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
-        }
+        // OS target jobs run this harness directly, without nextest's per-test
+        // timeout. Apply the default when a case does not set its own.
+        let timeout = self
+            .timeout_in_seconds
+            .unwrap_or(DEFAULT_TIMEOUT_IN_SECONDS);
+        p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
 
         if let Some(stdin) = &self.stdin {
             for line in stdin.lines() {
