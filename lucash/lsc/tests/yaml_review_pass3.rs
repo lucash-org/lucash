@@ -232,4 +232,48 @@ mod tests {
             .success()
             .stdout("");
     }
+
+    #[test]
+    fn executable_quoted_commands_and_substitutions_are_checked_but_literal_data_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        for command in [
+            "\"gh\" pr checkout 123",
+            "git \"checkout\" \"$REF\"",
+            "printf '%s' \"$(gh pr checkout 123)\"",
+            "printf '%s' $(gh pr checkout 123)",
+            "echo \"$(git checkout $REF)\"",
+        ] {
+            let wf = write_workflow(
+                &dir,
+                "command.yml",
+                &format!(
+                    "on: pull_request_target\nenv:\n  REF: ${{{{ github.head_ref }}}}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          {command}\n"
+                ),
+            );
+            let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+            assert!(
+                String::from_utf8_lossy(&out.get_output().stdout)
+                    .contains("[gha-dangerous-trigger]"),
+                "{command}"
+            );
+        }
+        let wf = write_workflow(
+            &dir,
+            "literal.yml",
+            "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          echo '$(gh pr checkout 123)'\n          echo \"gh pr checkout 123\"\n",
+        );
+        lsc(&dir).args(["--ci", &wf]).assert().success().stdout("");
+    }
+
+    #[test]
+    fn numeric_literals_keep_their_exact_value_during_extraction() {
+        let dir = tempfile::tempdir().unwrap();
+        let wf = write_workflow(
+            &dir,
+            "literal-number.yml",
+            "on: push\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ 42 }}\n",
+        );
+        let out = lsc(&dir).args(["--extract-yaml", &wf]).assert().success();
+        assert!(String::from_utf8_lossy(&out.get_output().stdout).contains("echo 42"));
+    }
 }

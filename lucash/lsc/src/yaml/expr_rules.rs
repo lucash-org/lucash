@@ -238,9 +238,11 @@ pub(super) fn is_safe_expression(expr: &str, safe_matrix: &BTreeSet<String>) -> 
 
 /// Chooses the scrubbed placeholder text for an expression.
 /// Preserves numeric typing for numeric literals and allowlisted numeric contexts.
-pub(super) fn placeholder_for(expr: &str) -> &'static str {
+pub(super) fn placeholder_for(expr: &str) -> &str {
     let lower = expr.to_ascii_lowercase();
-    if is_numeric_context(&lower) || is_numeric_literal(expr) {
+    if is_numeric_literal(expr) {
+        expr
+    } else if is_numeric_context(&lower) {
         "0"
     } else {
         "__lucash_gha_expr"

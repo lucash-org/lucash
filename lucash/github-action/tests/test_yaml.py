@@ -183,6 +183,24 @@ class YamlActionTests(unittest.TestCase):
         self.assertEqual(1, result.returncode, result.stdout)
         self.assertIn("SC2050", result.stdout)
 
+    @unittest.skipUnless(shutil.which("shellcheck"), "ShellCheck not installed")
+    def test_shellcheck_keeps_unrelated_warning_in_nested_command_substitution(self):
+        self.file(
+            ".github/workflows/nested-sc.yml",
+            (
+                "on: push\n"
+                "jobs:\n"
+                "  check:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          echo \"${{ github.sha }} $(if [ 1 = 2 ]; then echo bad; fi)\"\n"
+            ),
+        )
+        result = self.run_action(AUDIT_SHELLCHECK="true")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("SC2050", result.stdout)
+
     def test_install_requires_extract_yaml_only_when_scan_yaml_enabled(self):
         fake = self.root / "fake-lsc"
         fake.write_text("#!/bin/sh\necho 'usage: lsc --ci --dialect'\n")

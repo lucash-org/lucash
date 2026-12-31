@@ -18,6 +18,8 @@ mod remap;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod trigger_commands;
+mod trigger_nested;
 mod trigger_rules;
 mod trigger_shell;
 mod triggers;

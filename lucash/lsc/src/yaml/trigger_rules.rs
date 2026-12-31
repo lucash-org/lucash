@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{parse::Node, trigger_shell};
+use super::parse::Node;
+
+pub(super) use super::trigger_commands::{run_checks_out_untrusted, run_downloads_artifact};
 
 /// Whether an environment binding currently holds an untrusted value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,7 +93,7 @@ fn parse_bracket_key(chars: &[char], mut idx: usize) -> Option<(String, usize)> 
     None
 }
 
-fn has_untrusted_context(normalized: &str) -> bool {
+pub(super) fn has_untrusted_context(normalized: &str) -> bool {
     normalized.contains("pull_request.head")
         || normalized.contains("github.head_ref")
         || normalized.contains("refs/pull/")
@@ -110,151 +112,6 @@ pub(super) fn is_untrusted_env_value(value: &str) -> bool {
         return false;
     }
     inner.starts_with("inputs.") || inner.starts_with("steps.") || inner.starts_with("needs.")
-}
-
-pub(super) fn run_checks_out_untrusted(text: &str, untrusted_env: &BTreeSet<String>) -> bool {
-    let segments = trigger_shell::executable_segments(text);
-    let mut tracked = untrusted_env.clone();
-    for segment in &segments {
-        if segment_checks_out_untrusted(segment, &tracked) {
-            return true;
-        }
-        collect_script_untrusted_vars(segment, &mut tracked);
-    }
-    false
-}
-
-pub(super) fn run_downloads_artifact(text: &str) -> bool {
-    for segment in trigger_shell::executable_segments(text) {
-        let tokens = trigger_shell::tokenize_words(&segment);
-        let cmd = trigger_shell::command_slice(&tokens);
-        if is_gh_artifact_download(cmd) {
-            return true;
-        }
-    }
-    false
-}
-
-fn collect_script_untrusted_vars(segment: &str, tracked: &mut BTreeSet<String>) {
-    const PREFIXES: &[&str] = &["then ", "else ", "do ", "export ", "local ", "readonly "];
-    let mut body = segment.trim_start();
-    for _ in 0..4 {
-        let Some(rest) = PREFIXES.iter().find_map(|prefix| body.strip_prefix(prefix)) else {
-            break;
-        };
-        body = rest.trim_start();
-    }
-    let Some((lhs, raw_rhs)) = body.split_once('=') else {
-        return;
-    };
-    let rhs = strip_matching_quotes(raw_rhs.trim());
-    let valid = !lhs.is_empty()
-        && lhs
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    if valid
-        && (is_untrusted_env_value(rhs) || tracked.iter().any(|var| mentions_env_var(rhs, var)))
-    {
-        tracked.insert(lhs.to_owned());
-    }
-}
-
-fn strip_matching_quotes(text: &str) -> &str {
-    text.strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .or_else(|| {
-            text.strip_prefix('\'')
-                .and_then(|rest| rest.strip_suffix('\''))
-        })
-        .unwrap_or(text)
-}
-
-fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {
-    let tokens = trigger_shell::tokenize_words(segment);
-    let cmd = trigger_shell::command_slice(&tokens);
-    let Some(first) = cmd.first().map(|word| word.trim_start_matches(['(', '!'])) else {
-        return false;
-    };
-    if first == "gh" {
-        return cmd.get(1).map(String::as_str) == Some("pr")
-            && cmd.get(2).map(String::as_str) == Some("checkout");
-    }
-    if first != "git" {
-        return false;
-    }
-    let Some((sub, rest_idx)) = git_subcommand_after(cmd, 1) else {
-        return false;
-    };
-    let joined_args = cmd.get(rest_idx..).unwrap_or_default().join(" ");
-    let normalized = normalize_context_access(&joined_args);
-    if matches!(sub, "fetch" | "pull") && normalized.contains("pull/") {
-        return true;
-    }
-    if !matches!(
-        sub,
-        "checkout" | "switch" | "pull" | "fetch" | "clone" | "reset"
-    ) {
-        return false;
-    }
-    has_untrusted_context(&normalized)
-        || normalized.contains("head_ref")
-        || normalized.contains("fetch_head")
-        || untrusted_env
-            .iter()
-            .any(|var| mentions_env_var(&joined_args, var))
-}
-
-fn is_gh_artifact_download(cmd: &[String]) -> bool {
-    if cmd.first().map(|word| word.trim_start_matches(['(', '!'])) != Some("gh") {
-        return false;
-    }
-    match cmd.get(1).map(String::as_str) {
-        Some("run") => cmd.get(2).map(String::as_str) == Some("download"),
-        Some("api") => cmd.iter().skip(2).any(|arg| arg.contains("/artifacts")),
-        _ => false,
-    }
-}
-
-fn git_subcommand_after(tokens: &[String], mut pos: usize) -> Option<(&str, usize)> {
-    while let Some(word) = tokens.get(pos).map(String::as_str) {
-        if matches!(word, "-c" | "--git-dir" | "--work-tree" | "--namespace") {
-            pos = pos.saturating_add(2);
-            continue;
-        }
-        if word.starts_with('-') {
-            pos = pos.saturating_add(1);
-            continue;
-        }
-        return Some((word, pos.saturating_add(1)));
-    }
-    None
-}
-
-fn mentions_env_var(lower: &str, var: &str) -> bool {
-    let plain = format!("${var}");
-    let braced = format!("${{{var}");
-    has_bounded_match(lower, &plain) || has_bounded_match(lower, &braced)
-}
-
-fn has_bounded_match(haystack: &str, needle: &str) -> bool {
-    let mut rest = haystack;
-    while let Some(pos) = rest.find(needle) {
-        let after = rest
-            .get(pos.saturating_add(needle.len())..)
-            .unwrap_or_default();
-        if !after
-            .chars()
-            .next()
-            .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        {
-            return true;
-        }
-        let Some(tail) = rest.get(pos.saturating_add(1)..) else {
-            break;
-        };
-        rest = tail;
-    }
-    false
 }
 
 pub(super) fn expr_inner(lower: &str) -> Option<&str> {

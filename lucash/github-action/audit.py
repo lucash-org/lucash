@@ -68,12 +68,31 @@ def clause_boundaries(line_text):
     boundaries = []
     quote = None
     escaped = False
+    substitutions = []
     for index, ch in enumerate(line_text, start=1):
         if escaped:
             escaped = False
             continue
         if ch == "\\" and quote != "'":
             escaped = True
+            continue
+        if quote != "'" and ch == "$" and line_text[index:index + 1] == "(":
+            boundaries.append(index)
+            substitutions.append((quote, 0))
+            quote = None
+            continue
+        if substitutions and quote is None and ch == "(":
+            outer, depth = substitutions[-1]
+            substitutions[-1] = (outer, depth + 1)
+            continue
+        if substitutions and quote is None and ch == ")":
+            outer, depth = substitutions[-1]
+            if depth <= 1:
+                boundaries.append(index)
+                substitutions.pop()
+                quote = outer
+            else:
+                substitutions[-1] = (outer, depth - 1)
             continue
         if quote is None:
             if ch in ("'", '"'):

@@ -268,8 +268,8 @@ pub(super) fn command_slice(tokens: &[String]) -> &[String] {
     ];
     let mut pos = 0usize;
     while let Some(word) = tokens.get(pos) {
-        let bare = word.trim_start_matches(['(', '!']);
-        if SKIP.contains(&bare) || is_env_assignment(word) {
+        let bare = brush_parser::unquote_str(word.trim_start_matches(['(', '!']));
+        if SKIP.contains(&bare.as_str()) || is_env_assignment(word) {
             pos = pos.saturating_add(1);
             continue;
         }
