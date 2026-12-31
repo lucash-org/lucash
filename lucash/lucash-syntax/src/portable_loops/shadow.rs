@@ -20,8 +20,10 @@ pub(super) fn prune(
         if text_loops.contains(&line) {
             continue;
         }
+        let loop_name = loop_variable(text);
         for shadowed in shadowed_names(text) {
-            if let Some(&(_, end)) = spans.get(&line)
+            if loop_name.as_deref() == Some(shadowed.as_str())
+                && let Some(&(_, end)) = spans.get(&line)
                 && let Some(before) = bash.get(..end)
             {
                 remove_range(map, line + 1, before.lines().count(), &shadowed);
@@ -46,6 +48,23 @@ fn remove_from(map: &mut BTreeMap<usize, BTreeSet<String>>, line: usize, name: &
             names.remove(name);
         }
     }
+}
+
+fn loop_variable(text: &str) -> Option<String> {
+    let words = tokens::of(text)?;
+    for (index, token) in words.iter().enumerate() {
+        let Token::Word(word, _) = token else {
+            continue;
+        };
+        if tokens::starts_command(tokens::before(&words, index, 1))
+            && brush_parser::unquote_str(word) == "for"
+            && let Some(Token::Word(name, _)) = words.get(index + 1)
+            && let Some(valid) = identifier(name)
+        {
+            return Some(valid.to_owned());
+        }
+    }
+    None
 }
 
 fn shadowed_names(text: &str) -> BTreeSet<String> {
