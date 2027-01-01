@@ -1,5 +1,7 @@
 //! Typed function signatures: `function name(param: type, …): type {`.
 
+mod portable;
+
 use crate::{
     brackets,
     declaration::single_quoted,
@@ -14,11 +16,9 @@ pub struct ParameterRecord {
     pub name: String,
     /// The canonical text of the type.
     pub type_text: String,
-    /// How the parameter gets its argument: `required`, `default`,
-    /// `optional`, `rest`, or `block`.
+    /// Argument kind: required, default, optional, rest, or block.
     pub kind: String,
-    /// The text of the default value as the signature writes it, or empty
-    /// text.
+    /// Default value text, or empty text.
     pub default: String,
 }
 
@@ -33,13 +33,12 @@ pub struct Signature<'source> {
 }
 
 impl Signature<'_> {
-    /// Returns the name of the function.
+    /// The function name.
     pub const fn name(&self) -> &str {
         self.name
     }
 
-    /// Returns the name and the parameter types of the function. The type
-    /// of a rest parameter starts with `...`.
+    /// Function name and parameter types; rest types start with `...`.
     pub fn typed_function(&self) -> crate::TypedFunction {
         crate::TypedFunction {
             name: self.name.to_owned(),
@@ -62,14 +61,17 @@ impl Signature<'_> {
         }
     }
 
-    /// Returns the canonical text of the return type, or empty text if the
-    /// signature has none.
+    /// Returns canonical return type text, or empty text if absent.
     pub fn return_type(&self) -> &str {
         &self.return_type
     }
 
-    /// Returns each parameter as `name:type`, the form that the contract
-    /// builtins read.
+    /// Returns any text after `{` on the signature line.
+    pub(crate) const fn body(&self) -> &str {
+        self.body
+    }
+
+    /// Parameters as `name:type` for contract builtins.
     pub fn parameter_words(&self) -> Vec<String> {
         self.parameters
             .iter()
@@ -77,8 +79,7 @@ impl Signature<'_> {
             .collect()
     }
 
-    /// Returns each parameter as the runtime reports it in a signature
-    /// lookup.
+    /// Parameters as reported by runtime signature lookup.
     pub fn parameter_records(&self) -> Vec<ParameterRecord> {
         self.parameters
             .iter()
@@ -91,7 +92,7 @@ impl Signature<'_> {
             .collect()
     }
 
-    /// Returns each parameter as a parameter of a contract.
+    /// Contract parameter declarations.
     pub fn contract_parameters(&self) -> Vec<crate::contract::ContractParameter> {
         self.parameters
             .iter()
@@ -112,19 +113,13 @@ impl Signature<'_> {
         if self.parameters.is_empty() {
             return String::new();
         }
-        let bindings: Vec<String> = self
-            .parameters
-            .iter()
-            .zip(1..)
-            .map(|(parameter, position)| parameter.to_binding(position))
-            .collect();
         let checks: String = self
             .parameters
             .iter()
             .zip(1..)
             .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
             .collect();
-        format!("local {};{checks}", bindings.join(" "))
+        format!("{};{checks}", self.binding_command())
     }
 
     /// Returns the bash line that opens the function and binds each parameter
@@ -144,6 +139,28 @@ impl Signature<'_> {
             self.bindings(),
             self.body
         )
+    }
+
+    fn binding_command(&self) -> String {
+        let bindings = self
+            .parameters
+            .iter()
+            .zip(1..)
+            .map(|(parameter, position)| parameter.to_binding(position))
+            .collect::<Vec<_>>();
+        format!("local {}", bindings.join(" "))
+    }
+
+    pub(crate) fn parameter_names(&self) -> impl Iterator<Item = &str> {
+        self.parameters.iter().map(|parameter| parameter.name)
+    }
+
+    /// Returns the rest parameter name if the signature has one.
+    pub(crate) fn rest_parameter_name(&self) -> Option<&str> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.is_rest())
+            .map(|parameter| parameter.name)
     }
 
     /// Returns the call that records the parameters of the function when its

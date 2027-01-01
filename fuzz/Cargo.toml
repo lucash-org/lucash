@@ -26,15 +26,24 @@ libfuzzer-sys = "0.4"
 tokio = { version = "1.52.3", features = ["rt"] }
 
 [dependencies.brush-core]
+package = "lucash-brush-core"
 path = "../brush-core"
 
 [dependencies.brush-parser]
+package = "lucash-brush-parser"
 path = "../brush-parser"
 features = ["arbitrary"]
 
 [dependencies.brush-interactive]
+package = "lucash-brush-interactive"
 path = "../brush-interactive"
 features = ["highlighting"]
+
+[dependencies.lsc]
+path = "../lucash/lsc"
+
+[dependencies.lucash-syntax]
+path = "../lucash/lucash-syntax"
 
 [[bin]]
 name = "fuzz_parse"
@@ -53,6 +62,20 @@ bench = false
 [[bin]]
 name = "fuzz_highlight"
 path = "fuzz_targets/fuzz_highlight.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsc"
+path = "fuzz_targets/lsc.rs"
 test = false
 doc = false
 bench = false

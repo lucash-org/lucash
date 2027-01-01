@@ -227,6 +227,223 @@ Most findings point to the start of a word. Loop headers and arithmetic commands
 
 The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 
+**Combined CI checks.** Run `lsc --ci [--verify] [--level LEVEL] FILE...` to
+audit shell hazards and type-check the original source in one invocation.
+The checker uses the language's existing Bash lowering for the audit, so
+typed shell forms can be checked as well as ordinary Bash. Non-executable
+`.d.lsh` declaration files are checked as declarations only. Generated `var`,
+`const` and typed local bindings count in their actual scope. Loop iterators
+still use Bash dynamic scoping: declare them `local` in a function before a
+Lucash loop if a caller's variable must not change. For POSIX sh, use a
+subshell function body to isolate temporary assignments, or declare
+intentional globals at script scope. CI inputs and analyzer dependency
+reads are regular files capped at 16 MiB. On changed lines an audit
+diagnostic points to the source line's first column. The type checker has
+at least a basic floor, including files opting out with `# typed: off`;
+higher CLI, environment and project levels still apply. Parsed command
+substitutions, including in declaration expressions, inherit the outer
+type level and verifier. CI checks the readability and syntax of reachable
+script imports (including cycles), with bounded traversal. Exceeding the
+limits fails CI. `--verify` enables the same opt-in verification and notes
+about unsupported obligations as the ordinary checker. No source is executed.
+
+`lsc --dialect FILE` prints `lucash` if the file uses a Lucash extension,
+shebang or actual Lucash syntax (including JSON expansions); otherwise
+it prints `bash`. A typing directive alone does not change the shell
+dialect. It takes one file, cannot be combined with check flags, and is
+useful for tooling that must avoid sending Lucash-only syntax to Bash-only
+linters. It is not a syntax validity check.
+
+#### 2.4.7 Compiling to standalone Bash
+
+The experimental `lsc --target bash FILE` command type-checks one file at
+least at the basic level, then prints standalone Bash to standard output.
+Diagnostics go to standard error, and rejected programs emit no script. The
+compiler never runs the source. The result does not depend on Lucash, but, as
+with Bash scripts generally, any external commands used by the source must
+be available. Compile with `--strict` or `--strong` for the usual higher
+levels; `--verify` is also available with the same proof limits as the normal
+checker.
+
+```bash
+#!/usr/bin/env lucash
+function greet(name: string, place: string = home): boolean
+  requires name != ""
+{
+  printf 'Hello %s from %s\n' "$name" "$place"
+}
+const hosts: string[] = ["web1", "db1"]
+for (const host of hosts) {
+  greet "$host"
+}
+```
+
+```sh
+lsc --target bash greet.lsh > greet.sh && bash greet.sh
+```
+
+An explicit alternative is `lsc --target bash --erase-types FILE`. It checks
+the **original** source first (including optional `--verify`), then omits
+runtime contract enforcement and supported primitive argument/assignment type
+checks and conversions. Raw Bash values are retained; invalid inputs may run
+and conversions such as trimming may differ even on valid inputs. Do not
+rely on erased contracts as authorization or other production guards; write
+those guards in ordinary Bash. This option is never implicit. Unsupported
+expressions, native packed arenas, WASM and module operations still fail closed.
+For primitive conditional expressions, scope-proven booleans and signed decimal
+integers of at most 18 digits lower to quoted Bash comparisons in erasure mode;
+unsupported or malformed operand text exits with status 2 rather than being
+evaluated as shell arithmetic. Dynamic decimals and wider numbers remain
+unsupported in this limited subset. Initial, non-redefined type aliases of
+primitive scalars can be erased, and supported typed command substitutions
+retain raw quoted shell output (no runtime conversion). Erasure mode also
+supports closed nested indexed-array literals by encoding their elements
+as compact JSON text, literal null initializers of nullable scalar declaration
+commands, and a checked subset of single-quoted JSON array literals in
+typed declaration commands, including resolved array aliases. The latter
+accepts bounded canonicalizable JSON literals without shell interpolation.
+Simple dynamic JSON arrays of strings, numbers or booleans also lower in
+erasure mode, including required array parameters and typed declaration
+commands. The standalone decoder uses quoted shell data operations, not
+eval, arithmetic or an external JSON utility. Input is bounded to 65,536
+characters; only flat arrays with unescaped, non-control string values,
+plain decimal JSON numbers and exact booleans are supported. Unsupported
+input exits with status 2. The scratch variable prefix
+`_lsh_portable_json_` is reserved in erasure mode. The opt-in target also supports
+closed associative-record literals and checked canonical object JSON
+initializers in the unconditional initial declaration prefix, with an
+explicit Bash 5.2-or-newer version guard. Record keys at initialization
+and writes must be literal shell identifiers; simple key reads may use
+a scalar name. The guard establishes the associative attribute before
+assigning values. In scripts that lower records, only checked declarations,
+assignments, literal-format output and simple commands are supported;
+arithmetic and indirect expansions, dynamic commands, function definitions,
+record rebinding, ordinal/key iteration and other potentially reinterpreted
+operations fail closed. A separate sealed one-function subset can instead
+project required flat object parameters and function-local records to
+ordinary scalar fields when the entire script uses only proven literal
+field reads. This works even in Bash 3.2; the projection refuses dynamic
+keys, whole-record reads, mutation, indirect commands and unproved scope.
+It can reinitialize flat JSON array and record locals in a nonempty literal
+iteration, and a bounded nonnegative decimal successor is implemented
+using character operations rather than evaluating stored arithmetic text.
+Malformed JSON, missing or duplicate keys and unsupported input fail
+closed. A closed, immutable array chain can be iterated
+as literal quoted words; only a statically output-only one-line iteration
+may occur between initial immutable declarations. Associative arrays are not emulated in Bash 3.2.
+Use a standalone Bash process without user overrides of shell builtins.
+Erased numeric declaration commands also support exact `$?` initializers:
+the status is captured before any attribute guard runs. Initial numeric
+declarations normalize surrounding ASCII whitespace without arithmetic
+evaluation (later Bash assignments do not).
+
+For an unconditional initial scalar sequence, the checker also recognizes
+proven assignments to an **inferred** (unannotated) var: the original type
+tag is retained, but text that cannot convert to that tag remains text.
+This does not relax explicit type annotations or continue through arbitrary
+effects, conditional writes, calls or loops. Erasure can fold dependent
+scalar declarations through this sequence, using only proven bounded
+canonical integer addition and subtraction for ordinary arithmetic assignments.
+No untrusted arithmetic text is evaluated by the emitted Bash.
+
+A closed straight-line script may also use JSON boundary projection in erasure
+mode. A quoted `${name@J}` or literal-index variant in an output-only command
+can be lowered from proven scalar or homogeneous collection values. An
+otherwise unknown name must be absent at runtime. When collections are
+observed only through these JSON boundaries or passed as exported JSON to
+literal external commands, the target can store their compact JSON text as
+a scalar, including on Bash 3.2. This preserves real child environments
+without a JSON utility. The entire script must satisfy the closed proof:
+direct shell collection reads or writes, dynamic commands, arbitrary effects,
+and unproved export state are rejected, rather than silently producing a
+different representation. Ordinary Bash arrays stay arrays and do not
+become JSON exports. External commands must resolve to files, not shell
+builtins or functions. These are deliberately limited optimizations, not a
+general runtime implementation of JSON transforms or collection export.
+
+A separate sealed scalar-function subset supports in-process expression
+calls in erasure mode. Functions must have known required string parameters,
+scalar return types, proved ordinary scalar updates, and a single final
+echo (possibly selected by a literal case) or boolean glob test. Only the
+final echo is captured in a subshell; the function itself runs directly so
+global mutations are retained. Ordered scalar-array joins, literal-format
+printf calls, conditional and short-circuit boolean operands preserve their
+evaluation order and execute only the selected effects. Bounded decimal
+successors use character operations, never stored arithmetic text.
+Unproved commands, dynamic function targets, nonliteral printf formats,
+unsupported return values and unrestricted function bodies are rejected.
+
+For a direct top-level erased `type` command with exactly one literal
+non-option name, a genuine builtin lookup miss uses Lucash's missing-name
+diagnostic and status. The actual Bash builtin still resolves the name and
+handles success; flags, redirections, pipelines, dynamic operands and
+overridden dispatch are not rewritten. Strict Bash output is unchanged.
+
+Text loop predicates may use
+a literal readonly array that dominates the loop even when earlier statements
+have run; inferred iterator facts are confined to the loop body and discarded
+if a redeclaration makes them ambiguous.
+
+The default portable target shares the Lucash translator and expression parser. It
+supports plain Bash, typed signatures whose arguments require no conversion
+(such as `string` and a `...rest: string[]` parameter), default and optional
+parameters, string/any/unknown scalar typed declarations and literal readonly number, integer and boolean bindings, string literal and simple interpolation
+values (including ordinary Bash command substitutions checked for unsupported
+Lucash syntax) in `var` and `const`, immutable homogeneous scalar arrays, closed scalar expressions (using Lucash
+arithmetic and comparison rules rather than Bash arithmetic), null constants
+as zero-word arrays, type aliases, and simple `for … of` and
+`.each` loops over supported values. String equality and inequality
+preconditions over string parameters and literals, and closed boolean
+preconditions, remain explicit guards and
+stop the script with status 2 when violated. Standard Lucash shebangs become
+`#!/usr/bin/env bash`. Bash text in quotes and heredocs is not rewritten. Before the first runtime
+command, mutable declaration or function, a bounded initial immutable declaration
+prefix can also fold references to prior closed constants and pure string/array
+methods (including map/filter/reduce/find/includes/join). This does not execute
+callbacks, shell commands or arbitrary functions during compilation. Scope-safe
+loops may iterate a pure array chain over these immutable prefix constants;
+inside loops over proven text arrays, equality/inequality and literal text
+predicates can lower to guarded Bash conditions. Other dynamic expression
+forms still fail closed.
+
+At generated declaration and loop bindings, a Bash guard refuses an existing
+attributed variable (such as an integer, array, case-transformed, readonly, or
+nameref variable) rather than reinterpreting text or writing through an
+indirect name; unset names, ordinary scalars, and plain exported scalars are
+accepted. Generated loop guards wrap the entire `for … done` command in a
+single `{ …; }` group so preceding `&&`, `||`, `|`, and `!` operators still
+govern the loop; the guard resets `$?` before the first iteration runs. Function parameter bindings use `local ... || builtin exit 2`,
+which shadows outer attributes under default Bash options (do not enable
+`shopt -s localvar_inherit`) and fails closed if an outer readonly variable
+blocks binding. Status-sensitive declaration values are rejected because a
+preceding guard changes command status. Runtime type metadata is not carried
+into Bash, and the compiler is not a proof of arbitrary shell behavior. The
+initial subset rejects forms needing dynamic type conversion or validation
+(including numeric parameters and mutable typed numeric or array declarations),
+direct array or element assignments and array-reading builtins (`read -a`,
+`mapfile`, `readarray`, `printf -v 'name[...]'`) targeting a typed string variable,
+`const` inside loops or recursive functions, redeclared `const` in one function
+or script scope (including across branches or subshells), `const` names
+colliding with function parameters, `local` declarations, or active caller
+constants, exporting arrays, control bytes (`\0`, `\x01`, `\x7f`) in array
+literals, Lucash syntax or unparsable code inside command substitutions
+(`$( … )` or backticks, including unquoted heredocs and array subscripts),
+other contracts including `ensures`, nonconstant expressions requiring the
+runtime, Lucash expression conditions outside closed booleans and scoped text predicates,
+method chains requiring dynamic runtime values, native packed arena commands, block parameters,
+imports, packages, WASM, and `needs`. Use ordinary Bash conditions
+and commands in portable scripts. Do not use dynamic `eval` or `source` to load
+Lucash-only code; the target does not bundle or analyze arbitrary dynamically
+loaded code. The reserved runtime identifiers and JSON expansion syntax are
+rejected. It is a compile target, not a claim that every Lucash program can
+execute unchanged under Bash. Runtime errors and diagnostic wording may differ;
+use differential tests with the actual Bash versions you deploy.
+
+Exit status is 0 on success, 1 on a type, portability, parse, or file error,
+and 2 for invalid usage. Shell redirection opens the destination before
+`lsc` runs; write to a temporary file and rename on success when replacing
+an existing deployment artifact.
+
 ### 2.5 Command output and exit status
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
@@ -848,6 +1065,7 @@ export const port: number = 80
 - `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
 - `export type Name = T` exports a type alias (section 6.1). An import binds it as a type, so a type annotation of the importing file can use it.
 - `export NAME=value` keeps its bash meaning.
+- The `#` lines directly above a module-export line are its doc comment. A blank line ends the doc comment. A shebang and the lines that give an instruction to a tool, such as `# typed: strong`, `# lsc-expect-error`, and `# shellcheck …`, are not part of it. The runtime and `lsc` ignore a doc comment. The API pages of pkg.lucash.org show it.
 
 ### 9.2 Import
 

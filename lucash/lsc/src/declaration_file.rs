@@ -27,11 +27,17 @@ pub fn check(script: &Script<'_>) -> Vec<Diagnostic> {
     let module = module_name(script.name);
     let path = PathBuf::from(module_name(&script.path.to_string_lossy()));
     let declares_exports = declarations(script.source).is_ok_and(|declared| !declared.is_empty());
-    let module_text = match std::fs::read_to_string(&path) {
+    let module_text = match crate::read_source::regular(&path) {
         Ok(text) => text,
-        Err(_error) if !declares_exports => String::new(),
-        Err(_error) => {
-            let message = format!("the module {module} does not exist");
+        Err(error) if !declares_exports && error.kind() == std::io::ErrorKind::NotFound => {
+            String::new()
+        }
+        Err(error) => {
+            let message = if error.kind() == std::io::ErrorKind::NotFound {
+                format!("the module {module} does not exist")
+            } else {
+                format!("cannot read module {module}: {error}")
+            };
             return vec![Diagnostic::in_file(script.name, message)];
         }
     };

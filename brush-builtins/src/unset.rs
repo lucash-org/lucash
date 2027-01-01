@@ -143,7 +143,8 @@ fn unset_array_index(
         index.into()
     } else {
         // First evaluate the index expression.
-        let index_as_expr = brush_parser::arithmetic::parse(index)?;
+        let index = brush_core::encode_keys(shell, index);
+        let index_as_expr = brush_parser::arithmetic::parse(&index)?;
         let evaluated_index = shell.eval_arithmetic(&index_as_expr)?;
         evaluated_index.to_string().into()
     };

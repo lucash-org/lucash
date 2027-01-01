@@ -5,12 +5,14 @@
 
 pub mod arithmetic;
 pub mod contract;
+pub mod docs;
 pub mod exports;
 pub mod expression;
 pub mod members;
 pub mod needs;
 mod nested_calls;
 pub mod operators;
+pub mod scalar_flow;
 pub mod session;
 pub mod types;
 pub mod wasm_declaration;
@@ -33,6 +35,36 @@ mod functions;
 mod module;
 mod parameters;
 mod parse_error;
+pub mod portable;
+mod portable_boundary;
+mod portable_call_effects;
+mod portable_check;
+mod portable_collections;
+mod portable_collisions;
+mod portable_commands;
+mod portable_conditions;
+mod portable_constants;
+mod portable_erase;
+mod portable_erase_conditions;
+mod portable_erase_scope;
+#[cfg(test)]
+mod portable_erase_scope_tests;
+mod portable_eval;
+mod portable_eval_methods;
+mod portable_eval_order;
+mod portable_eval_size;
+mod portable_guards;
+mod portable_json_arrays;
+mod portable_loops;
+mod portable_prefix;
+mod portable_record_projection;
+mod portable_records;
+mod portable_reserved;
+mod portable_runtime_commands;
+mod portable_substitutions;
+mod portable_text_predicates;
+mod portable_type_builtin;
+mod portable_values;
 mod postfix;
 mod primary;
 mod quoted_lines;
@@ -78,6 +110,8 @@ mod contract_tests;
 #[cfg(test)]
 mod do_block_tests;
 #[cfg(test)]
+mod docs_tests;
+#[cfg(test)]
 mod error_tests;
 #[cfg(test)]
 mod exports_tests;
@@ -95,6 +129,10 @@ mod needs_tests;
 mod nested_call_tests;
 #[cfg(test)]
 mod operator_tests;
+#[cfg(test)]
+mod portable_check_tests;
+#[cfg(test)]
+mod portable_tests;
 #[cfg(test)]
 mod quoted_lines_tests;
 #[cfg(test)]

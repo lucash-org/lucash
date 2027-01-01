@@ -30,9 +30,19 @@ pub struct Each<'source> {
     rest: &'source str,
 }
 
-impl Each<'_> {
+impl<'source> Each<'source> {
+    /// Returns the loop variable name.
+    pub(crate) const fn name(&self) -> &'source str {
+        self.name
+    }
+
+    /// The parsed receiver expression, including a possible array chain.
+    pub(crate) fn receiver_expression(&self) -> Option<crate::expression::Expression> {
+        crate::expression::parse(self.receiver).ok()
+    }
+
     /// Returns the declared name at the start of the receiver.
-    pub const fn values(&self) -> &str {
+    pub const fn values(&self) -> &'source str {
         self.values
     }
 

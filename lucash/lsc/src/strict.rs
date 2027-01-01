@@ -25,6 +25,7 @@ pub fn check(
     script: &crate::Script<'_>,
     found: &Found<'_>,
     functions: &[TypedFunction],
+    inherited: &BTreeSet<String>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
@@ -33,7 +34,9 @@ pub fn check(
     diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
     ));
-    diagnostics.extend(crate::strict_reads::environment_errors(script, found));
+    diagnostics.extend(crate::strict_reads::environment_errors(
+        script, found, inherited,
+    ));
     diagnostics
 }
 
