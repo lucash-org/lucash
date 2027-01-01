@@ -190,6 +190,24 @@ fn a_strong_exec_with_only_redirects_is_allowed() {
 }
 
 #[test]
+fn a_strong_exec_name_that_can_give_several_words_is_an_error() {
+    assert_eq!(
+        strong("(exec -a {a,eval} echo hi)\n"),
+        [plain_name_error(2, 10, "{a,eval}")]
+    );
+    assert_eq!(
+        strong("(exec -a * echo hi)\n"),
+        [plain_name_error(2, 10, "*")]
+    );
+    assert_eq!(
+        strong("(exec -a \"$@\" echo hi)\n"),
+        [
+            "deploy.lsh:2:10: error: the command name `\"$@\"` comes from an expansion; use a fixed name"
+        ]
+    );
+}
+
+#[test]
 fn a_strong_function_with_a_contract_defined_again_uses_its_own_signature() {
     assert_eq!(
         strong(

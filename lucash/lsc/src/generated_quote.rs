@@ -20,9 +20,36 @@ pub enum Quote {
 pub enum Frame {
     /// A command substitution, with the number of open `(` and the
     /// quote to return to when its `)` closes it.
-    Command { depth: usize, outer: Quote },
+    Command {
+        depth: usize,
+        outer: Quote,
+        /// The number of `case` commands of the frames outside this one.
+        case_base: usize,
+    },
     /// Arithmetic, with the number of open `(`.
     Arithmetic { depth: usize },
+}
+
+/// The place of the scan in a `case` command inside a command
+/// substitution.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Case {
+    /// Between `case` and `in`, where the word is read.
+    Word,
+    /// In the patterns of the branches.
+    Pattern,
+    /// In the body of a branch.
+    Body,
+}
+
+/// A `case` command that the scan is in, with its place and the depth
+/// of the command substitution at its `in`.
+#[derive(Clone, Copy)]
+pub struct CaseFrame {
+    /// The place of the scan in the `case` command.
+    pub state: Case,
+    /// The number of open `(` of the command substitution at `in`.
+    pub depth: usize,
 }
 
 /// The step of the scan of one line.

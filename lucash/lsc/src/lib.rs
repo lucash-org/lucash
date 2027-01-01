@@ -36,10 +36,14 @@ mod expect;
 mod expression_types;
 mod forms;
 mod generated;
+mod generated_ansi;
+mod generated_case;
 mod generated_heredoc;
 mod generated_names;
+mod generated_plain;
 mod generated_quote;
 mod generated_scan;
+mod generated_state;
 mod generated_text;
 mod imports;
 mod inference;
@@ -87,6 +91,7 @@ mod wasm_import_tests;
 mod wasm_imports;
 mod word_count;
 mod words;
+mod wrappers;
 mod yaml;
 
 #[cfg(test)]
@@ -109,6 +114,8 @@ mod expect_tests;
 mod expression_type_tests;
 #[cfg(test)]
 mod fold_tests;
+#[cfg(test)]
+mod generated_delimiter_tests;
 #[cfg(test)]
 mod generated_names_tests;
 #[cfg(test)]

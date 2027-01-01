@@ -1,7 +1,7 @@
 //! The source text of a file as bash can join it, for the generated-name
 //! check.
 
-use crate::generated_scan::Scan;
+use crate::generated_state::Scan;
 
 /// Whether a line joins the next line.
 #[derive(Clone, Copy, PartialEq, Eq)]

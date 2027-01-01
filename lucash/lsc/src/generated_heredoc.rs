@@ -27,7 +27,8 @@ impl Heredoc {
     }
 }
 
-/// A delimiter word that a backslash at a line end continues.
+/// A delimiter word that a backslash at a line end, or a quote that
+/// stays open, continues on the next line.
 pub struct Partial {
     /// The text of the delimiter so far.
     delimiter: String,
@@ -35,6 +36,8 @@ pub struct Partial {
     strip_tabs: bool,
     /// Whether the word quotes any letter.
     quoted: bool,
+    /// The quote that stays open at the end of the last line.
+    quote: Option<Quoting>,
 }
 
 /// What the scan found at a `<<` operator.
@@ -51,7 +54,20 @@ pub fn read_heredoc(letters: &[char], index: usize) -> Option<Found> {
     if letters.get(index) != Some(&'<') || letters.get(index + 1) != Some(&'<') {
         return None;
     }
-    let mut at = index + 2;
+    read_after_operator(letters, index + 2)
+}
+
+/// Reads the rest of a `<<` operator whose first `<` ended the line
+/// before, when the line starts with its second `<`.
+pub fn read_split_heredoc(letters: &[char]) -> Option<Found> {
+    if letters.first() != Some(&'<') {
+        return None;
+    }
+    read_after_operator(letters, 1)
+}
+
+/// Reads a here-document from the index after its `<<` operator.
+fn read_after_operator(letters: &[char], mut at: usize) -> Option<Found> {
     let strip_tabs = letters.get(at) == Some(&'-');
     if strip_tabs {
         at += 1;
@@ -66,6 +82,7 @@ pub fn read_heredoc(letters: &[char], index: usize) -> Option<Found> {
             delimiter: String::new(),
             strip_tabs,
             quoted: false,
+            quote: None,
         },
     )
 }
@@ -97,17 +114,39 @@ fn found(letters: &[char], at: usize, partial: Partial) -> Option<Found> {
 
 /// Reads a here-document delimiter word, without its quotes and
 /// backslashes, and returns it with the index after the word and
-/// whether a trailing backslash continues it.
+/// whether a backslash at a line end or an open quote continues it.
 fn read_delimiter(letters: &[char], mut at: usize, mut partial: Partial) -> (Partial, usize, bool) {
+    if let Some(quoting) = partial.quote.take() {
+        let (next, open) = read_quoted(letters, 0, quoting, &mut partial.delimiter);
+        if open {
+            partial.quote = Some(quoting);
+            return (partial, next, true);
+        }
+        at = next;
+    }
+    let (next, continued) = read_delimiter_rest(letters, at, &mut partial);
+    (partial, next, continued)
+}
+
+/// Reads the rest of a delimiter word after any part that a previous
+/// line left open, and returns the index after it and whether it goes
+/// on to the next line.
+fn read_delimiter_rest(letters: &[char], mut at: usize, partial: &mut Partial) -> (usize, bool) {
     let mut continued = false;
     while let Some(&letter) = letters.get(at) {
         if is_word_break(letter) {
             break;
         }
         match letter {
-            '\'' | '"' => {
-                partial.quoted = true;
-                at = read_quoted(letters, at, &mut partial.delimiter);
+            '\'' | '"' | '$'
+                if letter != '$' || matches!(letters.get(at + 1), Some('\'' | '"')) =>
+            {
+                let (next, open) = read_quote_part(letters, at, partial);
+                at = next;
+                if open {
+                    continued = true;
+                    break;
+                }
             }
             '\\' => {
                 if let Some(&escaped) = letters.get(at + 1) {
@@ -120,17 +159,13 @@ fn read_delimiter(letters: &[char], mut at: usize, mut partial: Partial) -> (Par
                     break;
                 }
             }
-            '$' if matches!(letters.get(at + 1), Some('\'' | '"')) => {
-                partial.quoted = true;
-                at = read_quoted(letters, at + 1, &mut partial.delimiter);
-            }
             _ => {
                 partial.delimiter.push(letter);
                 at += 1;
             }
         }
     }
-    (partial, at, continued)
+    (at, continued)
 }
 
 /// Returns whether the character ends a delimiter word.
@@ -138,19 +173,92 @@ const fn is_word_break(letter: char) -> bool {
     letter.is_whitespace() || matches!(letter, '|' | '&' | ';' | '(' | ')' | '<' | '>')
 }
 
-/// Reads a quoted part of a delimiter word at its quote, and returns the
-/// index after the closing quote.
-fn read_quoted(letters: &[char], at: usize, delimiter: &mut String) -> usize {
-    let Some(&quote) = letters.get(at) else {
-        return at;
+/// The quote of a quoted part of a delimiter word.
+#[derive(Clone, Copy)]
+enum Quoting {
+    /// Single quotes, where a backslash is a plain character.
+    Single,
+    /// Double quotes, where a backslash escapes `"`, `$`, `` ` ``, and `\`.
+    Double,
+    /// ANSI-C quotes, as in `$'…'`, whose backslash escapes decode to the
+    /// characters they name.
+    Ansi,
+}
+
+impl Quoting {
+    /// Returns whether a backslash escapes the character.
+    const fn escapes(self, letter: char) -> bool {
+        match self {
+            Self::Single => false,
+            Self::Double => matches!(letter, '"' | '$' | '`' | '\\'),
+            Self::Ansi => true,
+        }
+    }
+
+    /// Returns whether a backslash at the end of a line continues the
+    /// quote on the next line.
+    const fn continues(self) -> bool {
+        !matches!(self, Self::Single)
+    }
+
+    /// Returns the character that closes the quote.
+    const fn quote(self) -> char {
+        match self {
+            Self::Double => '"',
+            Self::Single | Self::Ansi => '\'',
+        }
+    }
+}
+
+/// Reads a quoted part of a delimiter word at its quote or `$` form,
+/// and returns the index after it and whether the quote stays open on
+/// the next line.
+fn read_quote_part(letters: &[char], at: usize, partial: &mut Partial) -> (usize, bool) {
+    partial.quoted = true;
+    let (quoting, open) = match letters.get(at) {
+        Some('$') if letters.get(at + 1) == Some(&'\'') => (Quoting::Ansi, at + 1),
+        Some('$') => (Quoting::Double, at + 1),
+        Some('\'') => (Quoting::Single, at),
+        _ => (Quoting::Double, at),
     };
-    let mut next = at + 1;
+    let (next, stays_open) = read_quoted(letters, open + 1, quoting, &mut partial.delimiter);
+    if stays_open {
+        partial.quote = Some(quoting);
+    }
+    (next, stays_open)
+}
+
+/// Reads a quoted part of a delimiter word from its first letter, and
+/// returns the index after its closing quote and whether the quote
+/// stays open on the next line.
+fn read_quoted(
+    letters: &[char],
+    mut next: usize,
+    quoting: Quoting,
+    delimiter: &mut String,
+) -> (usize, bool) {
+    if matches!(quoting, Quoting::Ansi) {
+        return crate::generated_ansi::read_ansi(letters, next, delimiter);
+    }
+    let quote = quoting.quote();
     while let Some(&letter) = letters.get(next) {
         next += 1;
         if letter == quote {
-            break;
+            return (next, false);
+        }
+        if letter == '\\' {
+            match letters.get(next) {
+                Some(&escaped) if quoting.escapes(escaped) => {
+                    delimiter.push(escaped);
+                    next += 1;
+                    continue;
+                }
+                None if quoting.continues() => return (next, true),
+                _ => {}
+            }
         }
         delimiter.push(letter);
     }
-    next
+    delimiter.push('\n');
+    (next, true)
 }

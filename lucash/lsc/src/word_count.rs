@@ -31,7 +31,7 @@ pub fn known_count(command: &SimpleCommand) -> Option<usize> {
 /// text in quotes, and expansions in double quotes that give one value.
 /// An indirect expansion, such as `"${!name}"`, can name `@`, so lsc
 /// does not know its number of words.
-fn gives_one_word(word: &str) -> bool {
+pub fn gives_one_word(word: &str) -> bool {
     let text = word.trim_end_matches('\r');
     indirect(text).is_empty()
         && !has_brace_expansion(text)
