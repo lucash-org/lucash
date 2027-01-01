@@ -213,10 +213,10 @@ cases:
       #expect-prompt
       function f(n: integer): void {
       #send:Enter
-      #expect:> 
+      #expect:>
       sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
       #send:Enter
-      #expect:> 
+      #expect:>
       }
       #send:Enter
       #expect-prompt
@@ -239,16 +239,16 @@ cases:
       #expect-prompt
       function f(n: integer): void
       #send:Enter
-      #expect:> 
+      #expect:>
       ensures status == 0
       #send:Enter
-      #expect:> 
+      #expect:>
       {
       #send:Enter
-      #expect:> 
+      #expect:>
       sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; exit 7
       #send:Enter
-      #expect:> 
+      #expect:>
       }
       #send:Enter
       #expect-prompt
@@ -271,16 +271,16 @@ cases:
       #expect-prompt
       function f(n: integer): integer
       #send:Enter
-      #expect:> 
+      #expect:>
       ensures result == 5
       #send:Enter
-      #expect:> 
+      #expect:>
       {
       #send:Enter
-      #expect:> 
+      #expect:>
       sh -c 'echo "L[$((1 + 1))]" >&2; exec sleep 1'; exit 7
       #send:Enter
-      #expect:> 
+      #expect:>
       }
       #send:Enter
       #expect-prompt
