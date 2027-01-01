@@ -2,6 +2,7 @@
 import argparse
 from email.utils import parsedate_to_datetime
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -107,6 +108,11 @@ def checkout_source(tag, commit):
     subprocess.run(['git', 'worktree', 'add', '--detach', 'source', resolved], check=True)
 
 
+def package_workspace():
+    args = [arg for name in ORDER for arg in ('-p', name)]
+    subprocess.run(['cargo', 'package', '--locked', *args], check=True)
+
+
 def check_source(tag, commit):
     release.require(release.COMMIT, commit, 'source SHA')
     release.require(release.TAG, tag, 'stable tag')
@@ -129,7 +135,11 @@ def fetch(url):
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
+        if error.code == 429 or 500 <= error.code <= 599:
+            raise release.TransientAPIError(f'HTTP {error.code} for {url}') from None
         raise
+    except (urllib.error.URLError, TimeoutError, http.client.HTTPException, ConnectionError):
+        raise release.TransientAPIError(f'Temporary error fetching {url}') from None
 
 
 def indexed(name, version):
@@ -161,6 +171,8 @@ def check_contents(archive, package, original):
         source = root / ('Cargo.toml' if path == 'Cargo.toml.orig' else path)
         if path == 'README.md' and package['readme'] == '../README.md':
             expected = subprocess.check_output(['git', 'show', f'{original}:README.md'])
+        elif path == 'LICENSE' and source.is_symlink():
+            expected = subprocess.check_output(['git', 'show', f'{original}:LICENSE'])
         else:
             expected = source.read_bytes()
         with archive.extractfile(f'{stem}/{path}') as stream:
@@ -216,8 +228,11 @@ def available(package):
 def wait_for_index(package):
     for delay in (10, 20, 30, 60, 60):
         time.sleep(delay)
-        if available(package) == 'ready':
-            return
+        try:
+            if available(package) == 'ready':
+                return
+        except release.TransientAPIError as error:
+            print(f'{error}; continuing index poll', flush=True)
     raise ValueError(f'{package["name"]} unconfirmed. Inspect the registry before resuming. Do not re-upload.')
 
 
@@ -225,7 +240,7 @@ def upload(name, authorization):
     environment = os.environ.copy()
     environment.pop('GH_TOKEN', None)
     environment['CARGO_REGISTRY_TOKEN'] = authorization
-    return subprocess.run(['cargo', 'publish', '--locked', '-p', name], env=environment,
+    return subprocess.run(['cargo', 'publish', '--locked', '--no-verify', '-p', name], env=environment,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -304,7 +319,7 @@ def check_watcher(*, checks=1):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('await-receipt', 'receipt', 'versions', 'checkout', 'plan', 'publish', 'verify'))
+    parser.add_argument('mode', choices=('await-receipt', 'receipt', 'versions', 'checkout', 'package', 'plan', 'publish', 'verify'))
     args = parser.parse_args()
     if args.mode in ('await-receipt', 'receipt'):
         check_watcher(checks=13 if args.mode == 'await-receipt' else 1)
@@ -314,6 +329,9 @@ def main():
         return
     if args.mode == 'checkout':
         checkout_source(os.environ['TAG'], os.environ['SOURCE_SHA'])
+        return
+    if args.mode == 'package':
+        package_workspace()
         return
     for key in ('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_URL'):
         os.environ.pop(key, None)

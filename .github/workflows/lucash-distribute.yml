@@ -16,9 +16,11 @@ on:
         options: [all, homebrew, github-action, gitlab, crates-io]
         default: all
   pull_request:
+  push:
+    branches: [main]
 permissions: {}
 concurrency:
-  group: lucash-distribution-${{ github.event_name == 'pull_request' && github.ref || (inputs.verify_only && 'verify-only' || 'publish') }}
+  group: lucash-distribution-${{ github.event_name == 'workflow_dispatch' && (inputs.verify_only && 'verify-only' || 'publish') || github.ref }}
   cancel-in-progress: false
 jobs:
   tests:
@@ -31,11 +33,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
         run: python3 -B scripts/lucash/publish_crates.py versions
       - run: python3 -B -m unittest discover -s scripts/lucash/tests -v
   verify:
-    if: github.event_name != 'pull_request' && github.repository == 'lucash-org/lucash'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'lucash-org/lucash'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,7 +73,7 @@ jobs:
           python3 -B scripts/lucash/distribute_release.py verify --tag "$TAG" --output manifest.json
           printf 'manifest=%s\n' "$(cat manifest.json)" >> "$GITHUB_OUTPUT"
   distribute-homebrew:
-    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'homebrew') && github.repository == 'lucash-org/lucash'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'homebrew') && github.repository == 'lucash-org/lucash'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -89,7 +91,7 @@ jobs:
           DISPATCH_TOKEN: ${{ secrets.LUCASH_HOMEBREW_DISPATCH_TOKEN }}
         run: python3 -B scripts/lucash/distribute_release.py dispatch --channel homebrew
   distribute-github-action:
-    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'github-action') && github.repository == 'lucash-org/lucash'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'github-action') && github.repository == 'lucash-org/lucash'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 175
@@ -107,7 +109,7 @@ jobs:
           DISPATCH_TOKEN: ${{ secrets.LUCASH_ACTION_DISPATCH_TOKEN }}
         run: python3 -B scripts/lucash/distribute_release.py dispatch --channel github-action
   distribute-gitlab:
-    if: github.event_name != 'pull_request' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'gitlab') && github.repository == 'lucash-org/lucash'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'gitlab') && github.repository == 'lucash-org/lucash'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -164,6 +166,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.dispatch.outputs.run_id }}
         run: gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --interval 30 --exit-status
+      - name: Cancel unapproved child run on parent timeout or cancellation
+        if: ${{ (failure() || cancelled()) && steps.dispatch.outputs.run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status)
+          if [ "$status" = waiting ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/cancel"
+          fi
 
   refresh-docs:
     name: refresh published CI versions on lucash.org

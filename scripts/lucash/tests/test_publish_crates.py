@@ -73,17 +73,54 @@ class Planning(unittest.TestCase):
         output.assert_called_with(['git', 'rev-parse', '--verify', f'refs/tags/{TAG}^{{commit}}'], text=True)
         run.assert_called_once_with(['git', 'worktree', 'add', '--detach', 'source', SHA], check=True)
 
+    @patch.object(subprocess, 'run')
+    def test_package_workspace_packages_all_ordered_crates(self, run):
+        crates.package_workspace()
+        expected = ['cargo', 'package', '--locked', *(arg for name in crates.ORDER for arg in ('-p', name))]
+        run.assert_called_once_with(expected, check=True)
+
+    @patch.object(crates, 'require_unchanged')
+    @patch.object(subprocess, 'check_output')
+    @patch.object(crates, 'read_workspace')
+    @patch.object(Path, 'read_text', return_value='[package]\nversion = "0.12.0"\n')
+    def test_check_versions_guards_bumps_and_regressions(self, read_text, workspace, output, unchanged):
+        pkg = {'name': 'lucash-brush-parser', 'version': '0.5.0',
+               'manifest_path': str(Path.cwd() / 'brush-parser/Cargo.toml')}
+        workspace.return_value = {'lucash-brush-parser': pkg}
+        output.side_effect = ['v0.12.0\n']
+        crates.check_versions()
+        unchanged.assert_not_called()
+
+        output.side_effect = ['v0.13.0\n']
+        with self.assertRaisesRegex(ValueError, 'precedes'):
+            crates.check_versions()
+
+        output.side_effect = ['v0.11.0\n', '[package]\nversion = "0.6.0"\n']
+        with self.assertRaisesRegex(ValueError, 'precedes'):
+            crates.check_versions()
+
+        output.side_effect = ['v0.11.0\n', '[package]\nversion = "0.5.0"\n']
+        crates.check_versions()
+        unchanged.assert_called_once_with('v0.11.0', Path('brush-parser'), 'lucash-brush-parser')
+
     def test_workflow_permissions_and_source(self):
         workflow = Path('.github/workflows/crates-io-publish.yml').read_text()
         self.assertEqual(workflow.count('id-token: write'), 1)
         self.assertNotIn('ref: ${{ inputs.source_sha }}', workflow)
         self.assertEqual(workflow.count('scripts/lucash/publish_crates.py checkout'), 3)
+        self.assertEqual(workflow.count('scripts/lucash/publish_crates.py package'), 1)
         self.assertEqual(workflow.count('fetch-depth: 0'), 3)
         self.assertIn('environment: crates-io', workflow)
         self.assertIn('if: ${{ !inputs.verify_only }}', workflow)
         self.assertIn('refs/heads/main', workflow)
         self.assertIn('test "$PROTECTED" = true', workflow)
         self.assertNotIn('secrets.', workflow)
+
+        parent = Path('.github/workflows/lucash-distribute.yml').read_text()
+        self.assertIn('branches: [main]', parent)
+        self.assertIn("github.event_name == 'pull_request' || github.event_name == 'push'", parent)
+        self.assertNotIn("github.event_name != 'pull_request'", parent)
+        self.assertIn('if [ "$status" = waiting ]; then', parent)
 
 
 class Receipt(unittest.TestCase):
@@ -222,6 +259,26 @@ class Registry(unittest.TestCase):
             self.state()
 
     @patch.object(subprocess, 'run')
+    @patch.object(subprocess, 'check_output')
+    def test_check_archive_success_and_symlinked_license(self, output, run):
+        cargo_toml = Path(PACKAGE['manifest_path']).read_bytes()
+        vcs = json.dumps({'git': {'sha1': SHA}, 'path_in_vcs': 'lucash/lsc'}).encode()
+        license_bytes = b'original license text\n'
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w:gz') as archive:
+            for name, data in [('lsc-0.11.0/.cargo_vcs_info.json', vcs),
+                               ('lsc-0.11.0/Cargo.toml.orig', cargo_toml),
+                               ('lsc-0.11.0/LICENSE', license_bytes)]:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        payload = stream.getvalue()
+        self.fetch.return_value = payload
+        output.side_effect = [b'', '.cargo_vcs_info.json\nCargo.toml.orig\nLICENSE\n', license_bytes]
+        crates.check_archive(PACKAGE, hashlib.sha256(payload).hexdigest())
+        self.assertEqual(output.call_args_list[-1], call(['git', 'show', f'{SHA}:LICENSE']))
+
+    @patch.object(subprocess, 'run')
     @patch.object(subprocess, 'check_output', return_value=b'lucash/lsc/src/lib.rs')
     def test_existing_version_changed(self, output, run):
         stream = io.BytesIO()
@@ -301,3 +358,42 @@ class Recovery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'watch ended'):
             crates.publish(PACKAGE, TAG, SHA, 600, None)
         self.upload.assert_called_once()
+
+    def test_wait_for_index_retries_transient_errors_only(self):
+        self.available.side_effect = [crates.release.TransientAPIError('HTTP 503'), 'pending', 'ready']
+        crates.wait_for_index(PACKAGE)
+        self.assertEqual(self.sleep.call_args_list, [call(10), call(20), call(30)])
+        self.sleep.reset_mock()
+        self.available.side_effect = [ValueError('Index checksum mismatch for lsc')]
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            crates.wait_for_index(PACKAGE)
+        self.assertEqual(self.sleep.call_args_list, [call(10)])
+
+
+class UploadEnvironment(unittest.TestCase):
+    @patch.object(subprocess, 'run')
+    def test_upload_strips_gh_token_and_skips_verify(self, run):
+        with patch.object(crates.os, 'environ', {'PATH': '/usr/bin', 'GH_TOKEN': 'secret-gh'}):
+            crates.upload('lsc', 'crates-token')
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], ['cargo', 'publish', '--locked', '--no-verify', '-p', 'lsc'])
+        env = run.call_args.kwargs['env']
+        self.assertNotIn('GH_TOKEN', env)
+        self.assertEqual(env['CARGO_REGISTRY_TOKEN'], 'crates-token')
+
+    def test_fetch_classifies_transient_and_not_found_errors(self):
+        import urllib.error
+        with patch.object(crates.urllib.request, 'build_opener') as build:
+            opener = build.return_value
+            opener.open.side_effect = urllib.error.HTTPError('https://x', 404, 'Not Found', {}, None)
+            self.assertIsNone(crates.fetch('https://x'))
+            for code in (429, 500, 503):
+                opener.open.side_effect = urllib.error.HTTPError('https://x', code, 'Err', {}, None)
+                with self.assertRaises(crates.release.TransientAPIError):
+                    crates.fetch('https://x')
+            opener.open.side_effect = urllib.error.URLError('dns')
+            with self.assertRaises(crates.release.TransientAPIError):
+                crates.fetch('https://x')
+            opener.open.side_effect = urllib.error.HTTPError('https://x', 403, 'Forbidden', {}, None)
+            with self.assertRaises(urllib.error.HTTPError):
+                crates.fetch('https://x')

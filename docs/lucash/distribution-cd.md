@@ -101,31 +101,31 @@ the initial owner publication and the temporary credentials used for later relea
    [Rust authentication action](https://github.com/rust-lang/crates-io-auth-action)
    exchanges the job identity for a temporary token and revokes it on job exit.
 
-| Order | Crate | First version at v0.11.0 |
+| Order | Crate | Version scheme |
 | ---: | --- | --- |
-| 1 | lucash-wasm | 0.11.0 |
-| 2 | lucash-lv | 0.11.0 |
-| 3 | lucash-brush-parser | 0.5.0 |
-| 4 | lucash-syntax | 0.11.0 |
-| 5 | lucash-brush-core | 0.6.0 |
-| 6 | lucash-brush-winnow-args-adapter | 0.1.0 |
-| 7 | lucash-brush-interactive | 0.5.0 |
-| 8 | lucash-brush-builtins | 0.3.0 |
-| 9 | lucash-runtime | 0.11.0 |
-| 10 | lsc | 0.11.0 |
-| 11 | lucash-brush-shell | 0.5.0 |
-| 12 | lucash | 0.11.0 |
+| 1 | lucash-wasm | Matches release tag |
+| 2 | lucash-lv | Matches release tag |
+| 3 | lucash-brush-parser | Independent Brush crate version |
+| 4 | lucash-syntax | Matches release tag |
+| 5 | lucash-brush-core | Independent Brush crate version |
+| 6 | lucash-brush-winnow-args-adapter | Independent Brush crate version |
+| 7 | lucash-brush-interactive | Independent Brush crate version |
+| 8 | lucash-brush-builtins | Independent Brush crate version |
+| 9 | lucash-runtime | Matches release tag |
+| 10 | lsc | Matches release tag |
+| 11 | lucash-brush-shell | Independent Brush crate version |
+| 12 | lucash | Matches release tag |
 
 ### Prepare and verify a release
 
 Run `python3 -B scripts/lucash/publish_crates.py versions` on the proposed
-release commit with full history and tags. PR CI checks the same rules. The
+release commit with full history and tags. PR and `main` push CI check the same rules. The
 six Lucash versions must match the tag. When advancing the release, bump the
 version of every Brush crate whose directory changed since the preceding stable
 tag, including dependency edits. Keep each local dependency's caret requirement
-based on the exact workspace version. Update the lockfile. For example, moving
-the runtime from 0.11 to 0.12 requires a new brush-shell version and an updated
-shell requirement in lucash. The two optional upstream packages
+based on the exact workspace version. Update the lockfile. For example, bumping
+`lucash-runtime` requires a new `lucash-brush-shell` version and an updated
+`lucash-brush-shell` requirement in `lucash`. The two optional upstream packages
 `brush-coreutils-builtins` and `brush-experimental-builtins` must be available
 at their declared base versions in the public index. They are excluded from uploads.
 
@@ -136,18 +136,23 @@ any channel. This direct rehearsal also verifies the published crates.
 
 ```sh
 gh workflow run crates-io-publish.yml -R lucash-org/lucash --ref main \
-  -f tag=v0.11.0 -f source_sha=48895cbbc71652c8f7d4c3e40a4b93eda864f19e \
+  -f tag=vX.Y.Z -f source_sha=<full-release-commit-sha> \
   -f verify_only=true
 ```
 
 The workflow runs the verifier from protected main, verifies all five signed
-archives again, and checks out the verified commit separately. It compares API,
+archives again, and checks out the verified release tag commit from the local
+canonical repository in a detached worktree. It compares API,
 sparse index and archive checksums, checks the archive's Git metadata and
 rejects changed crate directories at an existing version. It compares the
 archive file list and source bytes, including Cargo.toml.orig, against the
-checkout. Shared Brush README files use the original publication commit.
+checkout. Shared Brush README files and symlinked LICENSE files use the original publication commit.
 Cargo-generated manifests, lockfiles and Git metadata are excluded from the
-byte comparison. A separate job installs
+byte comparison. Before any upload starts, the unprivileged `verify` job runs
+`cargo package --locked` across all twelve crates to verify packaging and
+compilation without publish credentials. The `publish` job then uploads missing
+versions with `cargo publish --locked --no-verify`, so third-party build scripts
+and proc macros never execute with `CARGO_REGISTRY_TOKEN`. A separate job installs
 the exact tagged versions of lucash and lsc with locked dependencies into a
 temporary root, checks both version lines and runs a typed script through both.
 Verification-only requires every version to exist and never requests a publish token.
@@ -172,7 +177,10 @@ These checks are not atomic. GitHub may report stale state, and the watcher
 can exit between the final status read and Cargo's upload or during the upload.
 Canceling the parent cannot undo an accepted upload. Check the child logs and
 the exact registry version before deciding whether to resume.
-Inspect both runs before retrying through distribution. Direct live dispatches
+Inspect both runs before retrying through distribution. If an older
+`crates-io-publish.yml` run is still `waiting` for approval (for example, if
+parent cleanup failed after a timeout), reject or cancel that run first so it
+does not hold the `lucash-crates-io` concurrency group. Direct live dispatches
 and child reruns cannot pass this gate.
 
 ### Resume a partial publication
