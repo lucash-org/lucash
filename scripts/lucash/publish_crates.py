@@ -149,8 +149,8 @@ def indexed(name, version):
 def check_contents(archive, package, original):
     root = Path(package['manifest_path']).parent
     stem = f'{package["name"]}-{package["version"]}'
-    files = subprocess.check_output(['cargo', 'package', '--list', '--locked', '--offline',
-                                     '-p', package['name']], text=True).splitlines()
+    files = subprocess.check_output(['cargo', 'package', '--list', '--locked', '-p', package['name']],
+                                    text=True).splitlines()
     members = archive.getmembers()
     if (len(members) != len(files) or any(not member.isfile() for member in members)
             or {member.name for member in members} != {f'{stem}/{path}' for path in files}):

@@ -187,6 +187,7 @@ class Registry(unittest.TestCase):
                 crates.check_contents(archive, PACKAGE, SHA)
 
         check(Path(PACKAGE['manifest_path']).read_bytes())
+        files.assert_called_once_with(['cargo', 'package', '--list', '--locked', '-p', 'lsc'], text=True)
         with self.assertRaisesRegex(ValueError, 'differs'):
             check(b'unexpected content')
         files.return_value += '\nsrc/lib.rs'
