@@ -3,7 +3,7 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --target bash [--erase-types] [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...\n       lsc --ci [--verify] [--level LEVEL] [--] FILE...\n       lsc --dialect [--] FILE\n       lsc --extract-yaml [--] FILE\n       lsc --target bash [--erase-types] [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE";
 
 /// What one run of `lsc` checks.
 pub struct Options {
@@ -20,6 +20,7 @@ pub enum Check {
     Audit,
     Ci(Level, bool),
     Dialect,
+    ExtractYaml,
 }
 
 /// What the command line of `lsc` asks it to do.
@@ -48,6 +49,7 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
             "--audit" => requested.set_mode(RequestedMode::Audit)?,
             "--ci" => requested.set_mode(RequestedMode::Ci)?,
             "--dialect" => requested.set_mode(RequestedMode::Dialect)?,
+            "--extract-yaml" => requested.set_mode(RequestedMode::ExtractYaml)?,
             "--target" => requested.set_target(words.next().map(String::as_str))?,
             "--verify" => requested.verify = true,
             "--erase-types" => {
@@ -88,6 +90,7 @@ enum RequestedMode {
     Audit,
     Ci,
     Dialect,
+    ExtractYaml,
     Bash,
 }
 
@@ -95,9 +98,9 @@ impl Requested {
     fn set_mode(&mut self, mode: RequestedMode) -> Result<(), String> {
         if self.mode != RequestedMode::Normal && self.mode != mode {
             let message = if self.mode == RequestedMode::Bash || mode == RequestedMode::Bash {
-                "lsc: --target bash cannot be combined with --audit, --ci, or --dialect"
+                "lsc: --target bash cannot be combined with --audit, --ci, --dialect, or --extract-yaml"
             } else {
-                "lsc: --audit, --ci, and --dialect cannot be combined"
+                "lsc: --audit, --ci, --dialect, and --extract-yaml cannot be combined"
             };
             return Err(String::from(message));
         }
@@ -156,6 +159,14 @@ impl Requested {
                     ));
                 }
                 Ok(Check::Dialect)
+            }
+            RequestedMode::ExtractYaml => {
+                if self.verify || self.floor.is_some() || self.paths.len() != 1 {
+                    return Err(String::from(
+                        "lsc: --extract-yaml requires exactly one file and no check options",
+                    ));
+                }
+                Ok(Check::ExtractYaml)
             }
             RequestedMode::Ci => {
                 let floor = type_floor(environment_level, self.floor)?.max(Level::Basic);

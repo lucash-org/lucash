@@ -22,6 +22,9 @@ inputs:
   level:
     description: Type-checking floor (basic, strict, strong); only raise this deliberately.
     default: basic
+  scan-yaml:
+    description: Scan embedded shell scripts, expression injections, and dangerous triggers in GitHub Actions YAML files.
+    default: "true"
 outputs:
   binary:
     description: Path to the installed lsc executable.
@@ -35,6 +38,7 @@ runs:
       env:
         LSC_VERSION: ${{ inputs.version }}
         LSC_PATH: ${{ inputs.lsc-path }}
+        AUDIT_SCAN_YAML: ${{ inputs.scan-yaml }}
         GH_TOKEN: ${{ inputs.lsc-path == '' && inputs.version != 'source' && github.token || '' }}
       run: python3 -B "$GITHUB_ACTION_PATH/install.py"
     - name: Audit tracked shell scripts
@@ -46,4 +50,5 @@ runs:
         AUDIT_VERIFY: ${{ inputs.verify }}
         AUDIT_SHELLCHECK: ${{ inputs.shellcheck }}
         AUDIT_LEVEL: ${{ inputs.level }}
+        AUDIT_SCAN_YAML: ${{ inputs.scan-yaml }}
       run: python3 -B "$GITHUB_ACTION_PATH/audit.py"

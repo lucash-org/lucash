@@ -3,26 +3,32 @@
 use std::collections::VecDeque;
 
 pub(super) fn lucash(shebang: &str) -> bool {
-    let Some(tokens) = shlex::split(shebang) else {
-        return false;
-    };
+    unwrap_command(shebang)
+        .and_then(|words| words.first().cloned())
+        .is_some_and(|first| executable(&first) == "lucash")
+}
+
+/// Resolves common `env` and `with-contenv` wrapper prefixes to the underlying
+/// command and arguments without executing anything.
+pub fn unwrap_command(line: &str) -> Option<Vec<String>> {
+    let tokens = shlex::split(line)?;
     let mut words = VecDeque::from(tokens);
     for _ in 0..16 {
-        let Some(first) = words.pop_front() else {
-            return false;
-        };
+        let first = words.pop_front()?;
         match executable(&first) {
-            "lucash" => return true,
             "env" => {
                 if !env(&mut words) {
-                    return false;
+                    return None;
                 }
             }
             "with-contenv" => {}
-            _ => return false,
+            _ => {
+                words.push_front(first);
+                return Some(words.into_iter().collect());
+            }
         }
     }
-    false
+    None
 }
 
 fn env(words: &mut VecDeque<String>) -> bool {

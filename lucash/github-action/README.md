@@ -50,6 +50,29 @@ released 0.10.0 checker does not have these new CLI modes.
   files are not scanned. Unexpected discovery/read errors fail the audit
   while remaining files are checked. A script without an identifying
   extension or shebang cannot be reliably discovered.
+- Git-tracked regular GitHub Actions workflow files
+  (`.github/workflows/*.yml`, `.github/workflows/*.yaml`) and composite action
+  manifests (`action.yml`, `action.yaml`, `**/action.yml`, `**/action.yaml`
+  with `runs.using: composite`) when `scan-yaml: "true"` (the default).
+  Embedded `run:` blocks are checked for `[gha-script-injection]` (fail-closed
+  allowlist on `${{ ... }}` expressions, including skipped non-Bash shells,
+  while allowing verified static `strategy.matrix` literals and explicit
+  `# lucash-ignore[gha-script-injection]: <reason>` lines),
+  `[gha-dangerous-trigger]` (`pull_request_target` / `workflow_run` untrusted
+  checkouts and `workflow_run` artifact downloads with `run-id` before `run:`
+  or local `./` actions), `[gha-shell-mismatch]` (Lucash syntax inside a
+  non-`lucash` `shell:` step), Bash hazards, Lucash types, optional Z3
+  contracts, and optional ShellCheck with diagnostics mapped back to the YAML
+  line. Non-shell steps (`pwsh`, `powershell`, `cmd`, `python`, or default
+  Windows runners) skip only Bash/Lucash/ShellCheck analysis with a visible
+  notice; they are still checked for `${{ ... }}` script injection. In matrix
+  jobs with dynamic `runs-on:` and no explicit `shell:`, steps without a
+  Windows-only `if:` condition are audited as `bash` (set an explicit `shell:`
+  for PowerShell steps). Third-party actions invoked after an untrusted checkout are not modeled; for full
+  workflow permissions, OIDC, and action SHA-pinning audits, pair this action
+  with `zizmor`. Note: `scan-yaml: "true"` requires an `lsc` release
+  supporting `--extract-yaml` or `version: source`; older pinned releases
+  without `--extract-yaml` can set `scan-yaml: "false"`.
 - `lsc --ci` audits Bash hazards and type-checks original source with a
   minimum of basic (including explicit `# typed: off` files). It audits
   Lucash forms through the existing Bash lowering; on rewritten lines,
@@ -103,6 +126,7 @@ to audit untrusted pull requests.
 | `level` | `basic` | Raise the type-checking floor to `strict` or `strong` |
 | `shellcheck` | `false` | Also run ShellCheck (install it on the runner if absent) |
 | `verify` | `false` | Enable Z3 verification (install Z3 on the runner if absent) |
+| `scan-yaml` | `true` | Scan embedded shell scripts, expression injections, and dangerous triggers in GitHub Actions YAML files |
 
 Python 3.10+ and Git are required. Source mode needs Rustup/Cargo; GitHub
 hosted Linux/macOS images include them. Release mode needs the GitHub CLI

@@ -11,6 +11,17 @@ from reporting import annotation
 
 SHELLS = {"bash": "bash", "sh": "sh", "dash": "dash", "ash": "dash", "lucash": "lucash"}
 SUFFIXES = {".sh", ".bash", ".lsh"}
+YAML_SUFFIXES = {".yml", ".yaml"}
+ACTION_FILENAMES = {"action.yml", "action.yaml"}
+
+
+def is_yaml_target(relative):
+    """Identify GitHub Actions workflow files and action manifests by path."""
+    normalized = relative.replace("\\", "/")
+    parts = normalized.split("/")
+    if len(parts) == 3 and parts[0] == ".github" and parts[1] == "workflows":
+        return Path(parts[2]).suffix.lower() in YAML_SUFFIXES
+    return Path(normalized).name.lower() in ACTION_FILENAMES
 
 
 def env_command(words):
@@ -100,7 +111,7 @@ def candidate(path, relative):
     return None
 
 
-def discover(root, excludes):
+def discover(root, excludes, scan_yaml=True):
     result = subprocess.run(
         ["git", "ls-files", "--cached", "-z"], cwd=root,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=30,
@@ -120,6 +131,10 @@ def discover(root, excludes):
             yield relative, None
             continue
         try:
+            if scan_yaml and is_yaml_target(relative):
+                relative.encode("utf-8", errors="strict")
+                yield relative, "yaml"
+                continue
             dialect = candidate(path, relative)
             if not dialect:
                 continue
