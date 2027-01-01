@@ -28,6 +28,12 @@ pub enum Frame {
     },
     /// Arithmetic, with the number of open `(`.
     Arithmetic { depth: usize },
+    /// The bracket form of arithmetic, as in `$[…]`.
+    Bracket,
+    /// A parameter expansion `${…}`, with the quote to return to at `}`.
+    Parameter { outer: Quote },
+    /// A backquote command substitution, with the quote to return to.
+    Backtick { outer: Quote },
 }
 
 /// The place of the scan in a `case` command inside a command
@@ -50,6 +56,9 @@ pub struct CaseFrame {
     pub state: Case,
     /// The number of open `(` of the command substitution at `in`.
     pub depth: usize,
+    /// Whether the next word starts a pattern, where `esac` would end
+    /// the `case` command instead of being a pattern word.
+    pub pattern_start: bool,
 }
 
 /// The step of the scan of one line.

@@ -37,6 +37,7 @@ fn open_case(state: &mut Scan) {
     state.cases.push(CaseFrame {
         state: Case::Word,
         depth: 0,
+        pattern_start: false,
     });
     state.word_start = false;
     state.command_start = false;
@@ -56,6 +57,7 @@ fn start_case_patterns(state: &mut Scan) -> bool {
     }
     case.state = Case::Pattern;
     case.depth = depth;
+    case.pattern_start = true;
     state.word_start = false;
     state.command_start = false;
     true
@@ -67,7 +69,7 @@ fn end_case(state: &mut Scan) -> bool {
     let Some(case) = current_case(state) else {
         return false;
     };
-    if case.state != Case::Pattern {
+    if case.state != Case::Pattern || !case.pattern_start {
         return false;
     }
     if state.cases.pop().is_none() {
@@ -108,10 +110,21 @@ fn in_case_pattern(state: &Scan) -> bool {
     current_case(state).is_some_and(|case| case.state == Case::Pattern)
 }
 
+/// Notes that a pattern word or a `|` has started a pattern, so an
+/// `esac` in it is a pattern word and not the end of the `case`.
+pub fn start_pattern_word(state: &mut Scan) {
+    if let Some(case) = current_case_mut(state)
+        && case.state == Case::Pattern
+    {
+        case.pattern_start = false;
+    }
+}
+
 /// Reads the `(` of a pattern that starts with one, or counts an open
 /// parenthesis of the command substitution.
 pub fn read_open_paren(state: &mut Scan) -> Option<Step> {
     if state.word_start && in_case_pattern(state) {
+        start_pattern_word(state);
         state.word_start = false;
         state.command_start = false;
         return Some(Step::Next);
@@ -170,6 +183,7 @@ fn read_branch_end(state: &mut Scan, letters: &[char], index: usize) -> Option<u
         return None;
     }
     case.state = Case::Pattern;
+    case.pattern_start = true;
     state.word_start = true;
     state.command_start = false;
     Some(next)

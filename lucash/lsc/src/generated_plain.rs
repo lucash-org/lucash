@@ -1,11 +1,11 @@
 //! The scan of a line outside quotes.
 
 use crate::{
-    generated_case::{read_case_word, read_plain_case_end},
+    generated_case::{read_case_word, read_plain_case_end, start_pattern_word},
     generated_heredoc::{self, Found},
     generated_quote::{Frame, Quote, Step},
-    generated_scan::{is_word, is_word_break, read_quote, start_dollar},
-    generated_state::Scan,
+    generated_scan::{is_word, is_word_break, read_backtick, read_quote, start_dollar},
+    generated_state::{Scan, TimeOption},
 };
 
 /// Reads a character outside quotes.
@@ -15,6 +15,9 @@ pub fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
     };
     if letter == '#' && state.word_start {
         return Step::Comment;
+    }
+    if letter == '`' {
+        return read_backtick(state);
     }
     if let Some(step) = read_plain_word(state, letters, index) {
         return step;
@@ -31,6 +34,7 @@ pub fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
             state.command_start = false;
         }
     } else {
+        start_pattern_word(state);
         state.command_start = false;
     }
     Step::Next
@@ -61,27 +65,40 @@ fn read_plain_escape(state: &mut Scan, letters: &[char], index: usize) -> Option
     Some(Step::Next)
 }
 
-/// Reads a `$(` or `$'` form outside quotes.
+/// Reads a `$(`, `$'`, `${`, or `$[` form outside quotes.
 fn read_plain_dollar(state: &mut Scan, letters: &[char], index: usize) -> Option<Step> {
     if letters.get(index) != Some(&'$') {
         return None;
     }
-    if letters.get(index + 1) == Some(&'(') {
-        return Some(start_dollar(state, letters, index));
-    }
-    if letters.get(index + 1) == Some(&'\'') {
-        state.quote = Quote::Ansi;
-        state.word_start = false;
-        state.command_start = false;
-        return Some(Step::After(index + 2));
+    match letters.get(index + 1).copied() {
+        Some('(') => return Some(start_dollar(state, letters, index)),
+        Some('\'') => {
+            state.quote = Quote::Ansi;
+            state.word_start = false;
+            state.command_start = false;
+            return Some(Step::After(index + 2));
+        }
+        Some('{') => {
+            state.frames.push(Frame::Parameter { outer: Quote::None });
+            state.word_start = false;
+            state.command_start = false;
+            return Some(Step::After(index + 2));
+        }
+        Some('[') => {
+            state.frames.push(Frame::Bracket);
+            state.word_start = false;
+            state.command_start = false;
+            return Some(Step::After(index + 2));
+        }
+        _ => {}
     }
     None
 }
 
 /// The reserved words that a command follows, and that keep the next
 /// word in command position.
-const KEYWORDS: [&str; 10] = [
-    "!", "{", "do", "else", "elif", "if", "then", "time", "until", "while",
+const KEYWORDS: [&str; 11] = [
+    "!", "{", "coproc", "do", "else", "elif", "if", "then", "time", "until", "while",
 ];
 
 /// Reads a reserved word that a command follows at a word start in
@@ -93,10 +110,27 @@ fn read_command_keyword(state: &mut Scan, letters: &[char], index: usize) -> Opt
     for keyword in KEYWORDS {
         if is_word(letters, index, keyword) {
             state.word_start = false;
+            state.time_option = if keyword == "time" {
+                TimeOption::Waiting
+            } else {
+                TimeOption::Done
+            };
             return Some(Step::After(index + keyword.len()));
         }
     }
     None
+}
+
+/// Reads an option of a `time` keyword before its command, and keeps
+/// the next word in command position.
+fn read_time_option(state: &mut Scan, letters: &[char], index: usize) -> Option<Step> {
+    let option = ["-p", "--"]
+        .into_iter()
+        .find(|option| is_word(letters, index, option))?;
+    state.word_start = false;
+    state.command_start = true;
+    state.time_option = TimeOption::Waiting;
+    Some(Step::After(index + option.len()))
 }
 
 /// Reads a `case` keyword, a reserved word that a command follows, or
@@ -104,6 +138,12 @@ fn read_command_keyword(state: &mut Scan, letters: &[char], index: usize) -> Opt
 fn read_plain_word_start(state: &mut Scan, letters: &[char], index: usize) -> Option<Step> {
     if !state.word_start {
         return None;
+    }
+    if state.time_option == TimeOption::Waiting {
+        state.time_option = TimeOption::Done;
+        if let Some(step) = read_time_option(state, letters, index) {
+            return Some(step);
+        }
     }
     if let Some(step) = read_case_word(state, letters, index) {
         return Some(step);

@@ -120,6 +120,8 @@ mod generated_delimiter_tests;
 #[cfg(test)]
 mod generated_names_tests;
 #[cfg(test)]
+mod generated_scanner_tests;
+#[cfg(test)]
 mod import_tests;
 #[cfg(test)]
 mod imported_contract_tests;

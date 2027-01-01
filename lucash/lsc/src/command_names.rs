@@ -15,8 +15,9 @@ use crate::{
 /// plain text: the first word, and after `builtin`, `command`, or `exec`,
 /// each of their options and the command name. The expansion of a `block`
 /// parameter alone is allowed as the first word: the runtime checked that
-/// it names a function. After `builtin` or `command`, bash skips that
-/// function and can run a builtin of the same name.
+/// it names a function. After `builtin`, `command`, or `exec` it is an
+/// error: bash runs a builtin or external command of that name instead of
+/// the function, such as `eval`.
 pub fn name_error(
     file: &str,
     command: &SimpleCommand,

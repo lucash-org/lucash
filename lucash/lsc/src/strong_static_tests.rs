@@ -69,6 +69,16 @@ fn a_strong_block_after_builtin_is_an_error() {
     );
 }
 
+#[test]
+fn a_strong_block_after_exec_is_an_error() {
+    assert_eq!(
+        strong("function run(body: block): boolean {\n  exec \"$body\" \"echo hello\"\n}\n"),
+        [
+            "deploy.lsh:3:8: error: the command name `\"$body\"` comes from an expansion; use a fixed name"
+        ]
+    );
+}
+
 fn generated_error(line: usize, column: usize, name: &str) -> String {
     format!(
         "deploy.lsh:{line}:{column}: error: `{name}` belongs to the code that lucash makes; a strict or strong file cannot use it"

@@ -9,6 +9,16 @@ use crate::{
     generated_text::Joins,
 };
 
+/// Whether a `time` keyword still takes its options before its command.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum TimeOption {
+    /// No `time` keyword waits for its options.
+    #[default]
+    Done,
+    /// A `time` keyword waits for its options and its command.
+    Waiting,
+}
+
 /// The scan of the source from one line to the next.
 pub struct Scan {
     pub(crate) quote: Quote,
@@ -26,6 +36,8 @@ pub struct Scan {
     pending: VecDeque<Heredoc>,
     /// The delimiter word that continues on the next line.
     partial: Option<Partial>,
+    /// Whether a `time` keyword still takes its options before a command.
+    pub(crate) time_option: TimeOption,
     /// Whether a `<` at the end of the last line waits for its second
     /// `<` on the next line.
     pub(crate) split_less: bool,
@@ -42,6 +54,7 @@ impl Default for Scan {
             heredoc: None,
             pending: VecDeque::new(),
             partial: None,
+            time_option: TimeOption::Done,
             split_less: false,
         }
     }
@@ -49,11 +62,15 @@ impl Default for Scan {
 
 impl Scan {
     /// Returns whether the line is a comment line outside quotes, open
-    /// arithmetic, and here-document bodies, when no line joins it.
+    /// arithmetic, parameter expansions, and here-document bodies, when
+    /// no line joins it.
     pub fn is_comment_line(&self, line: &str, joins: Joins) -> bool {
         !joins.is_joined()
             && self.quote == Quote::None
-            && !matches!(self.frames.last(), Some(Frame::Arithmetic { .. }))
+            && !matches!(
+                self.frames.last(),
+                Some(Frame::Arithmetic { .. } | Frame::Bracket | Frame::Parameter { .. })
+            )
             && line.trim_start().starts_with('#')
     }
 
@@ -167,6 +184,36 @@ impl Scan {
             return true;
         };
         self.cases.truncate(case_base);
+        self.quote = outer;
+        self.word_start = false;
+        self.command_start = false;
+        true
+    }
+
+    /// Returns whether the brace closes the top parameter expansion,
+    /// restoring the quote that held it.
+    pub fn close_parameter(&mut self) -> bool {
+        let Some(Frame::Parameter { outer }) = self.frames.last().copied() else {
+            return false;
+        };
+        if self.frames.pop().is_none() {
+            return false;
+        }
+        self.quote = outer;
+        self.word_start = false;
+        self.command_start = false;
+        true
+    }
+
+    /// Closes the top backquote command substitution, restoring the
+    /// quote that held it.
+    pub fn close_backtick(&mut self) -> bool {
+        let Some(Frame::Backtick { outer }) = self.frames.last().copied() else {
+            return false;
+        };
+        if self.frames.pop().is_none() {
+            return false;
+        }
         self.quote = outer;
         self.word_start = false;
         self.command_start = false;
