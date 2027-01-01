@@ -75,6 +75,7 @@ mod strict_reads;
 mod strong;
 mod substitutions;
 mod typed_names;
+mod unset_names;
 mod verify;
 mod verify_bash;
 mod verify_calls;
@@ -221,7 +222,11 @@ fn check_with_environment(
         Err(error) => return unparsed(script, &error, contract_errors, project.comments),
     };
     let found = calls::walk(&program);
-    let checked = level_checks::normal_checks(script, &found, &functions, (level, inherited));
+    let imported = (level >= Level::Strict)
+        .then(|| unset_names::import_names(script, &program))
+        .flatten();
+    let parts = (&program, &found, functions.as_slice(), translated.as_str());
+    let checked = level_checks::normal_checks(script, parts, (level, inherited), imported.as_ref());
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     diagnostics.extend(level_checks::source_checks(file, source, level));

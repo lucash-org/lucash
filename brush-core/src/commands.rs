@@ -741,6 +741,10 @@ pub(crate) fn execute_external_command(
         request.args.join(" ")
     );
 
+    if !new_pg && context.shell.options().interactive {
+        crate::terminal::survive_interrupts();
+    }
+
     match context.shell.process_launcher().spawn(request) {
         Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(child)),
         Err(spawn_err) => {
@@ -882,6 +886,9 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 
     // Store the status.
     shell.set_last_exit_status(cmd_result.exit_code.into());
+    if cmd_result.is_interrupted() {
+        return Err(ErrorKind::Interrupted.into());
+    }
 
     // Note: $_ is naturally isolated from the parent because we cloned the
     // shell to run the substitution.

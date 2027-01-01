@@ -85,6 +85,9 @@ impl<SE: ShellExtensions> Builtin<SE> for RunBody {
                 Err(format!("cannot run body: {error}")),
             )
         });
+        if result.is_interrupted() {
+            return Ok(result);
+        }
         context.state_mut::<Pending>().record(
             self.function,
             Outcome {

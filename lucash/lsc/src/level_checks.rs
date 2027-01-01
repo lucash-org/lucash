@@ -3,19 +3,31 @@
 
 use std::collections::BTreeSet;
 
+use brush_parser::ast::Program;
 use lucash_syntax::TypedFunction;
 
 use crate::{
     Diagnostic, Level, Script, aliases, basic, calls, commands, conditions, generated_names,
     imports, missing_exports, needs, numbers, packages, scope, strict, strong, substitutions,
+    unset_names,
 };
 
-/// Returns the checks of a translated program at a level.
+/// A program, its parts, its typed functions, and its translated bash.
+type Parts<'parts, 'program> = (
+    &'parts Program,
+    &'parts calls::Found<'program>,
+    &'parts [TypedFunction],
+    &'parts str,
+);
+
+/// Returns the checks of a translated program at a level. `translated` is
+/// the bash of the script, and `imported` holds the names that the imports
+/// of the script give it, or `None` if lsc cannot see them.
 pub fn normal_checks(
     script: &Script<'_>,
-    found: &calls::Found<'_>,
-    functions: &[TypedFunction],
+    (program, found, functions, translated): Parts<'_, '_>,
     (level, inherited): (Level, &BTreeSet<String>),
+    imported: Option<&unset_names::Imported>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let source = script.source;
@@ -27,7 +39,14 @@ pub fn normal_checks(
     diagnostics.extend(packages::check(script, found));
     diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, found, functions, inherited));
+        diagnostics.extend(strict::check(
+            script,
+            found,
+            functions,
+            (imported, inherited),
+        ));
+        let parts = (program, found, translated);
+        diagnostics.extend(unset_names::check(script, parts, level, imported));
     }
     if level >= Level::Strong {
         diagnostics.extend(strong_errors(script, found, functions));
@@ -41,8 +60,9 @@ fn strong_errors(
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
+    let aliases = aliases::collect(script, found).0;
     let names = strong::Names {
-        numbers: scope::Scopes::new(found, functions, &aliases::collect(script, found).0),
+        numbers: scope::Scopes::new(found, functions, &aliases),
         blocks: numbers::block_names(found, functions),
     };
     let mut diagnostics = strong::check(script.name, found, &names);
