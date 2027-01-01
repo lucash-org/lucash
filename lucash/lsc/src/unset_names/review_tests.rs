@@ -214,6 +214,13 @@ fn a_key_near_a_set_name_in_arithmetic_is_not_a_read_at_strict() {
 }
 
 #[test]
+fn a_read_after_a_key_of_the_same_name_keeps_its_column() {
+    let source = "declare -A hits=([web]=0)\n(( hits[web] = web + 1 ))\n";
+
+    assert_eq!(at("strong", source), [advice(3, 16, "web", "web")]);
+}
+
+#[test]
 fn a_typed_read_of_an_environment_variable_in_a_subshell_of_a_module_declares_it_only_for_its_subshell()
  {
     let directory = tempfile::tempdir().unwrap();

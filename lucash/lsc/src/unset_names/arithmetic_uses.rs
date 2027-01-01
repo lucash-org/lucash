@@ -32,6 +32,7 @@ pub fn arithmetic_uses(text: &str, place: Place, uses: &mut Uses) {
             place,
             uses,
             seen: BTreeMap::new(),
+            recording: true,
         }
         .expression(&expression),
         Err(_error) => uses.unreadable = true,
@@ -130,6 +131,10 @@ struct Walk<'uses> {
     uses: &'uses mut Uses,
     /// For each name, the number of its places that the walk passed.
     seen: BTreeMap<String, usize>,
+    /// Whether the walk records the reads and sets it finds. An array index
+    /// is a key of an associative array, so the walk counts its names and
+    /// records nothing for them.
+    recording: bool,
 }
 
 impl Walk<'_> {
@@ -161,11 +166,17 @@ impl Walk<'_> {
         }
     }
 
-    /// Reads or sets the name of a target. The index of an array can be a
-    /// key of an associative array, so the rule does not read a bare name
-    /// in it; `text_uses` reads the expansions of the text.
+    /// Reads or sets the name of a target, unless the walk records nothing.
+    /// The index of an array can be a key of an associative array, so the
+    /// rule does not read a bare name in it; `text_uses` reads the
+    /// expansions of the text. The walk still counts the names in the
+    /// index, so that a later read of the same name finds its own place in
+    /// the line.
     fn target(&mut self, target: &ArithmeticTarget, effect: Effect) {
-        let (ArithmeticTarget::Variable(name) | ArithmeticTarget::ArrayElement(name, _)) = target;
+        let (name, index) = match target {
+            ArithmeticTarget::Variable(name) => (name, None),
+            ArithmeticTarget::ArrayElement(name, index) => (name, Some(index)),
+        };
         let skip = self.seen.entry(name.clone()).or_default();
         let read = Read {
             name: name.clone(),
@@ -174,9 +185,17 @@ impl Walk<'_> {
             skip: *skip,
         };
         *skip += 1;
-        match effect {
-            Effect::Read => self.uses.reads.push(read),
-            Effect::Set => self.uses.set(name),
+        if self.recording {
+            match effect {
+                Effect::Read => self.uses.reads.push(read),
+                Effect::Set => self.uses.set(name),
+            }
+        }
+        if let Some(index) = index {
+            let recording = self.recording;
+            self.recording = false;
+            self.expression(index);
+            self.recording = recording;
         }
     }
 }
