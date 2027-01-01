@@ -37,6 +37,8 @@ mod expression_types;
 mod forms;
 mod generated;
 mod generated_names;
+mod generated_scan;
+mod generated_text;
 mod imports;
 mod inference;
 mod integer_types;
@@ -58,8 +60,8 @@ mod packages;
 mod pairs;
 mod parse_source;
 mod project;
-mod scope;
 mod read_source;
+mod scope;
 mod shell_variables;
 mod strict;
 mod strict_positionals;
@@ -104,6 +106,8 @@ mod expect_tests;
 mod expression_type_tests;
 #[cfg(test)]
 mod fold_tests;
+#[cfg(test)]
+mod generated_names_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! The checks of each level: the normal checks, then the strict and the
 //! strong rules.
 
+use std::collections::BTreeSet;
+
 use lucash_syntax::TypedFunction;
 
 use crate::{
@@ -13,7 +15,7 @@ pub fn normal_checks(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
-    level: Level,
+    (level, inherited): (Level, &BTreeSet<String>),
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let source = script.source;
@@ -25,7 +27,7 @@ pub fn normal_checks(
     diagnostics.extend(packages::check(script, found));
     diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, found, functions));
+        diagnostics.extend(strict::check(script, found, functions, inherited));
     }
     if level >= Level::Strong {
         diagnostics.extend(strong_errors(script, found, functions));

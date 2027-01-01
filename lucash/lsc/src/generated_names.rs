@@ -9,9 +9,10 @@
 //! backslash. Thus `'__lucash_'type`, `__lucash_\` with `type` on the next
 //! line, and a name in quotes inside `"$( … )"` count. The check needs no
 //! bash tokens, so lucash forms that bash cannot split into words do not
-//! stop it. A comment line does not count.
+//! stop it. A comment line outside quotes and heredocs does not count, and
+//! a `\` inside a comment does not join the next line.
 
-use crate::Diagnostic;
+use crate::{Diagnostic, generated_text::joined_text};
 
 /// The commands that the translation writes.
 const NAMES: [&str; 13] = [
@@ -53,43 +54,6 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
             is_generated(name).then(|| error(file, line, column, name))
         })
         .collect()
-}
-
-/// Returns the text of the source without comment lines, quotes, and
-/// backslashes, with each line that ends in an odd number of `\` joined
-/// to the next line: `\\` at a line end is one backslash, not a join,
-/// and the line and the column of each character of that text.
-fn joined_text(source: &str) -> (String, Vec<(usize, usize)>) {
-    let mut text = String::new();
-    let mut places = Vec::new();
-    let mut joins = false;
-    for (line, number) in source.lines().zip(1..) {
-        if !joins && line.trim_start().starts_with('#') {
-            continue;
-        }
-        let backslashes = line
-            .chars()
-            .rev()
-            .take_while(|letter| *letter == '\\')
-            .count();
-        joins = backslashes % 2 == 1;
-        let body = if joins {
-            line.strip_suffix('\\').unwrap_or(line)
-        } else {
-            line
-        };
-        for (letter, column) in body.chars().zip(1..) {
-            if !matches!(letter, '\'' | '"' | '\\') {
-                text.push(letter);
-                places.push((number, column));
-            }
-        }
-        if !joins {
-            text.push('\n');
-            places.push((number, 0));
-        }
-    }
-    (text, places)
 }
 
 fn error(file: &str, line: usize, column: usize, name: &str) -> Diagnostic {

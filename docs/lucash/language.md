@@ -156,7 +156,7 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 
-A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` reads the source as bash can join it: it joins a line that ends in an odd number of `\` with the next line, and it removes each quote and backslash, also in `"$( … )"`. `lsc` trusts that code, so a file must not look like it. A comment line can name them.
+A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` reads the source as bash can join it: it joins a line that ends in an odd number of `\` outside a comment with the next line, and it removes each quote and backslash, also in `"$( … )"`. `lsc` trusts that code, so a file must not look like it. A comment line outside quotes and heredocs can name them.
 
 #### 2.4.3 Strong rules
 
