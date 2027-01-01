@@ -175,4 +175,43 @@ mod tests {
         let bomb_out = lsc(&dir).args(["--ci", &bomb]).assert().code(1);
         assert!(String::from_utf8_lossy(&bomb_out.get_output().stdout).contains("YAML"));
     }
+
+    #[test]
+    fn trigger_catches_background_subshell_and_nested_script_var_checkouts() {
+        let dir = tempfile::tempdir().unwrap();
+        let cases = [
+            (
+                "bg-co.yml",
+                "pull_request_target",
+                "echo hi & gh pr checkout 123",
+            ),
+            ("sub-co.yml", "pull_request_target", "(gh pr checkout)"),
+            ("sub-dl.yml", "workflow_run", "(gh run download)"),
+            ("bg-dl.yml", "workflow_run", "echo hi & gh run download"),
+            (
+                "nested.yml",
+                "pull_request_target",
+                "TARGET=\"$PR_REF\"\n          out=$(git checkout \"$TARGET\")",
+            ),
+        ];
+        for (name, trigger, run) in cases {
+            let body = format!(
+                "on: {trigger}\nenv:\n  PR_REF: ${{{{ github.event.pull_request.head.sha }}}}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          {run}\n"
+            );
+            let wf = write_workflow(&dir, name, &body);
+            let out = lsc(&dir).args(["--ci", &wf]).assert().code(1);
+            let text = String::from_utf8_lossy(&out.get_output().stdout);
+            assert!(text.contains("[gha-dangerous-trigger]"), "{name}: {text}");
+        }
+        let safe = write_workflow(
+            &dir,
+            "safe-redir.yml",
+            "on: pull_request_target\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok 2>&1\n",
+        );
+        lsc(&dir)
+            .args(["--ci", &safe])
+            .assert()
+            .success()
+            .stdout("");
+    }
 }

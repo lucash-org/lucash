@@ -176,15 +176,32 @@ impl SegmentSplitter<'_> {
             }
             return true;
         }
-        if matches!(ch, '\n' | ';' | '|')
-            || (ch == '&' && self.chars.get(self.idx + 1) == Some(&'&'))
-        {
+        if let Some(step) = self.separator_width(ch) {
             self.flush();
-            self.idx = self.idx.saturating_add(if ch == '&' { 2 } else { 1 });
+            self.idx = self.idx.saturating_add(step);
             self.at_boundary = true;
             return true;
         }
         false
+    }
+
+    fn separator_width(&self, ch: char) -> Option<usize> {
+        if matches!(ch, '\n' | ';' | '|') {
+            return Some(1);
+        }
+        if ch != '&' {
+            return None;
+        }
+        let next = self.chars.get(self.idx + 1).copied();
+        if next == Some('&') {
+            return Some(2);
+        }
+        let prev = self
+            .idx
+            .checked_sub(1)
+            .and_then(|pos| self.chars.get(pos))
+            .copied();
+        (!matches!(prev, Some('>' | '<')) && next != Some('>')).then_some(1)
     }
 
     fn step_char(&mut self, ch: char) {
@@ -258,32 +275,4 @@ pub(super) fn tokenize_words(segment: &str) -> Vec<String> {
         words.push(current);
     }
     words
-}
-
-/// Advances past leading shell keywords, command wrappers, and `VAR=val` prefixes.
-pub(super) fn command_slice(tokens: &[String]) -> &[String] {
-    const SKIP: &[&str] = &[
-        "", "if", "then", "elif", "else", "do", "while", "until", "time", "{", "command", "exec",
-        "env", "sudo",
-    ];
-    let mut pos = 0usize;
-    while let Some(word) = tokens.get(pos) {
-        let bare = brush_parser::unquote_str(word.trim_start_matches(['(', '!']));
-        if SKIP.contains(&bare.as_str()) || is_env_assignment(word) {
-            pos = pos.saturating_add(1);
-            continue;
-        }
-        break;
-    }
-    tokens.get(pos..).unwrap_or_default()
-}
-
-fn is_env_assignment(word: &str) -> bool {
-    let Some((lhs, _)) = word.split_once('=') else {
-        return false;
-    };
-    !lhs.is_empty()
-        && lhs
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }

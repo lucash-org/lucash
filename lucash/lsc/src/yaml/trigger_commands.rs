@@ -17,7 +17,9 @@ fn direct_checkout(text: &str, untrusted_env: &BTreeSet<String>) -> bool {
     let segments = trigger_shell::executable_segments(text);
     let mut tracked = untrusted_env.clone();
     for segment in &segments {
-        if segment_checks_out_untrusted(segment, &tracked) {
+        if segment_checks_out_untrusted(segment, &tracked)
+            || trigger_nested::any(segment, |nested| direct_checkout(nested, &tracked))
+        {
             return true;
         }
         collect_script_untrusted_vars(segment, &mut tracked);
@@ -32,7 +34,7 @@ pub(super) fn run_downloads_artifact(text: &str) -> bool {
 fn direct_download(text: &str) -> bool {
     for segment in trigger_shell::executable_segments(text) {
         let tokens = trigger_shell::tokenize_words(&segment);
-        let cmd = trigger_shell::command_slice(&tokens);
+        let cmd = command_slice(&tokens);
         if is_gh_artifact_download(cmd) {
             return true;
         }
@@ -76,7 +78,7 @@ fn strip_matching_quotes(text: &str) -> &str {
 
 fn segment_checks_out_untrusted(segment: &str, untrusted_env: &BTreeSet<String>) -> bool {
     let tokens = trigger_shell::tokenize_words(segment);
-    let cmd = trigger_shell::command_slice(&tokens);
+    let cmd = command_slice(&tokens);
     let Some(first) = cmd.first().map(|word| command_word(word)) else {
         return false;
     };
@@ -120,8 +122,35 @@ fn is_gh_artifact_download(cmd: &[String]) -> bool {
     }
 }
 
+fn command_slice(tokens: &[String]) -> &[String] {
+    const SKIP: &[&str] = &[
+        "", "if", "then", "elif", "else", "do", "while", "until", "time", "{", "command", "exec",
+        "env", "sudo",
+    ];
+    let mut pos = 0usize;
+    while let Some(word) = tokens.get(pos) {
+        let bare = brush_parser::unquote_str(word.trim_start_matches(['(', '!']));
+        if SKIP.contains(&bare.as_str()) || is_env_assignment(word) {
+            pos = pos.saturating_add(1);
+            continue;
+        }
+        break;
+    }
+    tokens.get(pos..).unwrap_or_default()
+}
+
+fn is_env_assignment(word: &str) -> bool {
+    let Some((lhs, _)) = word.split_once('=') else {
+        return false;
+    };
+    !lhs.is_empty()
+        && lhs
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
 fn command_word(word: &str) -> String {
-    brush_parser::unquote_str(word.trim_start_matches(['(', '!']))
+    brush_parser::unquote_str(word.trim_start_matches(['(', '!']).trim_end_matches(')'))
 }
 
 fn git_subcommand_after(tokens: &[String], mut pos: usize) -> Option<(String, usize)> {
