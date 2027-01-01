@@ -1,0 +1,134 @@
+name: Lucash crates.io
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Latest stable Lucash release tag
+        required: true
+        type: string
+      source_sha:
+        description: Verified full release commit SHA
+        required: true
+        type: string
+      parent_run:
+        description: Distribution run ID and attempt acknowledging this publication
+        type: string
+        required: false
+      verify_only:
+        description: Verify published packages and installations without uploading
+        type: boolean
+        default: true
+permissions: {}
+concurrency:
+  group: lucash-crates-io
+  cancel-in-progress: false
+env:
+  TAG: ${{ inputs.tag }}
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  CARGO_TERM_COLOR: never
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+      actions: read
+    steps:
+      - name: Require protected main in the canonical repository
+        env:
+          PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$GITHUB_REPOSITORY" = lucash-org/lucash
+          test "$GITHUB_REF" = refs/heads/main
+          test "$PROTECTED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a receipt from the watching distribution run
+        if: ${{ !inputs.verify_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARENT_RUN: ${{ inputs.parent_run }}
+        run: python3 -B scripts/lucash/publish_crates.py await-receipt
+      - name: Verify latest stable release, all five attestations and tag commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/lucash/distribute_release.py verify --tag "$TAG" --output manifest.json
+          test "$(jq -r .source_sha manifest.json)" = "$SOURCE_SHA"
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
+      - name: Check crate versions, dependency order and registry state
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ../scripts/lucash/publish_crates.py plan
+  publish:
+    needs: verify
+    if: ${{ !inputs.verify_only }}
+    environment: crates-io
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the parent after environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARENT_RUN: ${{ inputs.parent_run }}
+        run: python3 -B scripts/lucash/publish_crates.py receipt
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
+      - name: Exchange GitHub identity for temporary crates.io access
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish missing versions in dependency order
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARENT_RUN: ${{ inputs.parent_run }}
+          CARGO_NET_RETRY: 0
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: python3 -B ../scripts/lucash/publish_crates.py publish
+  installed:
+    needs: [verify, publish]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (inputs.verify_only || needs.publish.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
+      - name: Confirm all registry versions and checksums
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ../scripts/lucash/publish_crates.py verify
+      - name: Install and exercise the exact public binaries
+        working-directory: source
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          root=$(mktemp -d)
+          for binary in lucash lsc; do
+            cargo install "$binary" --locked --force --version "=$version" --root "$root"
+            reported=$("$root/bin/$binary" --version)
+            echo "$reported"
+            [[ "$reported" == "$binary $version" || "$reported" == "$binary $version ("* ]]
+          done
+          printf '%s\n' '# typed: strict' 'var answer: number = 42' "echo \"\$answer\"" > "$root/check.lsh"
+          "$root/bin/lsc" "$root/check.lsh"
+          test "$("$root/bin/lucash" "$root/check.lsh")" = 42
