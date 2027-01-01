@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 mod export;
 mod frames;
 mod functions;
+pub(crate) mod interrupts;
 mod json;
 mod source;
 mod subscripts;

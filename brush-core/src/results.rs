@@ -86,8 +86,15 @@ impl ExecutionResult {
     pub const fn is_return_or_exit(&self) -> bool {
         matches!(
             self.next_control_flow,
-            ExecutionControlFlow::ReturnFromFunctionOrScript | ExecutionControlFlow::ExitShell
+            ExecutionControlFlow::ReturnFromFunctionOrScript
+                | ExecutionControlFlow::ExitShell
+                | ExecutionControlFlow::Interrupt
         )
+    }
+
+    /// Returns whether Ctrl+C ended a program, so the line at the prompt ends.
+    pub const fn is_interrupted(&self) -> bool {
+        matches!(self.next_control_flow, ExecutionControlFlow::Interrupt)
     }
 
     /// Returns whether the execution result indicates an exit from the shell.
@@ -125,7 +132,7 @@ impl From<std::process::Output> for ExecutionResult {
         #[cfg(unix)] // ast-grep-ignore: platform-cfg-outside-sys
         if let Some(signal) = output.status.signal() {
             #[expect(clippy::cast_sign_loss)]
-            return Self::new((signal & 0xFF) as u8 + 128);
+            return crate::lucash::interrupts::ended_by_signal((signal & 0xFF) as u8 + 128);
         }
 
         tracing::error!("unhandled process exit");
@@ -224,6 +231,8 @@ pub enum ExecutionControlFlow {
     ReturnFromFunctionOrScript,
     /// Exit the shell.
     ExitShell,
+    /// End the line at the prompt, because Ctrl+C ended a program.
+    Interrupt,
 }
 
 impl ExecutionControlFlow {

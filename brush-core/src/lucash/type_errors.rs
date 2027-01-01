@@ -28,6 +28,7 @@ pub(crate) fn builtin_error<E: error::BuiltinError + 'static>(
     let inner: &(dyn std::error::Error + 'static) = &err;
     match inner.downcast_ref::<error::Error>().map(error::Error::kind) {
         Some(error::ErrorKind::LucashTypeError(message)) => type_error(message.clone()),
+        Some(error::ErrorKind::Interrupted) => error::ErrorKind::Interrupted.into(),
         _ => error::ErrorKind::BuiltinError(Box::new(err), name).into(),
     }
 }

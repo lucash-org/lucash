@@ -409,9 +409,10 @@ impl Execute for ast::Pipeline {
         let mut result =
             wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
                 .await?;
+        let interrupted = crate::lucash::interrupts::take_interrupt(&mut result);
 
         // Invert the exit code if requested.
-        if self.bang {
+        if self.bang && !interrupted {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 
@@ -448,6 +449,9 @@ impl Execute for ast::Pipeline {
         // Apply errexit if not suppressed (and not negated)
         if !params.suppress_errexit && !self.bang {
             shell.apply_errexit_if_enabled(&mut result);
+        }
+        if interrupted && result.is_normal_flow() {
+            result.next_control_flow = crate::ExecutionControlFlow::Interrupt;
         }
 
         // If requested, report timing.
@@ -595,6 +599,7 @@ async fn wait_for_pipeline_processes_and_update_status(
     let mut result = ExecutionResult::success();
     let mut stopped_children = vec![];
     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
+    let mut interrupted = false;
 
     // Clear our the pipeline status so we can start filling it out.
     shell.last_pipeline_statuses_mut().clear();
@@ -609,6 +614,7 @@ async fn wait_for_pipeline_processes_and_update_status(
         match wait_result {
             ExecutionWaitResult::Completed(current_result) => {
                 result = current_result;
+                interrupted |= crate::lucash::interrupts::take_interrupt(&mut result);
                 shell.set_last_exit_status(result.exit_code.into());
                 shell
                     .last_pipeline_statuses_mut()
@@ -655,6 +661,10 @@ async fn wait_for_pipeline_processes_and_update_status(
 
         // N.B. We use the '\r' to overwrite any ^Z output.
         writeln!(params.stderr(shell), "\r{formatted}")?;
+    }
+
+    if interrupted {
+        crate::lucash::interrupts::end_line(shell, &mut result);
     }
 
     Ok(result)
