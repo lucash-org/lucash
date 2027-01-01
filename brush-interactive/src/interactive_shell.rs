@@ -114,9 +114,6 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
         let mut shell = self.shell.lock().await;
 
         let mut announce_exit = shell.options().interactive;
-        if announce_exit {
-            brush_core::terminal::survive_interrupts();
-        }
 
         shell.start_interactive_session()?;
 

@@ -741,6 +741,10 @@ pub(crate) fn execute_external_command(
         request.args.join(" ")
     );
 
+    if !new_pg && context.shell.options().interactive {
+        crate::terminal::survive_interrupts();
+    }
+
     match context.shell.process_launcher().spawn(request) {
         Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(child)),
         Err(spawn_err) => {

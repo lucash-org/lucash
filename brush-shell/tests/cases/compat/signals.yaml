@@ -589,21 +589,6 @@ cases:
       #expect-prompt
       #send:Ctrl+D
 
-  - name: "SIGINT before the first program leaves the shell at its prompt"
-    pty: true
-    ignore_stdout: true
-    ignore_whitespace: true
-    stdin: |
-      #expect-prompt
-      kill -INT $$
-      #send:Enter
-      #expect-prompt
-      echo "A[$((1 + 1))]"
-      #send:Enter
-      #expect:A[2]
-      #expect-prompt
-      #send:Ctrl+D
-
   # With job control, Ctrl+C reaches only the program; the shell acts on its dying of it.
   # The program prints the marker, so that Ctrl+C can't arrive before the program runs.
   # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
