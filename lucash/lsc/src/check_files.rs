@@ -21,6 +21,10 @@ pub fn check_files(
                     let _ = writeln!(output, "{}", ci_check::dialect(path, &source));
                     continue;
                 }
+                if matches!(options.check, Check::ExtractYaml) {
+                    status |= extract_yaml(path, &source, output, errors);
+                    continue;
+                }
                 for diagnostic in check_file(&options.check, path, &source, &mut solver) {
                     let _ = writeln!(output, "{diagnostic}");
                     status |= u8::from(diagnostic.is_error());
@@ -35,8 +39,21 @@ pub fn check_files(
     status
 }
 
+fn extract_yaml(path: &str, source: &str, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
+    match crate::yaml::extract_json(path, source) {
+        Ok(json) => {
+            let _ = writeln!(output, "{json}");
+            0
+        }
+        Err(message) => {
+            let _ = writeln!(errors, "{message}");
+            1
+        }
+    }
+}
+
 fn read(check: &Check, path: &str) -> std::io::Result<String> {
-    if matches!(check, Check::Ci(..) | Check::Dialect) {
+    if matches!(check, Check::Ci(..) | Check::Dialect | Check::ExtractYaml) {
         crate::read_source::regular(path)
     } else {
         std::fs::read_to_string(path)
@@ -54,7 +71,7 @@ fn check_file(
         Check::Ci(level, verify) => {
             return ci_check::check(path, source, *level, verify.then_some(solver));
         }
-        Check::Dialect => return Vec::new(),
+        Check::Dialect | Check::ExtractYaml => return Vec::new(),
         Check::Types(level) => (*level, None),
         Check::Verify(level) => (*level, Some(solver)),
     };

@@ -168,7 +168,11 @@ def dispatch(channel, manifest, token):
     return endpoint, headers, receipt
 
 
-def wait_for_run(channel, endpoint, headers, seconds=2100):
+def wait_seconds(channel):
+    return {'github-action': 9900, 'homebrew': 5400}.get(channel, 2100)
+
+
+def wait_for_run(channel, endpoint, headers, seconds=2100, receipt=None):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
@@ -188,7 +192,7 @@ def wait_for_run(channel, endpoint, headers, seconds=2100):
                 return
             raise ValueError(f'{channel} downstream workflow ended with {record.get("conclusion")}')
         time.sleep(30)
-    raise ValueError(f'{channel} downstream run not confirmed within verification window')
+    raise ValueError(f'{channel} downstream run not confirmed after waiting {seconds}s: {receipt or endpoint}')
 
 
 def main():
@@ -211,7 +215,7 @@ def main():
             if tag_commit(manifest['tag'], github_json) != manifest['source_sha']:
                 raise ValueError('Release tag changed before dispatch')
             endpoint, headers, receipt = dispatch(args.channel, manifest, os.environ.get('DISPATCH_TOKEN', ''))
-            wait_for_run(args.channel, endpoint, headers, seconds=9900 if args.channel == 'github-action' else 2100)
+            wait_for_run(args.channel, endpoint, headers, seconds=wait_seconds(args.channel), receipt=receipt)
             print(f'{args.channel} downstream workflow completed successfully: {receipt}')
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Distribution failed: {error}\n')

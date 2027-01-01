@@ -71,10 +71,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(api.call_count, 2)
         sleep.assert_called_once()
 
+    def test_channel_wait_windows_match_downstream_runtime(self):
+        self.assertEqual(release.wait_seconds('homebrew'), 5400)
+        self.assertEqual(release.wait_seconds('github-action'), 9900)
+        self.assertEqual(release.wait_seconds('gitlab'), 2100)
+
     @patch.object(release.time, 'monotonic', side_effect=[0, 2])
     def test_wait_timeout_fails_closed(self, clock):
-        with self.assertRaisesRegex(ValueError, 'not confirmed'):
-            release.wait_for_run('gitlab', 'https://example.test', {}, seconds=1)
+        receipt = 'https://github.com/cardmagic/homebrew-tap/actions/runs/123'
+        with self.assertRaisesRegex(ValueError, r'not confirmed after waiting 1s: https://github.com/cardmagic/homebrew-tap/actions/runs/123'):
+            release.wait_for_run('homebrew', 'https://example.test', {}, seconds=1, receipt=receipt)
 
     def test_token_whitespace_is_rejected_or_trimmed(self):
         url, headers, body = release.dispatch_request('homebrew', MANIFEST, 'token\n')

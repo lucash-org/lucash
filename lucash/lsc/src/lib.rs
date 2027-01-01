@@ -87,6 +87,7 @@ mod wasm_import_tests;
 mod wasm_imports;
 mod word_count;
 mod words;
+mod yaml;
 
 #[cfg(test)]
 mod block_tests;

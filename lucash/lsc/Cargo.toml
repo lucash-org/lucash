@@ -33,6 +33,7 @@ lucash-syntax = { version = "0.11.0", path = "../lucash-syntax" }
 lucash-wasm = { version = "0.11.0", path = "../lucash-wasm" }
 toml = "1.1.0"
 shlex = "2.0.1"
+saphyr-parser = "0.5.0"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }

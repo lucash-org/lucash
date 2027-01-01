@@ -107,8 +107,13 @@ def main():
         version = os.environ.get("LSC_VERSION", "source")
         binary = source(temporary) if version == "source" else release(version, temporary)
     output = subprocess.check_output([binary, "--help"], text=True, timeout=30, env=checker_environment())
+    scan_yaml = os.environ.get("AUDIT_SCAN_YAML", "true")
+    if scan_yaml not in ("true", "false"):
+        raise ValueError("AUDIT_SCAN_YAML must be true or false")
     if "--ci" not in output or "--dialect" not in output:
         raise ValueError("This lsc version does not support CI audit mode; use a newer release or source")
+    if scan_yaml == "true" and "--extract-yaml" not in output:
+        raise ValueError("This lsc version does not support YAML scanning; use a newer release, source, or set scan-yaml: false")
     path = str(binary)
     if "\r" in path or "\n" in path:
         raise ValueError("Invalid executable path")
