@@ -161,7 +161,9 @@ impl Walk<'_> {
         }
     }
 
-    /// Reads or sets the name of a target, then walks its index.
+    /// Reads or sets the name of a target. The index of an array can be a
+    /// key of an associative array, so the rule does not read a bare name
+    /// in it; `text_uses` reads the expansions of the text.
     fn target(&mut self, target: &ArithmeticTarget, effect: Effect) {
         let (ArithmeticTarget::Variable(name) | ArithmeticTarget::ArrayElement(name, _)) = target;
         let skip = self.seen.entry(name.clone()).or_default();
@@ -175,9 +177,6 @@ impl Walk<'_> {
         match effect {
             Effect::Read => self.uses.reads.push(read),
             Effect::Set => self.uses.set(name),
-        }
-        if let ArithmeticTarget::ArrayElement(_name, index) = target {
-            self.expression(index);
         }
     }
 }

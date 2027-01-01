@@ -198,6 +198,22 @@ fn strong_in(directory: &Path, source: &str) -> Vec<String> {
 }
 
 #[test]
+fn an_associative_array_key_in_arithmetic_is_not_a_read() {
+    let source = "declare -A hits=([web]=0)\n(( hits[web] += 1 ))\necho \"${hits[web]}\"\n";
+
+    for level in ["strict", "strong"] {
+        assert_eq!(at(level, source), Vec::<String>::new(), "{level}");
+    }
+}
+
+#[test]
+fn a_key_near_a_set_name_in_arithmetic_is_not_a_read_at_strict() {
+    let source = "const web: string = \"web1\"\ndeclare -A hits=([wbe]=0)\n(( hits[wbe] += 1 ))\n";
+
+    assert_eq!(at("strict", source), Vec::<String>::new());
+}
+
+#[test]
 fn a_typed_read_of_an_environment_variable_in_a_subshell_of_a_module_declares_it_only_for_its_subshell()
  {
     let directory = tempfile::tempdir().unwrap();
