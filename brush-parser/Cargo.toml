@@ -1,5 +1,5 @@
 [package]
-name = "brush-parser"
+name = "lucash-brush-parser"
 description = "POSIX/bash shell tokenizer and parsers (used by brush-shell)"
 version = "0.5.0"
 authors.workspace = true
@@ -15,6 +15,7 @@ rust-version.workspace = true
 workspace = true
 
 [lib]
+name = "brush_parser"
 bench = false
 
 [features]

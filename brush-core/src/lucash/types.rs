@@ -1,5 +1,4 @@
-//! Lucash types on shell variables: each assignment to a variable with a
-//! type tag goes through the value check that the `lucash` binary sets.
+//! Lucash types on shell variables.
 
 use std::sync::OnceLock;
 

@@ -1,5 +1,5 @@
 [package]
-name = "brush-core"
+name = "lucash-brush-core"
 description = "Reusable core of a POSIX/bash shell (used by brush-shell)"
 version = "0.6.0"
 categories.workspace = true
@@ -11,6 +11,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [lib]
+name = "brush_core"
 bench = false
 
 [lints]
@@ -24,16 +25,16 @@ experimental-parser = ["brush-parser/winnow-parser"]
 [dependencies]
 async-recursion = "1.1.1"
 async-trait = "0.1.89"
-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
+brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
 bon = "3.9.1"
 cached = "2.0.2"
 cfg-if = "1.0.4"
 jiff = "1.0.1"
 color-print = "0.3.7"
-fancy-regex = "0.20.0"
+fancy-regex = "0.21.0"
 futures = "0.3.32"
 inherent = "1.0.13"
-itertools = "0.15.0"
+itertools = "0.16.0"
 normalize-path = "0.2.1"
 rand = "0.10.0"
 rpds = "1.2.0"

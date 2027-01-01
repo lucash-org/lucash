@@ -279,6 +279,6 @@ impl Import<'_> {
                 .map(str::to_owned);
         }
         let path = module_path(script, &self.specifier).ok()?;
-        std::fs::read_to_string(path).ok()
+        crate::read_source::regular(path).ok()
     }
 }

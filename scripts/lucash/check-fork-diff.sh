@@ -15,9 +15,11 @@ readonly lucash_paths=(
   justfile
   CLAUDE.md
   README.md
-  .github/workflows/lucash.yml
-  .github/workflows/upstream-sync.yml
-  .github/workflows/lucash-release.yml
+  .github/workflows
+  .github/actionlint.yaml
+  fuzz
+  .clusterfuzzlite
+  SECURITY.md
   Cargo.lock
 )
 

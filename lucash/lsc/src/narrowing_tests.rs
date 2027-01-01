@@ -126,8 +126,9 @@ fn a_region_narrows_the_names_of_a_const_value_on_its_lines() {
         guards: vec![(String::from("port"), Guard::NotNull)],
     };
 
-    let narrowed = crate::expression_types::errors("deploy.lsh", &found, &aliases, &[region]);
-    let plain = crate::expression_types::errors("deploy.lsh", &found, &aliases, &[]);
+    let narrowed =
+        crate::expression_types::errors(("deploy.lsh", source), &found, &aliases, &[region]);
+    let plain = crate::expression_types::errors(("deploy.lsh", source), &found, &aliases, &[]);
 
     assert_eq!(narrowed, Vec::new());
     assert_eq!(

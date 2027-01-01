@@ -1,13 +1,11 @@
 //! The lucash type checker: finds type errors before a script runs.
 
-use std::{
-    io::{BufReader, Write},
-    path::Path,
-};
+use std::{collections::BTreeSet, io::Write, path::Path};
 
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
 
+use parse_source::{parse, unparsed};
 use words::arguments;
 
 pub use dependencies::dependencies;
@@ -24,6 +22,7 @@ mod block_calls;
 mod block_columns;
 mod calls;
 mod check_files;
+mod ci_check;
 mod clause_comparison;
 mod commands;
 mod conditions;
@@ -54,7 +53,9 @@ mod numbers;
 mod operator_types;
 mod options;
 mod packages;
+mod parse_source;
 mod project;
+mod read_source;
 mod shell_variables;
 mod strict;
 mod strict_positionals;
@@ -79,6 +80,7 @@ mod wasm_import_tests;
 mod wasm_imports;
 mod word_count;
 mod words;
+mod yaml;
 
 #[cfg(test)]
 mod block_tests;
@@ -170,6 +172,14 @@ fn check_with_solver(
     script: &Script<'_>,
     solver: Option<&mut verify_solver::Solver>,
 ) -> Vec<Diagnostic> {
+    check_with_environment(script, solver, &BTreeSet::new())
+}
+
+fn check_with_environment(
+    script: &Script<'_>,
+    solver: Option<&mut verify_solver::Solver>,
+    inherited: &BTreeSet<String>,
+) -> Vec<Diagnostic> {
     brush_parser::lucash::enable_json_transform();
     let Script {
         name: file, source, ..
@@ -197,7 +207,7 @@ fn check_with_solver(
         .then(|| unset_names::import_names(script, &program))
         .flatten();
     let parts = (&program, &found, functions.as_slice(), translated.as_str());
-    let checked = normal_checks(script, parts, level, imported.as_ref());
+    let checked = normal_checks(script, parts, (level, inherited), imported.as_ref());
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     if let Some(solver) = solver
@@ -224,7 +234,7 @@ type Parts<'parts, 'program> = (
 fn normal_checks(
     script: &Script<'_>,
     (program, found, functions, translated): Parts<'_, '_>,
-    level: Level,
+    (level, inherited): (Level, &BTreeSet<String>),
     imported: Option<&unset_names::Imported>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
@@ -237,7 +247,12 @@ fn normal_checks(
     diagnostics.extend(packages::check(script, found));
     diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, found, functions, imported));
+        diagnostics.extend(strict::check(
+            script,
+            found,
+            functions,
+            (imported, inherited),
+        ));
         let parts = (program, found, translated);
         diagnostics.extend(unset_names::check(script, parts, level, imported));
     }
@@ -245,29 +260,6 @@ fn normal_checks(
         diagnostics.extend(strong::errors(script, found, functions));
     }
     diagnostics
-}
-
-/// Returns the errors of a script whose bash does not parse. A contract
-/// error, such as a signature without its `{`, explains the parse error
-/// better, so it comes instead of the parse error.
-fn unparsed(
-    file: &str,
-    source: &str,
-    error: &brush_parser::ParseError,
-    contract_errors: Vec<Diagnostic>,
-) -> Vec<Diagnostic> {
-    if contract_errors.is_empty() {
-        return vec![Diagnostic::in_file(file, error.to_string())];
-    }
-    let mut diagnostics = expect::apply(file, source, contract_errors);
-    diagnostics.sort();
-    diagnostics
-}
-
-/// Parses bash text into a program.
-fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-    let options = brush_parser::ParserOptions::default();
-    brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program()
 }
 
 /// Runs the command line of `lsc`.
@@ -284,6 +276,7 @@ pub fn run(
 ) -> u8 {
     match options::parse(arguments, environment_level) {
         Ok(options::Action::Check(parsed)) => check_files::check_files(&parsed, output, errors),
+        Ok(options::Action::Compile(parsed)) => check_files::compile(&parsed, output, errors),
         Ok(options::Action::Help) => {
             let _ = writeln!(output, "{}", options::USAGE);
             0

@@ -76,6 +76,7 @@ impl<'source> Parameter<'source> {
     /// Returns the assignment that binds the parameter in a `local` command.
     pub fn to_binding(&self, position: usize) -> String {
         match self.binding {
+            Binding::Required if position >= 10 => format!("{}=\"${{{position}}}\"", self.name),
             Binding::Required => format!("{}=\"${position}\"", self.name),
             Binding::Optional => format!("{}=\"${{{position}-}}\"", self.name),
             Binding::Default(default) => {

@@ -191,50 +191,63 @@ pub fn widen(found: &Type) -> Type {
 /// a value give the types of the names in it, and each region of an `if`
 /// that holds the value narrows them.
 pub fn errors(
-    file: &str,
+    (file, source): (&str, &str),
     found: &Found<'_>,
     aliases: &Aliases,
     regions: &[Region],
 ) -> Vec<Diagnostic> {
+    let flow = lucash_syntax::scalar_flow::analyze(source);
     let mut names = Names::new();
     let mut diagnostics = Vec::new();
     for command in &found.commands {
         let Some(declaration) = Declaration::of(command) else {
             continue;
         };
-        let visible = narrowed_names(&names, regions, declaration.line);
-        let parsed = expression::parse(&declaration.expression).ok();
-        if let Some(message) = parsed
-            .as_ref()
-            .and_then(|parsed| crate::operator_types::operator_error(parsed, &visible))
-        {
-            diagnostics.push(Diagnostic::at(
-                file,
-                declaration.line,
-                declaration.column,
-                message,
-            ));
-        }
-        let converts = matches!(parsed, Some(Expression::Template(_)));
-        let value = parsed.as_ref().and_then(|parsed| type_of(parsed, &visible));
-        if declaration.type_text.is_empty() {
-            let kept = value.map(|value_type| declaration.untyped(&value_type));
-            update(&mut names, declaration.name, kept);
-            continue;
-        }
-        let declared = aliases.type_of(&declaration.type_text);
-        if let (Some(value), Some(declared)) = (&value, &declared)
-            && !converts
-            && !assignable(value, declared)
-            && !parsed.as_ref().is_some_and(|expr| {
-                crate::integer_types::structured_literal_fits(expr, declared, &visible)
-            })
-        {
-            diagnostics.push(declaration.error(file, value, declared));
-        }
+        let mut visible = narrowed_names(&names, regions, declaration.line);
+        visible.extend(
+            flow.types_at(declaration.line)
+                .map(|(name, kind)| (name.clone(), kind.clone())),
+        );
+        let declared = declaration_type((file, aliases), &declaration, &visible, &mut diagnostics);
         update(&mut names, declaration.name, declared);
     }
     diagnostics
+}
+
+fn declaration_type(
+    (file, aliases): (&str, &Aliases),
+    declaration: &Declaration<'_>,
+    visible: &Names,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<Type> {
+    let parsed = expression::parse(&declaration.expression).ok();
+    if let Some(message) = parsed
+        .as_ref()
+        .and_then(|parsed| crate::operator_types::operator_error(parsed, visible))
+    {
+        diagnostics.push(Diagnostic::at(
+            file,
+            declaration.line,
+            declaration.column,
+            message,
+        ));
+    }
+    let converts = matches!(parsed, Some(Expression::Template(_)));
+    let value = parsed.as_ref().and_then(|parsed| type_of(parsed, visible));
+    if declaration.type_text.is_empty() {
+        return value.map(|value_type| declaration.untyped(&value_type));
+    }
+    let declared = aliases.type_of(&declaration.type_text);
+    if let (Some(value), Some(declared)) = (&value, &declared)
+        && !converts
+        && !assignable(value, declared)
+        && !parsed.as_ref().is_some_and(|expr| {
+            crate::integer_types::structured_literal_fits(expr, declared, visible)
+        })
+    {
+        diagnostics.push(declaration.error(file, value, declared));
+    }
+    declared
 }
 
 fn update(names: &mut Names, name: &str, found: Option<Type>) {
@@ -244,57 +257,5 @@ fn update(names: &mut Names, name: &str, found: Option<Type>) {
     };
 }
 
-/// The words of a translated `const` or `var`:
-/// `__lucash_declare KIND NAME TYPE EXPRESSION FILE LINE`.
-pub struct Declaration<'program> {
-    pub kind: String,
-    pub name: &'program str,
-    pub type_text: String,
-    pub expression: String,
-    pub line: usize,
-    column: usize,
-}
-
-impl<'program> Declaration<'program> {
-    /// Returns the declaration of a `__lucash_declare` command, or `None`
-    /// for another command.
-    pub fn of(command: &'program brush_parser::ast::SimpleCommand) -> Option<Self> {
-        let command_name = command.word_or_name.as_ref()?;
-        if command_name.value != "__lucash_declare" {
-            return None;
-        }
-        let mut words = crate::arguments(command);
-        let kind = brush_parser::unquote_str(&words.next()?.value);
-        let name = words.next()?.value.as_str();
-        let type_text = brush_parser::unquote_str(&words.next()?.value);
-        let expression = brush_parser::unquote_str(&words.next()?.value);
-        let start = &command_name.loc.as_ref()?.start;
-        Some(Self {
-            kind,
-            name,
-            type_text,
-            expression,
-            line: start.line,
-            column: start.column,
-        })
-    }
-
-    /// Returns the type of a name without a type: a `const` keeps its
-    /// literal type, and a `var` widens it.
-    fn untyped(&self, found: &Type) -> Type {
-        if self.kind == "var" {
-            return crate::integer_types::widen_mutable(found);
-        }
-        found.clone()
-    }
-
-    fn error(&self, file: &str, value: &Type, declared: &Type) -> Diagnostic {
-        let message = format!(
-            "`{}` must be {}, but the value is {}",
-            self.name,
-            declared.noun(),
-            value.noun()
-        );
-        Diagnostic::at(file, self.line, self.column, message)
-    }
-}
+pub use declaration::Declaration;
+mod declaration;

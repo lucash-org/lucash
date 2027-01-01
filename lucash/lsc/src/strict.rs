@@ -22,12 +22,13 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
 
 /// Returns the errors of the strict rules in a program.
 /// `imported` holds the names that the imports of the script give it, or
-/// `None` if lsc cannot see them.
+/// `None` if lsc cannot see them, and `inherited` holds the names that
+/// the caller passes in the environment.
 pub fn check(
     script: &crate::Script<'_>,
     found: &Found<'_>,
     functions: &[TypedFunction],
-    imported: Option<&crate::unset_names::Imported>,
+    (imported, inherited): (Option<&crate::unset_names::Imported>, &BTreeSet<String>),
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
@@ -37,7 +38,9 @@ pub fn check(
     diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
     ));
-    diagnostics.extend(crate::strict_reads::environment_errors(script, found));
+    diagnostics.extend(crate::strict_reads::environment_errors(
+        script, found, inherited,
+    ));
     diagnostics
 }
 

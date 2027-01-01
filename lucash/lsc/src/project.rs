@@ -17,8 +17,8 @@ pub fn project_level(script: &Path) -> Result<Level, String> {
     let Some(config) = find(script) else {
         return Ok(Level::Off);
     };
-    let text =
-        std::fs::read_to_string(&config).map_err(|error| problem(&config, &error.to_string()))?;
+    let text = crate::read_source::regular(&config)
+        .map_err(|error| problem(&config, &error.to_string()))?;
     let table = text
         .parse::<toml::Table>()
         .map_err(|error| problem(&config, error.message()))?;

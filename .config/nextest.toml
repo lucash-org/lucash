@@ -4,5 +4,11 @@ status-level = "slow"
 slow-timeout = { period = "5s", terminate-after = 3, grace-period = "2s" }
 fail-fast = false
 
+# The macOS CI job collects coverage on an Intel runner. Nested-word compat
+# cases already take more than 10s there, too close to the 15s limit above.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+slow-timeout = { period = "10s", terminate-after = 3, grace-period = "2s" }
+
 [profile.default.junit]
 path = "test-results.xml"

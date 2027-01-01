@@ -167,7 +167,7 @@ fn write_man(spec: &Path, output_dir: &Path) -> Result<()> {
 /// The header and footer of a man page, which name brush's version. The
 /// command line declares its own `--version`, so its fragment has none.
 fn manual() -> Result<Manual> {
-    let version = find_package_version("brush-shell")?;
+    let version = find_package_version("lucash-brush-shell")?;
     Ok(Manual {
         source: format!("brush {version}"),
         // What man shows for section 1 when a page names no manual.
@@ -212,7 +212,7 @@ fn shell_command(spec: &Path) -> Result<winnow_args_spec::Command> {
 /// new directory each time has every such crate write its fragments.
 fn write_fragments(sh: &Shell) -> Result<tempfile::TempDir> {
     let spec = tempfile::tempdir().context("Failed to create temporary directory")?;
-    cmd!(sh, "cargo check --package brush-shell")
+    cmd!(sh, "cargo check --package lucash-brush-shell")
         .env("WINNOW_ARGS_SPEC", spec.path())
         .run()
         .context("Failed to check brush-shell for its command-line fragments")?;
@@ -257,7 +257,7 @@ fn gen_config_schema(sh: &Shell, args: &GenerateSchemaArgs, verbose: bool) -> Re
     let output_path = &args.output_path;
     cmd!(
         sh,
-        "cargo run --package brush-shell --features schema --example gen -- {output_path}"
+        "cargo run --package lucash-brush-shell --features schema --example gen -- {output_path}"
     )
     .run()
     .context("Failed to run the gen example in brush-shell")?;
@@ -354,7 +354,10 @@ mod tests {
         let manual = manual().unwrap();
         assert_eq!(
             manual.source,
-            format!("brush {}", find_package_version("brush-shell").unwrap())
+            format!(
+                "brush {}",
+                find_package_version("lucash-brush-shell").unwrap()
+            )
         );
         assert_eq!(manual.manual, "General Commands Manual");
     }

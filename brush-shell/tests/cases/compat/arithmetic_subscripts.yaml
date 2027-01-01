@@ -1,0 +1,41 @@
+name: "Subscripts that hold associative array keys"
+cases:
+  - name: "An assignment expands the subscript of an indexed array one time"
+    stdin: |
+      declare -A t=([red]=2); list=(10 20 30); key='$(echo ran >&2; echo 1)'; t[$key]=1; t['$v']=0
+      list[t[$key]]=99; list[t[red]]+=1; echo "${list[@]}"
+      key='$v'; list[t[$key]]=7; echo "${list[@]}"
+
+  - name: "An assignment does not run a command from the text of a subscript"
+    ignore_stderr: true
+    stdin: |
+      list=(10 20 30); index='$(echo ran >&3; echo 1)'
+      exec 3>&1
+      list[$index]=5
+      echo "${list[@]}"
+
+  - name: "An assignment expands its value before its subscript"
+    stdin: |
+      a=(1 2 3)
+      a[$(echo index >&2; echo 1)]=$(echo value >&2; echo 9); echo "${a[@]}"
+      i=1; a[$((i++))]=$i; echo "${a[@]} $i"
+      declare -A t; t[$(echo key >&2; echo k)]=$(echo value >&2; echo v); echo "${t[k]}"
+      i=1; t[$((i++))]=$i; echo "${t[1]} $i"; unset i; t[$i]=${i:=2}; echo "${t[2]}"
+
+  - name: "Unset of an element at a named key"
+    stdin: |
+      declare -A t=([red]=1 ["a b"]=2); t[$'\n']=1
+      list=(10 20 30); unset 'list[t[red]]'; echo "${list[@]}"
+      list=(10 20 30); unset 'list[t[a b]]'; echo "${list[@]}"
+      list=(10 20 30); unset 'list[t[__lucash_key_a]]'; echo "${list[@]}"
+
+  - name: "Special parameters and unclosed brackets before associative array keys"
+    ignore_whitespace: true
+    stdin: |
+      declare -A t=([red]=5) x0; k='$v'; x0[$k]=6; t[$k]=7
+      true; echo "$(( x$?[$k] ))"
+      [[ x\0[$k] -eq 6 ]]; echo "$?"
+      set -- t; echo "$(( $*[$k] )) $(( $@[$k] ))"
+      t['a[0]']=8; t[' t[red] ']=9; p='t[a'; q='t['
+      echo "$(( $p[0]] )) $(( $q t[red] ] ))"
+      set -x; (( $q t[red] ] ))
