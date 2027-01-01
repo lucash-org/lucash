@@ -13,20 +13,16 @@ on:
       channel:
         description: Limit a retry to one distribution channel
         type: choice
-        options: [all, homebrew, github-action, gitlab]
+        options: [all, homebrew, github-action, gitlab, crates-io]
         default: all
   pull_request:
-    paths:
-      - '.github/workflows/lucash-distribute.yml'
-      - '.github/workflows/lucash-release.yml'
-      - 'scripts/lucash/distribute_release.py'
-      - 'scripts/lucash/tests/test_distribute_release.py'
 permissions: {}
 concurrency:
   group: lucash-distribution-${{ github.event_name == 'pull_request' && github.ref || (inputs.verify_only && 'verify-only' || 'publish') }}
   cancel-in-progress: false
 jobs:
   tests:
+    name: Lucash distribution tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,6 +30,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        run: python3 -B scripts/lucash/publish_crates.py versions
       - run: python3 -B -m unittest discover -s scripts/lucash/tests -v
   verify:
     if: github.event_name != 'pull_request' && github.repository == 'lucash-org/lucash'
@@ -125,3 +124,65 @@ jobs:
           RELEASE_MANIFEST: ${{ needs.verify.outputs.manifest }}
           DISPATCH_TOKEN: ${{ secrets.LUCASH_GITLAB_TRIGGER_TOKEN }}
         run: python3 -B scripts/lucash/distribute_release.py dispatch --channel gitlab
+
+  distribute-crates-io:
+    name: Distribute crates.io packages
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && (inputs.channel == 'all' || inputs.channel == 'crates-io') && github.repository == 'lucash-org/lucash'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Dispatch crates.io once and validate the receipt
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ needs.verify.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::Dispatch unconfirmed. Inspect crates-io-publish.yml runs before retrying. No publication receipt issued."' ERR
+          jq -c --arg parent "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" '{ref:"main",inputs:{tag:.tag,source_sha:.source_sha,parent_run:$parent,verify_only:"false"}}' <<< "$MANIFEST" |
+            gh api -H 'X-GitHub-Api-Version: 2026-03-10' --method POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/crates-io-publish.yml/dispatches" --input - > receipt.json
+          run_id=$(jq -er '.workflow_run_id | select(type == "number" and . > 0 and . == floor)' receipt.json)
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg id "$run_id" '
+            .run_url == ("https://api.github.com/repos/" + $repo + "/actions/runs/" + $id) and
+            .html_url == ("https://github.com/" + $repo + "/actions/runs/" + $id)' receipt.json
+          echo "https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+      - name: Acknowledge the exact child run before publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: crates-io-receipt-${{ github.run_attempt }}-${{ steps.dispatch.outputs.run_id }}
+          path: receipt.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Await publication and installation checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --interval 30 --exit-status
+
+  refresh-docs:
+    name: refresh published CI versions on lucash.org
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'lucash-org/lucash' && !inputs.verify_only &&
+      (needs.distribute-github-action.result == 'success' ||
+      needs.distribute-gitlab.result == 'success') }}
+    needs: [distribute-github-action, distribute-gitlab]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Ask Workers Builds to refresh the homepage examples
+        env:
+          DEPLOY_HOOK: ${{ secrets.LUCASH_DOCS_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo '::error::LUCASH_DOCS_DEPLOY_HOOK is not set; the homepage CI examples cannot refresh.'
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 --request POST "$DEPLOY_HOOK" --output /dev/null

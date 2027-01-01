@@ -20,6 +20,9 @@ pub(super) fn prune(
         if text_loops.contains(&line) {
             continue;
         }
+        for name in typed_redeclarations(text) {
+            remove_from(map, line, &name);
+        }
         for shadowed in shadowed_names(text) {
             if let Some(&(_, end)) = spans.get(&line)
                 && let Some(before) = bash.get(..end)
@@ -48,16 +51,9 @@ fn remove_from(map: &mut BTreeMap<usize, BTreeSet<String>>, line: usize, name: &
     }
 }
 
-fn shadowed_names(text: &str) -> BTreeSet<String> {
+fn typed_redeclarations(text: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    let trimmed = text.trim();
-    if let Some(head) = for_of::parse(trimmed) {
-        names.insert(head.name().to_owned());
-    }
-    if let Some(head) = each::parse(trimmed) {
-        names.insert(head.name().to_owned());
-    }
-    if let Some(decl) = crate::declaration::parse(trimmed) {
+    if let Some(decl) = crate::declaration::parse(text.trim()) {
         names.insert(decl.name().to_owned());
     }
     for edit in typed_local::edits(text) {
@@ -67,6 +63,19 @@ fn shadowed_names(text: &str) -> BTreeSet<String> {
             names.insert(local.name().to_owned());
         }
     }
+    names
+}
+
+fn shadowed_names(text: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let trimmed = text.trim();
+    if let Some(head) = for_of::parse(trimmed) {
+        names.insert(head.name().to_owned());
+    }
+    if let Some(head) = each::parse(trimmed) {
+        names.insert(head.name().to_owned());
+    }
+    names.extend(typed_redeclarations(text));
     collect_plain_shadows(text, &mut names);
     names
 }
