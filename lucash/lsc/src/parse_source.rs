@@ -12,10 +12,20 @@ pub fn unparsed(
     contract_errors: Vec<Diagnostic>,
     comments: expect::Comments,
 ) -> Vec<Diagnostic> {
+    let parse_error = Diagnostic::in_file(script.name, error.to_string());
     if contract_errors.is_empty() {
-        return vec![Diagnostic::in_file(script.name, error.to_string())];
+        if comments == expect::Comments::Forbidden {
+            let mut diagnostics =
+                expect::apply(script.name, script.source, vec![parse_error], comments);
+            diagnostics.sort();
+            return diagnostics;
+        }
+        return vec![parse_error];
     }
     let mut diagnostics = expect::apply(script.name, script.source, contract_errors, comments);
+    if diagnostics.is_empty() {
+        diagnostics.push(parse_error);
+    }
     diagnostics.sort();
     diagnostics
 }

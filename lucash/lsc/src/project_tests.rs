@@ -160,6 +160,44 @@ fn a_project_that_allows_the_comment_keeps_its_effect() {
 }
 
 #[test]
+fn a_suppressed_contract_error_still_reports_the_parse_error() {
+    let project = project_with(&[
+        ("lucash.toml", "[types]\nlevel = \"strong\"\n"),
+        (
+            "deploy.lsh",
+            "# typed: strong\nfunction deploy(host: string): boolean\n  requires host != \"\"\n  # lsc-expect-error: whatever\n  echo next\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(project.path(), "deploy.lsh"),
+        ["deploy.lsh: error: syntax error at line 2 col 30"]
+    );
+}
+
+#[test]
+fn a_parse_error_keeps_a_forbidden_expect_error() {
+    let project = project_with(&[
+        (
+            "lucash.toml",
+            "[types]\nlevel = \"strong\"\nallow-expect-error = false\n",
+        ),
+        (
+            "deploy.lsh",
+            "# typed: strong\n# lsc-expect-error: no error\necho ok\nfunction broken(:\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(project.path(), "deploy.lsh"),
+        [
+            "deploy.lsh: error: syntax error at end of input".to_owned(),
+            format!("deploy.lsh:2:1: {FORBIDDEN_COMMENT}"),
+        ]
+    );
+}
+
+#[test]
 fn allow_expect_error_that_is_not_true_or_false_is_an_error() {
     let project = project_with(&[
         ("lucash.toml", "[types]\nallow-expect-error = \"no\"\n"),

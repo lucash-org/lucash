@@ -2,53 +2,24 @@
 
 use std::collections::VecDeque;
 
-use crate::generated_text::Joins;
-
-/// The quote that the source is in at a point of a line.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Quote {
-    /// Outside quotes.
-    #[default]
-    None,
-    /// In single quotes, where a backslash is a plain character.
-    Single,
-    /// In double quotes, where a backslash escapes the next character.
-    Double,
-    /// In ANSI-C quotes, as in `$'…'`, where a backslash escapes the
-    /// next character.
-    Ansi,
-}
-
-/// A here-document whose body starts after the line of its `<<`.
-struct Heredoc {
-    /// The word that ends the body.
-    delimiter: String,
-    /// Whether `<<-` ignores tabs before the delimiter and the end.
-    strip_tabs: bool,
-}
-
-impl Heredoc {
-    /// Returns whether the line is the end of the body.
-    fn ends(&self, line: &str) -> bool {
-        let text = if self.strip_tabs {
-            line.trim_start_matches('\t')
-        } else {
-            line
-        };
-        text == self.delimiter
-    }
-}
+use crate::{
+    generated_heredoc::{self, Found, Heredoc, Partial},
+    generated_quote::{Frame, Quote, Step},
+    generated_text::Joins,
+};
 
 /// The scan of the source from one line to the next.
 pub struct Scan {
-    /// The quote at the end of the last line.
     quote: Quote,
-    /// Whether the next character can start a word.
     word_start: bool,
+    /// The command substitutions and arithmetic that hold the line.
+    frames: Vec<Frame>,
     /// The here-document whose body holds the current line.
     heredoc: Option<Heredoc>,
     /// The here-documents whose bodies start after the current line.
     pending: VecDeque<Heredoc>,
+    /// The delimiter word that continues on the next line.
+    partial: Option<Partial>,
 }
 
 impl Default for Scan {
@@ -56,8 +27,10 @@ impl Default for Scan {
         Self {
             quote: Quote::None,
             word_start: true,
+            frames: Vec::new(),
             heredoc: None,
             pending: VecDeque::new(),
+            partial: None,
         }
     }
 }
@@ -74,13 +47,24 @@ impl Scan {
         self.heredoc.is_some()
     }
 
+    /// Returns whether the here-document body that holds the line stays
+    /// literal, so a backslash at a line end does not join the next line.
+    pub fn quoted_body(&self) -> bool {
+        self.heredoc
+            .as_ref()
+            .is_some_and(generated_heredoc::Heredoc::is_quoted)
+    }
+
     /// Returns whether the line ends the here-document body that holds
     /// it, and moves to the body of the next here-document, if one waits.
     pub fn body_end(&mut self, line: &str, joins: Joins) -> bool {
         let Some(heredoc) = self.heredoc.as_ref() else {
             return false;
         };
-        if joins.is_joined() || !heredoc.ends(line) {
+        if joins.is_joined() && !heredoc.is_quoted() {
+            return false;
+        }
+        if !heredoc.ends(line) {
             return false;
         }
         self.heredoc = self.pending.pop_front();
@@ -98,40 +82,42 @@ impl Scan {
     /// Reads a line of code, updates the state, and returns `true` when
     /// a comment starts on the line.
     pub fn read_code(&mut self, line: &str, joins: Joins) -> bool {
-        if !joins.is_joined() {
+        let letters: Vec<char> = line.chars().collect();
+        let mut start = 0;
+        if let Some(partial) = self.partial.take()
+            && let Some(found) = generated_heredoc::continue_heredoc(partial, &letters)
+        {
+            match found {
+                Found::Complete(heredoc, next) => {
+                    self.pending.push_back(heredoc);
+                    start = next;
+                }
+                Found::Partial(next_partial) => {
+                    self.partial = Some(next_partial);
+                    return false;
+                }
+            }
+        }
+        if !joins.is_joined() && start == 0 {
             self.word_start = self.quote == Quote::None;
         }
-        let letters: Vec<char> = line.chars().collect();
-        scan_line(self, &letters)
+        scan_line(self, &letters, start)
     }
-}
-
-/// The step of the scan of one line.
-enum Step {
-    /// The next character follows.
-    Next,
-    /// A comment starts at the character.
-    Comment,
-    /// The next character to read is at this index.
-    After(usize),
 }
 
 /// Reads the code on one line, updates the state, and returns `true` if
 /// a comment starts on the line.
-fn scan_line(state: &mut Scan, letters: &[char]) -> bool {
-    let mut index = 0;
+fn scan_line(state: &mut Scan, letters: &[char], mut index: usize) -> bool {
     while let Some(letter) = letters.get(index).copied() {
-        let step = match state.quote {
-            Quote::Single => {
-                if letter == '\'' {
-                    state.quote = Quote::None;
-                }
-                state.word_start = false;
-                Step::Next
+        let step = if in_arithmetic(state) {
+            read_arithmetic(state, letter, index)
+        } else {
+            match state.quote {
+                Quote::Single => read_single(state, letter),
+                Quote::Double => read_escaped(state, letters, index, '"'),
+                Quote::Ansi => read_escaped(state, letters, index, '\''),
+                Quote::None => read_plain(state, letters, index),
             }
-            Quote::Double => read_escaped(state, letters, index, '"'),
-            Quote::Ansi => read_escaped(state, letters, index, '\''),
-            Quote::None => read_plain(state, letters, index),
         };
         match step {
             Step::Comment => return true,
@@ -140,6 +126,40 @@ fn scan_line(state: &mut Scan, letters: &[char]) -> bool {
         }
     }
     false
+}
+
+/// Reads a character inside single quotes, where only the closing quote
+/// ends the quote.
+const fn read_single(state: &mut Scan, letter: char) -> Step {
+    if letter == '\'' {
+        state.quote = Quote::None;
+    }
+    state.word_start = false;
+    Step::Next
+}
+
+/// Returns whether the top frame of the scan is arithmetic.
+fn in_arithmetic(state: &Scan) -> bool {
+    matches!(state.frames.last(), Some(Frame::Arithmetic { .. }))
+}
+
+/// Reads a character in arithmetic, where `<<` is a shift, not a
+/// here-document.
+fn read_arithmetic(state: &mut Scan, letter: char, index: usize) -> Step {
+    let Some(Frame::Arithmetic { depth }) = state.frames.last_mut() else {
+        return Step::Next;
+    };
+    if letter == '(' {
+        *depth += 1;
+    } else if letter == ')' {
+        *depth -= 1;
+        if *depth == 0 {
+            state.frames.pop();
+            state.word_start = false;
+            return Step::After(index + 1);
+        }
+    }
+    Step::Next
 }
 
 /// Reads a character inside double or ANSI-C quotes, where a backslash
@@ -153,8 +173,27 @@ fn read_escaped(state: &mut Scan, letters: &[char], index: usize, closing: char)
     }
     if letter == closing {
         state.quote = Quote::None;
+        return Step::Next;
+    }
+    if closing == '"' && letter == '$' && letters.get(index + 1) == Some(&'(') {
+        return start_dollar(state, letters, index);
     }
     Step::Next
+}
+
+/// Starts a command substitution or arithmetic expansion at `$(`, when
+/// the characters at the index are one.
+fn start_dollar(state: &mut Scan, letters: &[char], index: usize) -> Step {
+    let outer = state.quote;
+    if letters.get(index + 2) == Some(&'(') {
+        state.frames.push(Frame::Arithmetic { depth: 2 });
+        state.word_start = false;
+        return Step::After(index + 3);
+    }
+    state.frames.push(Frame::Command { depth: 1, outer });
+    state.quote = Quote::None;
+    state.word_start = true;
+    Step::After(index + 2)
 }
 
 /// Reads a character outside quotes.
@@ -172,23 +211,70 @@ fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
         }
         return Step::Next;
     }
+    if letter == '$' && letters.get(index + 1) == Some(&'(') {
+        return start_dollar(state, letters, index);
+    }
     if letter == '$' && letters.get(index + 1) == Some(&'\'') {
         state.quote = Quote::Ansi;
         state.word_start = false;
         return Step::After(index + 2);
     }
+    if letter == '(' {
+        increment_command(state);
+    }
+    if letter == ')' && close_command(state) {
+        return Step::After(index + 1);
+    }
     if is_here_string(letters, index) {
         state.word_start = true;
         return Step::After(index + 3);
     }
-    if let Some((heredoc, next)) = read_heredoc(letters, index) {
-        state.pending.push_back(heredoc);
-        state.word_start = false;
-        return Step::After(next);
+    if let Some(found) = generated_heredoc::read_heredoc(letters, index) {
+        return read_heredoc_found(state, letters, found);
     }
     read_quote(state, letter);
     state.word_start = is_word_break(letter);
     Step::Next
+}
+
+/// Updates the here-document state for the operator at the index.
+fn read_heredoc_found(state: &mut Scan, letters: &[char], found: Found) -> Step {
+    match found {
+        Found::Complete(heredoc, next) => {
+            state.pending.push_back(heredoc);
+            state.word_start = false;
+            Step::After(next)
+        }
+        Found::Partial(partial) => {
+            state.partial = Some(partial);
+            state.word_start = false;
+            Step::After(letters.len())
+        }
+    }
+}
+
+/// Counts an open parenthesis of the command substitution that holds it.
+fn increment_command(state: &mut Scan) {
+    if let Some(Frame::Command { depth, .. }) = state.frames.last_mut() {
+        *depth += 1;
+    }
+}
+
+/// Returns whether the parenthesis closes the command substitution.
+fn close_command(state: &mut Scan) -> bool {
+    let Some(Frame::Command { depth, .. }) = state.frames.last_mut() else {
+        return false;
+    };
+    if *depth > 1 {
+        *depth -= 1;
+        return false;
+    }
+    let Some(Frame::Command { outer, .. }) = state.frames.pop() else {
+        return true;
+    };
+    state.quote = outer;
+    state.word_start = false;
+    true
 }
 
 /// Opens a quote on the character, when it is a quote.
@@ -210,74 +296,4 @@ fn is_here_string(letters: &[char], index: usize) -> bool {
     letters.get(index) == Some(&'<')
         && letters.get(index + 1) == Some(&'<')
         && letters.get(index + 2) == Some(&'<')
-}
-
-/// Reads a `<<` operator and the word that ends its body, when they
-/// start at the index, and returns them with the index after the word.
-fn read_heredoc(letters: &[char], index: usize) -> Option<(Heredoc, usize)> {
-    if letters.get(index) != Some(&'<') || letters.get(index + 1) != Some(&'<') {
-        return None;
-    }
-    let mut at = index + 2;
-    let strip_tabs = letters.get(at) == Some(&'-');
-    if strip_tabs {
-        at += 1;
-    }
-    while letters.get(at).is_some_and(|letter| letter.is_whitespace()) {
-        at += 1;
-    }
-    let (delimiter, next) = read_delimiter(letters, at);
-    if delimiter.is_empty() {
-        return None;
-    }
-    Some((
-        Heredoc {
-            delimiter,
-            strip_tabs,
-        },
-        next,
-    ))
-}
-
-/// Reads a here-document delimiter word, without its quotes and
-/// backslashes, and returns it with the index after the word.
-fn read_delimiter(letters: &[char], mut at: usize) -> (String, usize) {
-    let mut delimiter = String::new();
-    while let Some(&letter) = letters.get(at) {
-        if is_word_break(letter) {
-            break;
-        }
-        match letter {
-            '\'' | '"' => at = read_quoted(letters, at, &mut delimiter),
-            '\\' => {
-                at += 1;
-                if let Some(&escaped) = letters.get(at) {
-                    delimiter.push(escaped);
-                    at += 1;
-                }
-            }
-            _ => {
-                delimiter.push(letter);
-                at += 1;
-            }
-        }
-    }
-    (delimiter, at)
-}
-
-/// Reads a quoted part of a delimiter word at its quote, and returns the
-/// index after the closing quote.
-fn read_quoted(letters: &[char], at: usize, delimiter: &mut String) -> usize {
-    let Some(&quote) = letters.get(at) else {
-        return at;
-    };
-    let mut next = at + 1;
-    while let Some(&letter) = letters.get(next) {
-        next += 1;
-        if letter == quote {
-            break;
-        }
-        delimiter.push(letter);
-    }
-    next
 }

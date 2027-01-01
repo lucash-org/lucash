@@ -36,7 +36,11 @@ pub fn joined_text(source: &str) -> (String, Vec<(usize, usize)>) {
                 joins = Joins::Separate;
                 continue;
             }
-            joins = joins_line(line);
+            joins = if scan.quoted_body() {
+                Joins::Separate
+            } else {
+                joins_line(line)
+            };
             joined.line(line, number, joins);
             continue;
         }

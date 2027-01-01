@@ -69,3 +69,66 @@ fn an_ansi_quote_with_an_escaped_quote_ends_at_its_quote() {
         "{messages:?}"
     );
 }
+
+#[test]
+fn a_generated_name_in_a_command_substitution_inside_quotes_is_an_error() {
+    let messages =
+        strong("echo \"$(echo \"a\n# $(__lucash_declare var x '' 'y' deploy.lsh 2)\nb\")\"\n");
+    assert!(
+        messages.contains(&generated_error(3, 5, "__lucash_declare")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn a_generated_name_in_a_heredoc_inside_quotes_is_an_error() {
+    let messages = strong(
+        "echo \"$(cat <<EOF\nhello\"\n# $(__lucash_declare var x '' 'y' deploy.lsh 2)\nEOF\n)\"\n",
+    );
+    assert!(
+        messages.contains(&generated_error(4, 5, "__lucash_declare")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn a_generated_name_in_a_heredoc_after_a_continued_delimiter_is_an_error() {
+    let messages = strong("cat <<\\\nEOF\n# __lucash_type is not here\nEOF\n");
+    assert!(
+        messages.contains(&generated_error(4, 3, "__lucash_type")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn a_continued_delimiter_ends_the_heredoc_before_a_later_comment() {
+    let messages = strong("cat <<EO\\\nF\nhello\nEOF\n# __lucash_type is not here\n");
+    assert_eq!(messages, Vec::<String>::new());
+}
+
+#[test]
+fn a_quoted_heredoc_does_not_continue_on_a_backslash() {
+    let messages = strong("cat <<'EOF'\nfoo\\\nEOF\n# __lucash_type is not here\n");
+    assert_eq!(messages, Vec::<String>::new());
+}
+
+#[test]
+fn a_shift_in_arithmetic_does_not_start_a_heredoc() {
+    let messages = strong("echo $(( 1 << 2 ))\n# __lucash_type is not here\n");
+    assert_eq!(messages, Vec::<String>::new());
+}
+
+#[test]
+fn an_ansi_or_locale_delimiter_ends_at_its_quote() {
+    for delimiter in ["$'EOF'", "$\"EOF\""] {
+        let letters: Vec<char> = format!("<<{delimiter}").chars().collect();
+        let found = crate::generated_heredoc::read_heredoc(&letters, 0);
+        let mut matched = false;
+        if let Some(crate::generated_heredoc::Found::Complete(heredoc, next)) = found {
+            matched = true;
+            assert!(heredoc.ends("EOF"));
+            assert_eq!(next, letters.len());
+        }
+        assert!(matched);
+    }
+}
