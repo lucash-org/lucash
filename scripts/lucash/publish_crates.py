@@ -98,6 +98,15 @@ def check_optional_dependencies(plan):
                 raise ValueError(f'Unresolved optional dependency: {name} {version}')
 
 
+def checkout_source(tag, commit):
+    release.require(release.TAG, tag, 'stable tag')
+    release.require(release.COMMIT, commit, 'source SHA')
+    resolved = subprocess.check_output(['git', 'rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}'], text=True).strip()
+    if resolved != commit:
+        raise ValueError('Release tag does not match source SHA')
+    subprocess.run(['git', 'worktree', 'add', '--detach', 'source', resolved], check=True)
+
+
 def check_source(tag, commit):
     release.require(release.COMMIT, commit, 'source SHA')
     release.require(release.TAG, tag, 'stable tag')
@@ -227,7 +236,8 @@ def publish(package, tag, commit, deadline, authorization):
         if state == 'ready':
             return
         if state == 'pending':
-            return wait_for_index(package)
+            wait_for_index(package)
+            return
         check_source(tag, commit)
         check_watcher()
         if time.monotonic() >= deadline:
@@ -238,7 +248,8 @@ def publish(package, tag, commit, deadline, authorization):
         print(output, flush=True)
         uploaded = f'Uploaded {name} v{package["version"]} to registry' in output
         if result.returncode == 0 or (uploaded and re.search(r'timed? out|timeout', output, re.I)):
-            return wait_for_index(package)
+            wait_for_index(package)
+            return
         retry = RATE_LIMIT.search(output)
         rejected = f'failed to publish {name} v{package["version"]} to registry at https://crates.io' in output
         if uploaded or attempt or 'status 429' not in output or not retry or not rejected:
@@ -293,12 +304,17 @@ def check_watcher(*, checks=1):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('await-receipt', 'receipt', 'versions', 'plan', 'publish', 'verify'))
+    parser.add_argument('mode', choices=('await-receipt', 'receipt', 'versions', 'checkout', 'plan', 'publish', 'verify'))
     args = parser.parse_args()
     if args.mode in ('await-receipt', 'receipt'):
-        return check_watcher(checks=13 if args.mode == 'await-receipt' else 1)
+        check_watcher(checks=13 if args.mode == 'await-receipt' else 1)
+        return
     if args.mode == 'versions':
-        return check_versions()
+        check_versions()
+        return
+    if args.mode == 'checkout':
+        checkout_source(os.environ['TAG'], os.environ['SOURCE_SHA'])
+        return
     for key in ('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_URL'):
         os.environ.pop(key, None)
     authorization = os.environ.pop('CARGO_REGISTRY_TOKEN', None)

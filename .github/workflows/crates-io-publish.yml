@@ -44,6 +44,7 @@ jobs:
           test "$PROTECTED" = true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Require a receipt from the watching distribution run
         if: ${{ !inputs.verify_only }}
@@ -57,12 +58,8 @@ jobs:
         run: |
           python3 -B scripts/lucash/distribute_release.py verify --tag "$TAG" --output manifest.json
           test "$(jq -r .source_sha manifest.json)" = "$SOURCE_SHA"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.source_sha }}
-          path: source
-          fetch-depth: 0
-          persist-credentials: false
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
       - name: Check crate versions, dependency order and registry state
         working-directory: source
         env:
@@ -81,11 +78,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.source_sha }}
-          path: source
           fetch-depth: 0
           persist-credentials: false
       - name: Recheck the parent after environment approval
@@ -93,6 +85,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PARENT_RUN: ${{ inputs.parent_run }}
         run: python3 -B scripts/lucash/publish_crates.py receipt
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
       - name: Exchange GitHub identity for temporary crates.io access
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
@@ -114,13 +108,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.source_sha }}
-          path: source
           fetch-depth: 0
           persist-credentials: false
+      - name: Check out verified release tag commit
+        run: python3 -B scripts/lucash/publish_crates.py checkout
       - name: Confirm all registry versions and checksums
         working-directory: source
         env:

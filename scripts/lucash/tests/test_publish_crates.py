@@ -57,10 +57,28 @@ class Planning(unittest.TestCase):
         with self.assertRaises(ValueError):
             crates.check_source('v0.11.0-beta', SHA)
 
+    @patch.object(subprocess, 'run')
+    @patch.object(subprocess, 'check_output')
+    def test_checkout_requires_matching_local_tag(self, output, run):
+        for tag, commit in [('v0.11.0-beta', SHA), (TAG, 'not-a-sha')]:
+            with self.assertRaises(ValueError):
+                crates.checkout_source(tag, commit)
+        output.assert_not_called()
+        output.return_value = 'f' * 40 + '\n'
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            crates.checkout_source(TAG, SHA)
+        run.assert_not_called()
+        output.return_value = SHA + '\n'
+        crates.checkout_source(TAG, SHA)
+        output.assert_called_with(['git', 'rev-parse', '--verify', f'refs/tags/{TAG}^{{commit}}'], text=True)
+        run.assert_called_once_with(['git', 'worktree', 'add', '--detach', 'source', SHA], check=True)
+
     def test_workflow_permissions_and_source(self):
         workflow = Path('.github/workflows/crates-io-publish.yml').read_text()
         self.assertEqual(workflow.count('id-token: write'), 1)
-        self.assertEqual(workflow.count('ref: ${{ inputs.source_sha }}'), 3)
+        self.assertNotIn('ref: ${{ inputs.source_sha }}', workflow)
+        self.assertEqual(workflow.count('scripts/lucash/publish_crates.py checkout'), 3)
+        self.assertEqual(workflow.count('fetch-depth: 0'), 3)
         self.assertIn('environment: crates-io', workflow)
         self.assertIn('if: ${{ !inputs.verify_only }}', workflow)
         self.assertIn('refs/heads/main', workflow)
