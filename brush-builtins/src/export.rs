@@ -241,25 +241,6 @@ impl ExportCommand {
         Ok(ExecutionResult::general_error())
     }
 
-    /// Encodes indexed array keys that came from a compound assignment.
-    fn encode_indexed_compound_keys(
-        &self,
-        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-        name: &str,
-        value: &mut variables::ShellValueLiteral,
-    ) {
-        if let variables::ShellValueLiteral::Array(literal) = value
-            && !self.make_associative_array
-            && !context
-                .shell
-                .env()
-                .get(name)
-                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
-        {
-            context.shell.encode_indexed_keys(literal);
-        }
-    }
-
     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
     /// the variable exported (or not, for `-n`). With `-a`, the variable is first
     /// converted to an indexed array, as `declare -a` does.
@@ -300,10 +281,20 @@ impl ExportCommand {
             }
             value => value,
         };
-        self.encode_indexed_compound_keys(context, name, &mut value);
-        let integer = (context.shell.env().get(name))
+        let variable = context.shell.env().get(name);
+        let integer = variable
             .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
             .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
+        if let variables::ShellValueLiteral::Array(literal) = &mut value
+            && !self.make_associative_array
+            && !variable
+                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
+        {
+            context
+                .shell
+                .expand_indexed_keys(&context.params, literal)
+                .await?;
+        }
         if let Some(associative) = integer {
             if associative {
                 value.pair_associative_words();

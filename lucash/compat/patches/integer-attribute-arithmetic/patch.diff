@@ -128,7 +128,7 @@ index 73a6c2adf0d1215b184937776103262ba1800990..2678a427b89b04f02dd010dfd554534e
      if !for_command {
          return shell.assign_env_var(
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
-index d7467f491db9022d3025dd3270ac102bbbced1e7..04ee14481f5a1f4ed4eea8163c697b870349138f 100644
+index d7467f491db9022d3025dd3270ac102bbbced1e7..d02603e2bf97f2af00fcacbff6a21dd2515d9611 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
 @@ -2,7 +2,11 @@
@@ -144,38 +144,35 @@ index d7467f491db9022d3025dd3270ac102bbbced1e7..04ee14481f5a1f4ed4eea8163c697b87
  
  impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
      /// Returns the current value of the IFS variable, or the default value if it is not set.
-@@ -50,21 +54,37 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -50,13 +54,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
          Ok(result)
      }
  
 -    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
 -    /// an indexed array.
-+    /// Encodes each already-expanded key of an array literal for arithmetic evaluation of
-+    /// an assignment to an indexed array.
-+    pub fn encode_indexed_keys(&self, literal: &mut ArrayLiteral) {
-+        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
-+            *key = crate::lucash::encode_keys(self, key).into_owned();
-+        }
-+    }
-+
-+    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
-+    /// the integer attribute. An empty value is 0.
-     ///
-     /// # Arguments
-     ///
+-    ///
+-    /// # Arguments
+-    ///
 -    /// * `params` - The execution parameters to use during expansion.
 -    /// * `literal` - The array literal whose keys are expanded.
--    pub async fn expand_indexed_keys(
++    /// Expands each key of an array literal as arithmetic for an indexed array assignment.
+     pub async fn expand_indexed_keys(
+         &mut self,
+         params: &ExecutionParameters,
+@@ -69,6 +67,33 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(())
+     }
+ 
++    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
++    /// the integer attribute. An empty value is 0.
++    ///
++    /// # Arguments
++    ///
 +    /// * `literal` - The value whose text is evaluated.
 +    pub fn evaluate_integer_values(
-         &mut self,
--        params: &ExecutionParameters,
--        literal: &mut ArrayLiteral,
++        &mut self,
 +        literal: &mut ShellValueLiteral,
-     ) -> Result<(), error::Error> {
--        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
--            let options = expansion::ExpanderOptions::default();
--            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
++    ) -> Result<(), error::Error> {
 +        let values: Vec<&mut String> = match literal {
 +            ShellValueLiteral::Scalar(value) => vec![value],
 +            ShellValueLiteral::Array(literal) => {
@@ -189,9 +186,13 @@ index d7467f491db9022d3025dd3270ac102bbbced1e7..04ee14481f5a1f4ed4eea8163c697b87
 +            }
 +            let expression = brush_parser::arithmetic::parse(value)?;
 +            *value = self.eval_arithmetic(&expression)?.to_string();
-         }
-         Ok(())
-     }
++        }
++        Ok(())
++    }
++
+     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
+     /// expands its elements as a compound assignment does. Returns `None` if the text is
+     /// not a well-formed compound value.
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
 index 1a1af891c4c964b779b6cdc51f2413f41d0d27d5..a44d34117f104b79732dfb65f25e537dd5824acb 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml

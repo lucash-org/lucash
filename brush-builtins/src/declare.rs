@@ -351,7 +351,6 @@ impl DeclareCommand {
         let declaration = element.as_ref().unwrap_or(declaration);
 
         let parser_options = context.shell.parser_options();
-        let was_assignment = matches!(declaration, brush_core::CommandArg::Assignment(_));
         let declaration = match declaration {
             brush_core::CommandArg::String(word) => {
                 brush_parser::word::parse_scalar_assignment(word, &parser_options)
@@ -439,7 +438,10 @@ impl DeclareCommand {
                 .existing(context.shell.env(), &name, attribute_lookup)
                 .is_some_and(ShellVariable::is_readonly)
         {
-            context.shell.encode_indexed_keys(literal);
+            context
+                .shell
+                .expand_indexed_keys(&context.params, literal)
+                .await?;
         }
 
         // A variable with the integer attribute takes the arithmetic value of each value. A
@@ -543,7 +545,7 @@ impl DeclareCommand {
             && !matches!(verb, DeclareVerb::Readonly);
         let assigned_index = match assigned_index {
             Some(index) => Some(
-                self.subscript(context, &name, &index, attribute_lookup, was_assignment)
+                self.subscript(context, &name, &index, attribute_lookup)
                     .await?,
             ),
             None => None,
@@ -671,27 +673,24 @@ impl DeclareCommand {
         }
 
         if self.makes_nameref()
-            && change(&self.make_integer) == Some(true)
-            && initial_value.is_some()
-        {
-            return Ok(None);
-        }
-
-        if self.makes_nameref()
             && let Some(ShellValueLiteral::Scalar(target)) = initial_value
-            && !valid_nameref_target(target)
         {
-            let problem = if target.is_empty() {
-                "not a valid identifier"
-            } else {
-                "invalid variable name for name reference"
-            };
-            writeln!(
-                context.stderr(),
-                "{}: `{target}': {problem}",
-                context.command_name
-            )?;
-            return Ok(None);
+            if !valid_nameref_target(target) {
+                let problem = if target.is_empty() {
+                    "not a valid identifier"
+                } else {
+                    "invalid variable name for name reference"
+                };
+                writeln!(
+                    context.stderr(),
+                    "{}: `{target}': {problem}",
+                    context.command_name
+                )?;
+                return Ok(None);
+            }
+            if change(&self.make_integer) == Some(true) {
+                return Ok(None);
+            }
         }
 
         // Outside a function, a name reference can't refer to itself.
@@ -783,17 +782,12 @@ impl DeclareCommand {
         name: &str,
         index: &str,
         lookup: EnvironmentLookup,
-        was_assignment: bool,
     ) -> Result<String, brush_core::Error> {
         let associative = self.associative_target(context, name, lookup);
-        let expanded = if associative || !was_assignment {
-            context
-                .shell
-                .basic_expand_string(&context.params, index)
-                .await?
-        } else {
-            index.to_owned()
-        };
+        let expanded = context
+            .shell
+            .basic_expand_string(&context.params, index)
+            .await?;
         if associative {
             return Ok(expanded);
         }

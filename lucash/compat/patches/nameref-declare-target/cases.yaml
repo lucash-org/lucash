@@ -56,6 +56,20 @@ cases:
       declare -p ref
       declare -p target
 
+  - name: "Nameref with integer attribute rejects an invalid target"
+    ignore_stderr: true
+    stdin: |
+      declare -ni r=1
+      echo "exit: $?"
+      declare -p r 2>/dev/null || echo "r not created"
+
+  - name: "Nameref with integer attribute refuses an array value"
+    ignore_stderr: true
+    stdin: |
+      declare -ni r=([1]=x)
+      echo "exit: $?"
+      declare -p r
+
   - name: "Nameref to numeric-only target name"
 
     ignore_stderr: true
