@@ -26,6 +26,15 @@ cases:
       check web1 8080 ""
     expected_stdout: "host=web1 port=80 stage=build\nhost=web1 port=8080 stage=deploy\n"
 
+  - name: "A default value in quotes loses its quotes, the same as in ${N:-value}"
+    stdin: |
+      function greet(name: string = 'big world', stage: string = "build  and test", port: number = 80): boolean {
+        echo "name=[$name] stage=[$stage] port=[$port]"
+      }
+      greet
+      greet "you  two" "" 8080
+    expected_stdout: "name=[big world] stage=[build  and test] port=[80]\nname=[you  two] stage=[build  and test] port=[8080]\n"
+
   - name: "An empty argument for an optional parameter gets no check"
     args: ["check.lsh"]
     test_files:

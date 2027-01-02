@@ -1,6 +1,6 @@
 //! Runtime values of lucash expressions.
 
-use brush_core::ShellValue;
+use brush_core::{ShellValue, variables::ShellValueUnsetType};
 use lucash_syntax::{
     members::Kind,
     operators::{Operator, Scalar, compare},
@@ -47,14 +47,15 @@ impl Value {
 
     /// Returns the bash value that holds this value. An array or a record
     /// inside an array or a record goes into its bash element as JSON text.
-    /// `null` is an empty array, so `$name` gives empty text and
-    /// `"${name[@]}"` gives no words.
+    /// `null` is a variable without a value, so `$name` gives empty text,
+    /// `"${name[@]}"` gives no words, an empty array stays apart from it,
+    /// and a bash assignment such as `name=80` gives a scalar.
     pub fn to_shell_value(&self) -> ShellValue {
         match self {
             Self::Text(_) | Self::Number(_) | Self::Boolean(_) => {
                 ShellValue::String(self.element_text())
             }
-            Self::Null => ShellValue::IndexedArray(std::collections::BTreeMap::new()),
+            Self::Null => ShellValue::Unset(ShellValueUnsetType::Untyped),
             Self::Record(entries) => ShellValue::AssociativeArray(
                 entries
                     .iter()

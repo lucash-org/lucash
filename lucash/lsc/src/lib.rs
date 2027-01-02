@@ -3,7 +3,6 @@
 use std::{collections::BTreeSet, io::Write, path::Path};
 
 pub use lucash_lv::settings::Mode;
-use lucash_syntax::TypedFunction;
 
 use parse_source::{parse, unparsed};
 use words::arguments;
@@ -11,7 +10,7 @@ use words::arguments;
 pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
-pub use project::project_level;
+pub use project::{find as project_file, project_level};
 
 mod aliases;
 mod annotations;
@@ -24,6 +23,7 @@ mod calls;
 mod check_files;
 mod ci_check;
 mod clause_comparison;
+mod command_names;
 mod commands;
 mod conditions;
 mod contract_calls;
@@ -36,10 +36,20 @@ mod expect;
 mod expression_types;
 mod forms;
 mod generated;
+mod generated_ansi;
+mod generated_case;
+mod generated_heredoc;
+mod generated_names;
+mod generated_plain;
+mod generated_quote;
+mod generated_scan;
+mod generated_state;
+mod generated_text;
 mod imports;
 mod inference;
 mod integer_types;
 mod level;
+mod level_checks;
 mod literals;
 mod located_contract;
 mod missing_exports;
@@ -53,9 +63,11 @@ mod numbers;
 mod operator_types;
 mod options;
 mod packages;
+mod pairs;
 mod parse_source;
 mod project;
 mod read_source;
+mod scope;
 mod shell_variables;
 mod strict;
 mod strict_positionals;
@@ -80,6 +92,7 @@ mod wasm_import_tests;
 mod wasm_imports;
 mod word_count;
 mod words;
+mod wrappers;
 mod yaml;
 
 #[cfg(test)]
@@ -102,6 +115,12 @@ mod expect_tests;
 mod expression_type_tests;
 #[cfg(test)]
 mod fold_tests;
+#[cfg(test)]
+mod generated_delimiter_tests;
+#[cfg(test)]
+mod generated_names_tests;
+#[cfg(test)]
+mod generated_scanner_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
@@ -126,6 +145,8 @@ mod strict_tests;
 mod strong_forms_tests;
 #[cfg(test)]
 mod strong_tests;
+#[cfg(test)]
+mod strong_walk_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -184,11 +205,11 @@ fn check_with_environment(
     let Script {
         name: file, source, ..
     } = *script;
-    let project = match project_level(script.path) {
-        Ok(level) => level,
+    let project = match project::project_types(script.path) {
+        Ok(types) => types,
         Err(message) => return vec![Diagnostic::in_file(file, message)],
     };
-    let level = level::level(source).max(script.floor).max(project);
+    let level = level::level(source).max(script.floor).max(project.level);
     if level == Level::Off {
         return verify::below_strong(file, solver);
     }
@@ -200,65 +221,24 @@ fn check_with_environment(
     let translated = lucash_syntax::translate(source);
     let program = match parse(&translated) {
         Ok(program) => program,
-        Err(error) => return unparsed(file, source, &error, contract_errors),
+        Err(error) => return unparsed(script, &error, contract_errors, project.comments),
     };
     let found = calls::walk(&program);
     let imported = (level >= Level::Strict)
         .then(|| unset_names::import_names(script, &program))
         .flatten();
     let parts = (&program, &found, functions.as_slice(), translated.as_str());
-    let checked = normal_checks(script, parts, (level, inherited), imported.as_ref());
+    let checked = level_checks::normal_checks(script, parts, (level, inherited), imported.as_ref());
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
+    diagnostics.extend(level_checks::source_checks(file, source, level));
     if let Some(solver) = solver
-        && !expect::has_unexpected(source, &diagnostics)
+        && !expect::has_unexpected(source, &diagnostics, project.comments)
     {
         diagnostics.extend(verify::check(script, (&found, &program), level, solver));
     }
-    let mut diagnostics = expect::apply(file, source, diagnostics);
+    let mut diagnostics = expect::apply(file, source, diagnostics, project.comments);
     diagnostics.sort();
-    diagnostics
-}
-
-/// A program, its parts, its typed functions, and its translated bash.
-type Parts<'parts, 'program> = (
-    &'parts brush_parser::ast::Program,
-    &'parts calls::Found<'program>,
-    &'parts [TypedFunction],
-    &'parts str,
-);
-
-/// Returns the errors of the checks of each level. `translated` is the
-/// bash of the script, and `imported` holds the names that the imports of
-/// the script give it, or `None` if lsc cannot see them.
-fn normal_checks(
-    script: &Script<'_>,
-    (program, found, functions, translated): Parts<'_, '_>,
-    (level, inherited): (Level, &BTreeSet<String>),
-    imported: Option<&unset_names::Imported>,
-) -> Vec<Diagnostic> {
-    let file = script.name;
-    let source = script.source;
-    let commands = commands::load(script, found);
-    let mut diagnostics = basic::basic_errors(script, found, functions, &commands);
-    diagnostics.extend(commands.diagnostics);
-    diagnostics.extend(needs::check(file, source));
-    diagnostics.extend(conditions::check(file, source));
-    diagnostics.extend(packages::check(script, found));
-    diagnostics.extend(missing_exports::check(script, found));
-    if level >= Level::Strict {
-        diagnostics.extend(strict::check(
-            script,
-            found,
-            functions,
-            (imported, inherited),
-        ));
-        let parts = (program, found, translated);
-        diagnostics.extend(unset_names::check(script, parts, level, imported));
-    }
-    if level >= Level::Strong {
-        diagnostics.extend(strong::errors(script, found, functions));
-    }
     diagnostics
 }
 

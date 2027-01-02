@@ -74,13 +74,16 @@ impl<'source> Parameter<'source> {
     }
 
     /// Returns the assignment that binds the parameter in a `local` command.
+    /// A default value is bash text, so `${N:-value}` has no double quotes
+    /// around it: bash then removes the quotes of the value, as in a bash
+    /// `${N:-value}`. An assignment does not split or expand a pattern.
     pub fn to_binding(&self, position: usize) -> String {
         match self.binding {
             Binding::Required if position >= 10 => format!("{}=\"${{{position}}}\"", self.name),
             Binding::Required => format!("{}=\"${position}\"", self.name),
             Binding::Optional => format!("{}=\"${{{position}-}}\"", self.name),
             Binding::Default(default) => {
-                format!("{}=\"${{{position}:-{default}}}\"", self.name)
+                format!("{}=${{{position}:-{default}}}", self.name)
             }
             Binding::Rest => format!("{}=(\"${{@:{position}}}\")", self.name),
             Binding::RestBeforeLast => format!(

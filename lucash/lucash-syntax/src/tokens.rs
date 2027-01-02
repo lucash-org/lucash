@@ -44,9 +44,16 @@ pub fn terminated(body: &str) -> String {
 /// Returns `true` if the last token of the text is the word `}`. A `}` in
 /// quotes is part of a longer word, so it does not count.
 pub fn ends_with_brace(text: &str) -> bool {
-    of(text)
-        .and_then(|tokens| tokens.last().cloned())
-        .is_some_and(|token| matches!(token, Token::Word(word, _) if word == "}"))
+    last_brace(text).is_some()
+}
+
+/// Returns the byte offset of the last token of a line if it is the word
+/// `}`. A comment after it is not a token.
+pub fn last_brace(text: &str) -> Option<usize> {
+    of(text)?.last().and_then(|token| match token {
+        Token::Word(word, location) if word == "}" => Some(location.start.byte_offset),
+        Token::Word(..) | Token::Operator(..) => None,
+    })
 }
 
 /// Returns the byte offset of the `}` that ends the first branch of a

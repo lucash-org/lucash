@@ -232,3 +232,34 @@ fn a_changed_wasm_extension_manifest_invalidates_a_passed_gate() {
     );
     assert_eq!(checks, 2);
 }
+
+#[test]
+fn a_change_to_lucash_toml_checks_the_file_again() {
+    let mut project = Project::new();
+    fs::write(project.path("lucash.toml"), "[types]\n").unwrap();
+
+    project.run(MAIN, Level::Strict);
+    fs::write(
+        project.path("lucash.toml"),
+        "[types]\nallow-expect-error = false\n",
+    )
+    .unwrap();
+    project.run(MAIN, Level::Strict);
+
+    assert_eq!(project.checks, 2);
+}
+
+#[test]
+fn a_new_lucash_toml_checks_the_file_again() {
+    let mut project = Project::new();
+
+    project.run(MAIN, Level::Strict);
+    fs::write(
+        project.path("lucash.toml"),
+        "[types]\nallow-expect-error = false\n",
+    )
+    .unwrap();
+    project.run(MAIN, Level::Strict);
+
+    assert_eq!(project.checks, 2);
+}

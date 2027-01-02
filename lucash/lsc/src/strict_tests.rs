@@ -163,3 +163,23 @@ fn the_body_function_of_a_function_with_an_ensures_clause_is_not_untyped() {
 
     assert_eq!(messages(source), none());
 }
+
+#[test]
+fn a_strict_untyped_local_on_the_first_line_of_a_function_without_parameters_is_an_error() {
+    assert_eq!(
+        messages(
+            "# typed: strict\nfunction show(): boolean {\n  local count=5\n  echo \"$count\"\n}\n"
+        ),
+        [
+            "deploy.lsh:3:9: error: `count` has no declared type; add one, as in `local count: string`"
+        ]
+    );
+}
+
+#[test]
+fn a_strict_positional_on_the_first_line_of_a_function_without_parameters_is_an_error() {
+    assert_eq!(
+        messages("# typed: strict\nfunction show(): boolean {\n  echo \"$1\"\n}\n"),
+        ["deploy.lsh:3:8: error: a typed function uses its parameter names, not `$1`"]
+    );
+}
