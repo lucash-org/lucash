@@ -2671,7 +2671,6 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) 
             matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
         });
     let names_an_element = word
-        .trim_matches(|c| c == '\'' || c == '"')
         .split_once('[')
         .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
     if !is_unset || !names_an_element {

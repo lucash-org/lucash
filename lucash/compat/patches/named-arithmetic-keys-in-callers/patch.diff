@@ -240,7 +240,7 @@ index d3f9d3ca35da63d2d9ff258d342d53d7a95101c0..f0d360a0670eae32836b509522bc0ead
                  }
                  err => err.into(),
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..48b5e5d157bcbdd38eff09359b6517d385297d77 100644
+index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..0fb7109b67ec9dd6465712724f8d21624477ed24 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
@@ -391,14 +391,6 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..48b5e5d157bcbdd38eff09359b6517d3
          // That's it!
          return Ok(());
      }
-@@ -2662,6 +2671,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>)
-             matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
-         });
-     let names_an_element = word
-+        .trim_matches(|c| c == '\'' || c == '"')
-         .split_once('[')
-         .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
-     if !is_unset || !names_an_element {
 diff --git a/brush-core/src/lucash/subscripts.rs b/brush-core/src/lucash/subscripts.rs
 index 7acac7ae21c1cb9593224cb6532f8c39214e6764..bdc14ad6be3d7ee4de4bb20d07dec710f506eb5d 100644
 --- a/brush-core/src/lucash/subscripts.rs
