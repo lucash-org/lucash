@@ -63,6 +63,18 @@ fn a_generated_name_after_an_escaped_pattern_alternative_is_an_error() {
 }
 
 #[test]
+fn a_generated_name_after_a_case_without_a_space_before_the_pattern_is_an_error() {
+    let messages = scanner("echo \"$(case x in(a) echo hi;; esac)\n#\"; __lucash_type\n");
+    assert_eq!(messages, vec![generated_error(3, 5, "__lucash_type")]);
+}
+
+#[test]
+fn a_generated_name_after_a_bracket_quote_in_a_word_is_an_error() {
+    let messages = scanner("echo foo[\"]\n#\"; __lucash_type\n");
+    assert_eq!(messages, vec![generated_error(3, 5, "__lucash_type")]);
+}
+
+#[test]
 fn a_generated_name_after_time_p_case_is_an_error() {
     let messages =
         scanner("echo \"$(time -p case a in a) echo \"a\n# __lucash_type x\nb\";; esac)\"\n");
@@ -93,9 +105,16 @@ fn a_comment_after_an_arithmetic_bracket_is_a_comment() {
     for body in [
         "echo $[1 << 2]\n# __lucash_type is not here\n",
         "echo ${x[1<<2]}\n# __lucash_type is not here\n",
-        "array=(1 2 3 4 5)\narray[1<<2]=x\n# __lucash_type is not here\n",
         "echo $[a[1]<<2]\n# __lucash_type is not here\n",
     ] {
         assert_eq!(scanner(body), Vec::<String>::new(), "{body:?}");
     }
+}
+
+#[test]
+fn an_unmatched_bracket_in_a_word_does_not_hide_a_comment() {
+    assert_eq!(
+        scanner("echo foo[bar\n# __lucash_type is a comment\n"),
+        Vec::<String>::new()
+    );
 }

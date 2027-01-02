@@ -20,13 +20,6 @@ pub fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
         start_pattern_word(state);
         return read_backtick(state);
     }
-    if letter == '[' && !state.word_start {
-        start_pattern_word(state);
-        state.frames.push(Frame::Bracket { depth: 1 });
-        state.word_start = false;
-        state.command_start = false;
-        return Step::After(index + 1);
-    }
     if let Some(step) = read_plain_word(state, letters, index) {
         return step;
     }

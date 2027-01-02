@@ -58,7 +58,7 @@ fn start_case_patterns(state: &mut Scan) -> bool {
     case.state = Case::Pattern;
     case.depth = depth;
     case.pattern_start = true;
-    state.word_start = false;
+    state.word_start = true;
     state.command_start = false;
     true
 }
