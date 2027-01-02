@@ -13,10 +13,21 @@ index 7511b959f54e5bc59ab44b90c3ed7e42bca32ce5..b1063f2337143186ce7208587dc8b753
                  EvalError::ExpandingUnsetVariable(_) => brush_core::Error::from(e).into_fatal(),
                  e => e.into(),
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 87349bfb4f81f2482c8c196a57796c5c50529a42..c56602e4b0398aeb8a244725233c4293e5e25498 100644
+index 87349bfb4f81f2482c8c196a57796c5c50529a42..cb159151a6cb3107724b09689e74ee80d0aabc25 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
-@@ -255,7 +255,8 @@ fn unset_array_index(
+@@ -181,6 +181,10 @@ async fn unset_element(
+     array: &str,
+     index: &str,
+ ) -> Result<bool, brush_core::Error> {
++    // Refuse a command in a key that can come from text a word expansion left unchanged.
++    if index.contains("$(") || index.contains('`') {
++        return unset_array_index(shell, array, index);
++    }
+     let index = shell.basic_expand_string(params, index).await?;
+     unset_array_index(shell, array, &index)
+ }
+@@ -255,7 +259,8 @@ fn unset_array_index(
          return Ok(true);
      } else {
          // First evaluate the index expression.
@@ -421,7 +432,7 @@ index 7acac7ae21c1cb9593224cb6532f8c39214e6764..bdc14ad6be3d7ee4de4bb20d07dec710
  pub(crate) use names::can_hold_key;
  pub(crate) use plain::plain_text;
 diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/subscripts/expand.rs
-index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad085817c6 100644
+index 30afc4a35df9005328f49db30b9f700f120bc07a..9f9549639f1776d00340e5729450ce1f2cd933d9 100644
 --- a/brush-core/src/lucash/subscripts/expand.rs
 +++ b/brush-core/src/lucash/subscripts/expand.rs
 @@ -12,6 +12,27 @@ pub(crate) async fn expand(
@@ -460,7 +471,7 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad
 +        let key = expansion::basic_expand_word_with_options(shell, params, word, options)
 +            .await
 +            .map_err(|err| {
-+                if fatal_keys || err.is_fatal() {
++                if fatal_keys || (err.is_fatal() && !is_assignment_target(text, close)) {
 +                    err
 +                } else {
 +                    err.into_nonfatal()
@@ -469,3 +480,17 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad
          let at = expanded.len();
          expanded = expanded + "[" + &key;
          keys.push((at, expanded.len()));
+@@ -39,3 +68,13 @@ pub(crate) async fn expand(
+     expanded += &expansion::basic_expand_word_with_options(shell, params, word, options).await?;
+     Ok(encode_expanded(shell, &expanded, &keys))
+ }
++
++fn is_assignment_target(text: &str, close: usize) -> bool {
++    let rest = text.get(close + 1..).unwrap_or_default();
++    let rest = rest.trim_start_matches([']', ' ', '\t', '\r', '\n']);
++    let first = rest.as_bytes().first();
++    let assignment = first == Some(&b'=') && !rest.starts_with("==");
++    let compound =
++        first.is_some_and(|b| b"+-*/%&^|".contains(b)) && rest.as_bytes().get(1) == Some(&b'=');
++    assignment || compound || rest.starts_with("<<=") || rest.starts_with(">>=")
++}

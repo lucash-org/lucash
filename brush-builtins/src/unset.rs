@@ -181,6 +181,10 @@ async fn unset_element(
     array: &str,
     index: &str,
 ) -> Result<bool, brush_core::Error> {
+    // Refuse a command in a key that can come from text a word expansion left unchanged.
+    if index.contains("$(") || index.contains('`') {
+        return unset_array_index(shell, array, index);
+    }
     let index = shell.basic_expand_string(params, index).await?;
     unset_array_index(shell, array, &index)
 }

@@ -53,7 +53,7 @@ async fn expand_with_key_errors(
         let key = expansion::basic_expand_word_with_options(shell, params, word, options)
             .await
             .map_err(|err| {
-                if fatal_keys || err.is_fatal() {
+                if fatal_keys || (err.is_fatal() && !is_assignment_target(text, close)) {
                     err
                 } else {
                     err.into_nonfatal()
@@ -67,4 +67,14 @@ async fn expand_with_key_errors(
     let word = after(text, start);
     expanded += &expansion::basic_expand_word_with_options(shell, params, word, options).await?;
     Ok(encode_expanded(shell, &expanded, &keys))
+}
+
+fn is_assignment_target(text: &str, close: usize) -> bool {
+    let rest = text.get(close + 1..).unwrap_or_default();
+    let rest = rest.trim_start_matches([']', ' ', '\t', '\r', '\n']);
+    let first = rest.as_bytes().first();
+    let assignment = first == Some(&b'=') && !rest.starts_with("==");
+    let compound =
+        first.is_some_and(|b| b"+-*/%&^|".contains(b)) && rest.as_bytes().get(1) == Some(&b'=');
+    assignment || compound || rest.starts_with("<<=") || rest.starts_with(">>=")
 }

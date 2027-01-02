@@ -72,7 +72,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
              .as_deref()
              .or_else(|| is_for_first_element.then_some("0"));
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index acafe11e8bdf624be16ab30707279bcb28dc19d5..e42f5023c262f3634b5f4756efacbf6408598856 100644
+index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f9377920d9b59c3 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -177,7 +177,9 @@ impl ExportCommand {
@@ -86,7 +86,33 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..e42f5023c262f3634b5f4756efacbf64
              }
          }
  
-@@ -242,7 +244,6 @@ impl ExportCommand {
+@@ -239,10 +241,32 @@ impl ExportCommand {
+         Ok(ExecutionResult::general_error())
+     }
+ 
++    /// Evaluates indexed array keys that came from a compound assignment.
++    async fn evaluate_indexed_compound_keys(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        value: &mut variables::ShellValueLiteral,
++    ) -> Result<(), brush_core::Error> {
++        if let variables::ShellValueLiteral::Array(literal) = value
++            && !self.make_associative_array
++            && !context
++                .shell
++                .env()
++                .get(name)
++                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
++        {
++            context
++                .shell
++                .evaluate_indexed_keys(&context.params, literal)
++                .await?;
++        }
++        Ok(())
++    }
++
      /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
      /// the variable exported (or not, for `-n`). With `-a`, the variable is first
      /// converted to an indexed array, as `declare -a` does.
@@ -94,16 +120,31 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..e42f5023c262f3634b5f4756efacbf64
      async fn assign_and_mark(
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -293,12 +294,13 @@ impl ExportCommand {
-                 .evaluate_indexed_keys(&context.params, literal)
-                 .await?;
-         }
+@@ -280,25 +304,15 @@ impl ExportCommand {
+             }
+             value => value,
+         };
+-        if let variables::ShellValueLiteral::Array(literal) = &mut value
+-            && !self.make_associative_array
+-            && !context
+-                .shell
+-                .env()
+-                .get(name)
+-                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
+-        {
+-            context
+-                .shell
+-                .evaluate_indexed_keys(&context.params, literal)
+-                .await?;
+-        }
 -        if context
 -            .shell
 -            .env()
 -            .get(name)
 -            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 -        {
++        self.evaluate_indexed_compound_keys(context, name, &mut value)
++            .await?;
 +        let integer = (context.shell.env().get(name))
 +            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 +            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
