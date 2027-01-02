@@ -1,8 +1,19 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index cde0475e89750ccea18c6d00f14b436fb181a6a4..45c249cede7ef871b537ff261d7973a6b26ee5a8 100644
+index cde0475e89750ccea18c6d00f14b436fb181a6a4..dffe1a45384a1606f38c76cce3197dca095809c1 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -465,6 +465,9 @@ impl DeclareCommand {
+@@ -380,9 +380,7 @@ impl DeclareCommand {
+         let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
+ 
+         // Make sure it's a valid name, and find the variable it names.
+-        let Some(name) =
+-            self.declared_name(context, name, initial_value.as_ref(), lookup)?
+-        else {
++        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+             return Ok(false);
+         };
+ 
+@@ -465,6 +463,9 @@ impl DeclareCommand {
              if create_var_local {
                  self.bind_local(context, &name)?;
              }
@@ -13,10 +24,21 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..45c249cede7ef871b537ff261d7973a6
          }
  
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index acafe11e8bdf624be16ab30707279bcb28dc19d5..a07046971b2f7c2d3ac83f269496aa1568fcc06e 100644
+index acafe11e8bdf624be16ab30707279bcb28dc19d5..f6aba4de931b0c2aec8cf94172e7beb2514e4c00 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -293,12 +293,13 @@ impl ExportCommand {
+@@ -177,7 +177,9 @@ impl ExportCommand {
+                     }
+                 };
+ 
+-                return self.assign_and_mark(context, name, value, assignment.append).await;
++                return self
++                    .assign_and_mark(context, name, value, assignment.append)
++                    .await;
+             }
+         }
+ 
+@@ -293,12 +295,13 @@ impl ExportCommand {
                  .evaluate_indexed_keys(&context.params, literal)
                  .await?;
          }

@@ -28,7 +28,9 @@ pub(crate) const fn take_interrupt(result: &mut ExecutionResult) -> bool {
 /// on, and so does a shell with a trap for the signal.
 pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
     let signal = "INT".parse::<TrapSignal>();
-    let trapped = signal.as_ref().is_ok_and(|signal| shell.traps().handles(*signal));
+    let trapped = signal
+        .as_ref()
+        .is_ok_and(|signal| shell.traps().handles(*signal));
     if trapped || !shell.options().interactive {
         return;
     }

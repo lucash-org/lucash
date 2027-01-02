@@ -27,7 +27,7 @@ index 87349bfb4f81f2482c8c196a57796c5c50529a42..c56602e4b0398aeb8a244725233c4293
          evaluated_index.to_string().into()
      };
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955aad31603 100644
+index 6f364c521c3dc4eec2333e26093ee5e524252027..ffb91733c4ff1b1833f2aacc9c0e76a73786d6a3 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -2,7 +2,7 @@
@@ -50,7 +50,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
      /// Failed to access an element of an array.
      #[error("failed to access array")]
      FailedToAccessArray,
-@@ -115,9 +119,9 @@ async fn expand_and_eval_as(
+@@ -115,16 +119,15 @@ async fn expand_and_eval_as(
  
      // Trace if applicable.
      if trace_if_needed && shell.options().print_commands_and_arguments {
@@ -63,7 +63,14 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
      }
  
      // Now evaluate.
-@@ -136,7 +140,7 @@ async fn expand_and_parse_as(
+     expr.eval(shell)
+ }
+ 
+-
+ async fn expand_and_parse_as(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+@@ -136,7 +139,7 @@ async fn expand_and_parse_as(
      let expanded = expand_with_options_as(shell, params, expr, options, kind).await?;
  
      // Now parse.
@@ -72,17 +79,20 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  }
  
  /// Expands an arithmetic expression, without evaluating it.
-@@ -168,14 +172,26 @@ async fn expand_with_options_as(
-         kind,
-         ..*options
-     };
+@@ -164,18 +167,29 @@ async fn expand_with_options_as(
+     options: &expansion::ExpanderOptions,
+     kind: expansion::WordKind,
+ ) -> Result<String, EvalError> {
+-    let options = expansion::ExpanderOptions {
+-        kind,
+-        ..*options
+-    };
 -    expansion::basic_expand_word_with_options(shell, params, expr, &options)
++    let options = expansion::ExpanderOptions { kind, ..*options };
 +    if lucash::can_hold_key(shell, expr) {
-+        return Box::pin(lucash::expand_with_keys_nonfatal(shell, params, expr, &options))
-+            .await
-+            .map_err(|e| expand_error(expr, &e));
-+    }
-+    let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
++        return Box::pin(lucash::expand_with_keys_nonfatal(
++            shell, params, expr, &options,
++        ))
          .await
 -        .map_err(|e| match *e.kind() {
 -            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
@@ -90,6 +100,10 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
 -            }
 -            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
 -        })
++        .map_err(|e| expand_error(expr, &e));
++    }
++    let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
++        .await
 +        .map_err(|e| expand_error(expr, &e))?;
 +    Ok(lucash::encode_keys(shell, &text).into_owned())
 +}
@@ -106,7 +120,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  }
  
  /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
-@@ -189,10 +205,13 @@ pub(crate) fn eval_expanded(
+@@ -189,10 +203,13 @@ pub(crate) fn eval_expanded(
      shell: &mut Shell<impl extensions::ShellExtensions>,
      expanded_expr: &str,
  ) -> Result<i64, EvalError> {
@@ -122,7 +136,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
      // Often it's just a decimal number, which needs no parser. (A leading 0 makes it octal.)
      if !expanded_expr.starts_with('0')
          && expanded_expr.bytes().all(|b| b.is_ascii_digit())
-@@ -202,7 +221,7 @@ fn parse_expanded(expanded_expr: &str) -> Result<ast::ArithmeticExpr, EvalError>
+@@ -202,7 +219,7 @@ fn parse_expanded(expanded_expr: &str) -> Result<ast::ArithmeticExpr, EvalError>
      }
  
      brush_parser::arithmetic::parse(expanded_expr)
@@ -131,7 +145,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  }
  
  /// Trait implemented by evaluatable arithmetic expressions.
-@@ -293,23 +312,16 @@ fn get_var_value<'a>(
+@@ -293,23 +310,16 @@ fn get_var_value<'a>(
      Ok("".into())
  }
  
@@ -160,7 +174,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  }
  
  fn deref_lvalue(
-@@ -319,8 +331,8 @@ fn deref_lvalue(
+@@ -319,8 +329,8 @@ fn deref_lvalue(
  ) -> Result<i64, EvalError> {
      let value_str: Cow<'_, str> = match lvalue {
          ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
@@ -171,7 +185,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  
              shell
                  .env()
-@@ -334,7 +346,8 @@ fn deref_lvalue(
+@@ -334,7 +344,8 @@ fn deref_lvalue(
          }
      };
  
@@ -181,7 +195,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..9a220be1b276d44932f763252eded955
  
      // Literals don't need depth tracking — they can't cause recursion.
      // Only increment depth when the parsed value requires further evaluation
-@@ -506,9 +519,9 @@ fn assign(
+@@ -506,9 +517,9 @@ fn assign(
                  .is_some_and(|var| var.value().is_indexed_array());
              (name, is_indexed_array.then(|| "0".to_owned()))
          }
@@ -226,7 +240,7 @@ index d3f9d3ca35da63d2d9ff258d342d53d7a95101c0..f0d360a0670eae32836b509522bc0ead
                  }
                  err => err.into(),
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..2ea8305e71437ad61c93c4e81379fd2cbe55b4d0 100644
+index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..a01b4ef6cd7313c35a644eea1aa565ba043e2543 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
@@ -366,7 +380,15 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..2ea8305e71437ad61c93c4e81379fd2c
      // An assignment to a name reference goes to the variable it refers to, which can be
      // an array element.
      let resolved_name = shell
-@@ -2662,6 +2682,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>)
+@@ -2233,7 +2253,6 @@ async fn apply_assignment(
+         existing_value.assign(new_value, assignment.append)?;
+         existing_value.export();
+ 
+-
+         // That's it!
+         return Ok(());
+     }
+@@ -2662,6 +2681,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>)
              matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
          });
      let names_an_element = word
@@ -388,7 +410,7 @@ index 7acac7ae21c1cb9593224cb6532f8c39214e6764..bdc14ad6be3d7ee4de4bb20d07dec710
  pub(crate) use names::can_hold_key;
  pub(crate) use plain::plain_text;
 diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/subscripts/expand.rs
-index 30afc4a35df9005328f49db30b9f700f120bc07a..1e286652618de7483306c69d93962113b42cec9e 100644
+index 30afc4a35df9005328f49db30b9f700f120bc07a..281dfa0c4e13cdddf0bd4e5daf3abef84d9aad88 100644
 --- a/brush-core/src/lucash/subscripts/expand.rs
 +++ b/brush-core/src/lucash/subscripts/expand.rs
 @@ -12,6 +12,27 @@ pub(crate) async fn expand(
@@ -419,20 +441,14 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..1e286652618de7483306c69d93962113
  ) -> Result<String, error::Error> {
      let mut parser_options = shell.parser_options();
      parser_options.tilde_expansion_at_word_start = false;
-@@ -29,7 +50,15 @@ pub(crate) async fn expand(
+@@ -29,7 +50,9 @@ pub(crate) async fn expand(
              continue;
          }
          let word = after(before(text, close), open + 1);
 -        let key = expansion::basic_expand_word_with_options(shell, params, word, options).await?;
 +        let key = expansion::basic_expand_word_with_options(shell, params, word, options)
 +            .await
-+            .map_err(|err| {
-+                if fatal_keys {
-+                    err
-+                } else {
-+                    err.into_nonfatal()
-+                }
-+            })?;
++            .map_err(|err| if fatal_keys { err } else { err.into_nonfatal() })?;
          let at = expanded.len();
          expanded = expanded + "[" + &key;
          keys.push((at, expanded.len()));

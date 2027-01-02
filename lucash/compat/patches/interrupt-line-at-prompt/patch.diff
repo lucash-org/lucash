@@ -55,10 +55,10 @@ index 08e83c20c06f7ff2866b211aba73c28440eef058..3a565e2197b1d7ec7541e2b9f667886d
      // shell to run the substitution.
 diff --git a/brush-core/src/lucash/interrupts.rs b/brush-core/src/lucash/interrupts.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e4629d8bc9d0f2c96ecae476ef4fbf6e762527b
+index 0000000000000000000000000000000000000000..2a1e11bba50b8a0442be89c9e4a97aa6305a4c6a
 --- /dev/null
 +++ b/brush-core/src/lucash/interrupts.rs
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,55 @@
 +//! The end of a line at the prompt when Ctrl+C ends a program of the line.
 +
 +use crate::{
@@ -89,7 +89,9 @@ index 0000000000000000000000000000000000000000..9e4629d8bc9d0f2c96ecae476ef4fbf6
 +/// on, and so does a shell with a trap for the signal.
 +pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
 +    let signal = "INT".parse::<TrapSignal>();
-+    let trapped = signal.as_ref().is_ok_and(|signal| shell.traps().handles(*signal));
++    let trapped = signal
++        .as_ref()
++        .is_ok_and(|signal| shell.traps().handles(*signal));
 +    if trapped || !shell.options().interactive {
 +        return;
 +    }

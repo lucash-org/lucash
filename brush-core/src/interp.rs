@@ -2253,7 +2253,6 @@ async fn apply_assignment(
         existing_value.assign(new_value, assignment.append)?;
         existing_value.export();
 
-
         // That's it!
         return Ok(());
     }

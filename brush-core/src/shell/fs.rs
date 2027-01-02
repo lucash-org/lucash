@@ -5,9 +5,8 @@ use std::path::{Component, Path, PathBuf};
 use normalize_path::NormalizePath as _;
 
 use crate::{
-    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles, pathcache::CachedOrigin,
-    pathsearch, sys::users,
-    variables,
+    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles,
+    pathcache::CachedOrigin, pathsearch, sys::users, variables,
 };
 
 impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

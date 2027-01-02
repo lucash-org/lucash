@@ -128,7 +128,6 @@ async fn expand_and_eval_as(
     expr.eval(shell)
 }
 
-
 async fn expand_and_parse_as(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
@@ -168,14 +167,13 @@ async fn expand_with_options_as(
     options: &expansion::ExpanderOptions,
     kind: expansion::WordKind,
 ) -> Result<String, EvalError> {
-    let options = expansion::ExpanderOptions {
-        kind,
-        ..*options
-    };
+    let options = expansion::ExpanderOptions { kind, ..*options };
     if lucash::can_hold_key(shell, expr) {
-        return Box::pin(lucash::expand_with_keys_nonfatal(shell, params, expr, &options))
-            .await
-            .map_err(|e| expand_error(expr, &e));
+        return Box::pin(lucash::expand_with_keys_nonfatal(
+            shell, params, expr, &options,
+        ))
+        .await
+        .map_err(|e| expand_error(expr, &e));
     }
     let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await

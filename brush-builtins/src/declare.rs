@@ -380,9 +380,7 @@ impl DeclareCommand {
         let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
 
         // Make sure it's a valid name, and find the variable it names.
-        let Some(name) =
-            self.declared_name(context, name, initial_value.as_ref(), lookup)?
-        else {
+        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
             return Ok(false);
         };
 

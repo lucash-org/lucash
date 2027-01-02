@@ -177,7 +177,9 @@ impl ExportCommand {
                     }
                 };
 
-                return self.assign_and_mark(context, name, value, assignment.append).await;
+                return self
+                    .assign_and_mark(context, name, value, assignment.append)
+                    .await;
             }
         }
 

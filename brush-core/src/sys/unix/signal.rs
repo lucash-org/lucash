@@ -214,15 +214,13 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
 pub fn caught_signal(signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
     signals
         .iter()
-        .find(
-            |trap| {
-                matches!(
-                    trap,
-                    traps::TrapSignal::Signal(signal)
-                        if scoped::is_caught(*signal) || scoped::is_pending(*signal)
-                )
-            },
-        )
+        .find(|trap| {
+            matches!(
+                trap,
+                traps::TrapSignal::Signal(signal)
+                    if scoped::is_caught(*signal) || scoped::is_pending(*signal)
+            )
+        })
         .copied()
 }
 
