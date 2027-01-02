@@ -86,11 +86,13 @@ impl WordKind {
 pub(crate) struct ExpanderOptions {
     /// The kind of word being expanded.
     pub kind: WordKind,
-    /// Whether to perform command substitutions. If disabled, command substitutions
-    /// are replaced with an empty string.
+    /// Whether to perform command substitutions in the word itself. If disabled, the word's own
+    /// command substitutions are replaced with an empty string, while nested ones follow
+    /// `execute_nested_command_substitutions`.
     pub execute_command_substitutions: bool,
-    /// Whether to perform command substitutions nested in arithmetic, subscripts, and prompt
-    /// strings even when the command substitutions of the word itself are disabled.
+    /// Whether to perform command substitutions nested in parameter expansion words, patterns,
+    /// replacements, arithmetic, subscripts, and prompt strings even when the command
+    /// substitutions of the word itself are disabled.
     pub execute_nested_command_substitutions: bool,
     /// Whether to perform pathname expansion (globbing). If disabled, glob patterns
     /// are returned as literal strings.
@@ -983,7 +985,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         word: &str,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
-        self.basic_expand(word, context.own_word()).await
+        self.basic_expand_nested(word, context.own_word()).await
+    }
+
+    /// As [`Self::basic_expand`], for a word nested in a parameter expansion. Command
+    /// substitutions in the word run when this expander permits nested ones, even if it
+    /// skips the outer word's own.
+    async fn basic_expand_nested(
+        &mut self,
+        word: &str,
+        context: WordContext,
+    ) -> Result<Expansion, error::Error> {
+        let saved = self.disable_command_substitutions;
+        if self.execute_nested_command_substitutions {
+            self.disable_command_substitutions = false;
+        }
+        let result = self.basic_expand(word, context).await;
+        self.disable_command_substitutions = saved;
+        result
     }
 
     /// As [`Self::expand_own_word`], joining the result into a string.
@@ -1019,7 +1038,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         word: &str,
         context: WordContext,
     ) -> Result<patterns::Pattern, error::Error> {
-        let expansion = self.basic_expand(word, context).await?;
+        let expansion = self.basic_expand_nested(word, context).await?;
         Ok(Self::expansion_to_pattern(expansion))
     }
 
@@ -1204,34 +1223,46 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         word: &str,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
-        let mut expansion = match context.quoting {
-            // The word is more of the enclosing double-quoted text, whatever quotes it
-            // holds: single quotes are ordinary characters, tildes aren't expanded, and
-            // double quotes neither end the enclosing quotes nor show.
-            Quoting::DoubleQuoted => {
-                let kind = if context.within_body {
-                    brush_parser::word::DoubleQuotedTextKind::WordInHereDocOrPrompt
-                } else {
-                    brush_parser::word::DoubleQuotedTextKind::WordInDoubleQuotes
-                };
-                let pieces =
-                    brush_parser::word::parse_double_quoted_text(word, kind, &self.parser_options)?;
+        let saved = self.disable_command_substitutions;
+        if self.execute_nested_command_substitutions {
+            self.disable_command_substitutions = false;
+        }
+        let result = async {
+            match context.quoting {
+                // The word is more of the enclosing double-quoted text, whatever quotes it
+                // holds: single quotes are ordinary characters, tildes aren't expanded, and
+                // double quotes neither end the enclosing quotes nor show.
+                Quoting::DoubleQuoted => {
+                    let kind = if context.within_body {
+                        brush_parser::word::DoubleQuotedTextKind::WordInHereDocOrPrompt
+                    } else {
+                        brush_parser::word::DoubleQuotedTextKind::WordInDoubleQuotes
+                    };
+                    let pieces = brush_parser::word::parse_double_quoted_text(
+                        word,
+                        kind,
+                        &self.parser_options,
+                    )?;
 
-                let context = WordContext {
-                    within_quoted_expansion_word: true,
-                    ..context
-                };
-                self.expand_double_quoted_pieces(pieces, context).await?
+                    let context = WordContext {
+                        within_quoted_expansion_word: true,
+                        ..context
+                    };
+                    self.expand_double_quoted_pieces(pieces, context).await
+                }
+                // An unquoted word: its quotes quote and are removed.
+                Quoting::Unquoted => {
+                    let context = WordContext {
+                        within_expansion_word: true,
+                        ..context.at_word_start()
+                    };
+                    self.basic_expand(word, context).await
+                }
             }
-            // An unquoted word: its quotes quote and are removed.
-            Quoting::Unquoted => {
-                let context = WordContext {
-                    within_expansion_word: true,
-                    ..context.at_word_start()
-                };
-                self.basic_expand(word, context).await?
-            }
-        };
+        }
+        .await;
+        self.disable_command_substitutions = saved;
+        let mut expansion = result?;
 
         // The word becomes part of the parameter expansion's result, which bash
         // field-splits as a whole: `${x:-a:b}` under `IFS=:` is two fields.
@@ -2231,8 +2262,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                         || context.within_quoted_expansion_word,
                     ..context.own_word()
                 };
-                let expanded_replacement =
-                    self.basic_expand(&replacement, replacement_context).await?;
+                let expanded_replacement = self
+                    .basic_expand_nested(&replacement, replacement_context)
+                    .await?;
                 if unanchored && expanded_pattern.is_empty() {
                     return Ok(expanded_parameter);
                 }

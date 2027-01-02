@@ -1,0 +1,19 @@
+name: "Compat patch compgen-nested-parameter-substitutions"
+cases:
+  - name: "compgen -f with nested parameter substitutions before a slash"
+    stdin: |
+      mkdir 0 v
+      touch 0/file v/file
+      unset x
+      a=(v) p='$(echo v; echo 0 >>ran)' q=v
+      declare -A m=([v]=v)
+      probe() {
+        rm -f ran
+        compgen -f -- "$1"
+        [[ -e ran ]] && echo "$1: ran a command" || echo "$1: ran nothing"
+      }
+
+      probe '${x:-$(echo v; echo 0 >>ran)}/f'
+      probe '${q#$(echo 0; echo 0 >>ran)}/f'
+      probe '${q/$(echo 0; echo 0 >>ran)/v}/f'
+      probe '${m[$(echo v; echo 0 >>ran)]}/f'

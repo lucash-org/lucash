@@ -272,6 +272,28 @@ cases:
       complete_word '${p@P}'
       complete_word '${q@P}'
 
+  - name: "compgen -f with nested command substitutions before a slash"
+    stdin: |
+      mkdir 0 v
+      touch 0/file v/file
+      unset x
+      a=(v) p='$(echo v; echo 0 >>ran)' q=v
+      declare -A m=([v]=v)
+      probe() {
+        rm -f ran
+        compgen -f -- "$1"
+        [[ -e ran ]] && echo "$1: ran a command" || echo "$1: ran nothing"
+      }
+
+      probe '$(( $(echo 0; echo 0 >>ran) ))/f'
+      probe '${a[$(echo 0; echo 0 >>ran)]}/f'
+      probe '${p@P}/f'
+      probe '${x:-$(echo v)}/f'
+      probe '${x:-$(echo v; echo 0 >>ran)}/f'
+      probe '${q#$(echo 0; echo 0 >>ran)}/f'
+      probe '${q/$(echo 0; echo 0 >>ran)/v}/f'
+      probe '${m[$(echo v; echo 0 >>ran)]}/f'
+
   - name: "compgen file and directory options with a nested command substitution"
     stdin: |
       touch 0file
