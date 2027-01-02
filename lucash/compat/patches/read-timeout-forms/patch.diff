@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 67c097e174a3dfded542878518deb35a6c62e690..cff59c6e8f3dc2165adf2913a3335d3dc74a932a 100644
+index 55a8feef361c3c51ae06c54c3bed03c9b5752ebd..0882cd4ca23f814014affcce6f0281bbaf176fd9 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
-@@ -654,7 +654,12 @@ impl ReadCommand {
+@@ -651,7 +651,12 @@ impl ReadCommand {
  ///
  /// TODO(read): Bash uses $TMOUT as a default timeout for `read` when -t is not specified.
  fn parse_timeout(spec: &str) -> Option<Duration> {

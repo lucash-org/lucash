@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f04d7a521 100644
+index 314e4890ba5136eb578c1185ca8bd1675b230d5b..ecd0a90db8b3a652738d45754ef2b1cf3f8056ea 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -432,7 +432,10 @@ impl Execute for ast::Pipeline {
+@@ -430,7 +430,10 @@ impl Execute for ast::Pipeline {
          // `: | exit 3` comes back here as a plain failed status.
          if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
          {
@@ -14,7 +14,7 @@ index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f
                  let trap_result = shell
                      .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                      .await?;
-@@ -446,6 +449,7 @@ impl Execute for ast::Pipeline {
+@@ -444,6 +447,7 @@ impl Execute for ast::Pipeline {
                  if trap_result.is_return_or_exit() {
                      result = trap_result;
                      shell.set_last_exit_status(result.exit_code.into());
@@ -22,7 +22,7 @@ index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f
                  }
              }
          }
-@@ -483,6 +487,33 @@ impl Execute for ast::Pipeline {
+@@ -481,6 +485,33 @@ impl Execute for ast::Pipeline {
      }
  }
  
@@ -57,10 +57,10 @@ index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f
      pipeline: &ast::Pipeline,
      shell: &mut Shell<impl extensions::ShellExtensions>,
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 7bca5f93e87efffadb7fbf9817feb61f06dafde8..5e02aa71ccd0e46486529e9689a95802d9e7a922 100644
+index 0d8f661230993a77c89a59f251f79f31387af42b..5c66d8071b119175d7ebb10e9832b270c5d5fcfd 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -903,7 +903,6 @@ cases:
+@@ -951,7 +951,6 @@ cases:
        trap - EXIT
  
    - name: "ERR trap runs once for a failing brace group"
@@ -68,7 +68,7 @@ index 7bca5f93e87efffadb7fbf9817feb61f06dafde8..5e02aa71ccd0e46486529e9689a95802
      stdin: |
        trap 'echo err' ERR
        { false; }
-@@ -911,7 +910,6 @@ cases:
+@@ -959,7 +958,6 @@ cases:
        echo done
  
    - name: "ERR trap runs twice for a failing subshell that ends a pipeline"

@@ -49,10 +49,10 @@ index b0f764006ccab9bdcddd7a5e55615efda7877e76..bdb84fca73ddb50397c5402dba78f292
          results::ExecutionResult {
              next_control_flow,
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index a7c5eb19f9412dd2390cdba091358a43cba8fa00..5cae69fcd39876178d7f40206bfa000dbc65e4eb 100644
+index ef98ae6e2629648a3f287b1893dcdb641172f8bd..ab606afd963ef59d1dfb2adc177cdc44e1f2d46e 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -301,7 +301,6 @@ cases:
+@@ -311,7 +311,6 @@ cases:
        echo "after readonly assignment"
  
    - name: "Expansion error (command line)"

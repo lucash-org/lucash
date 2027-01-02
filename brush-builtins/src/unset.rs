@@ -181,6 +181,10 @@ async fn unset_element(
     array: &str,
     index: &str,
 ) -> Result<bool, brush_core::Error> {
+    // Refuse a command in a key that can come from text a word expansion left unchanged.
+    if index.contains("$(") || index.contains('`') {
+        return unset_array_index(shell, array, index);
+    }
     let index = shell.basic_expand_string(params, index).await?;
     unset_array_index(shell, array, &index)
 }
@@ -255,7 +259,8 @@ fn unset_array_index(
         return Ok(true);
     } else {
         // First evaluate the index expression.
-        let index_as_expr = brush_parser::arithmetic::parse(index)?;
+        let index = brush_core::encode_keys(shell, index);
+        let index_as_expr = brush_parser::arithmetic::parse(&index)?;
         let evaluated_index = shell.eval_arithmetic(&index_as_expr)?;
         evaluated_index.to_string().into()
     };

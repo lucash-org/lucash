@@ -132,7 +132,7 @@ fn declaration_of(
 /// Returns the entries of `declarations` in the `[types]` table. A file
 /// that is not valid TOML has its own error, so it gives no entries here.
 fn entries(config: &PathBuf) -> Result<Vec<String>, String> {
-    let table = std::fs::read_to_string(config)
+    let table = crate::read_source::regular(config)
         .ok()
         .and_then(|text| text.parse::<toml::Table>().ok())
         .unwrap_or_default();
@@ -160,7 +160,7 @@ enum Problem {
 /// Reads the commands of a declaration file. A line that is not a
 /// declaration is an error.
 fn read(path: &Path) -> Result<Vec<CommandDeclaration>, Problem> {
-    let text = std::fs::read_to_string(path).map_err(|error| {
+    let text = crate::read_source::regular(path).map_err(|error| {
         Problem::Unreadable(if error.kind() == ErrorKind::NotFound {
             String::from("the file does not exist")
         } else {

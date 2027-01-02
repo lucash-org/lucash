@@ -164,20 +164,45 @@ fn json_text_gives_the_json_of_a_variable_or_of_one_element() {
     let word = ShellValue::String(String::from("x"));
 
     assert_eq!(
-        json_text(Some("ports=Record<string, number[]>"), Some(&ports), None),
-        "{\"web\":[80,443]}"
+        json_text(Some("ports=Record<string, number[]>"), Some(&ports), None).as_deref(),
+        Some("{\"web\":[80,443]}")
     );
     assert_eq!(
         json_text(
             Some("ports=Record<string, number[]>"),
             Some(&ports),
             Some("web")
-        ),
-        "[80,443]"
+        )
+        .as_deref(),
+        Some("[80,443]")
     );
-    assert_eq!(json_text(None, Some(&hosts), Some("1")), "\"b\"");
-    assert_eq!(json_text(None, Some(&hosts), Some("9")), "null");
-    assert_eq!(json_text(None, Some(&word), Some("0")), "\"x\"");
-    assert_eq!(json_text(None, Some(&word), Some("1")), "null");
-    assert_eq!(json_text(None, None, None), "null");
+    assert_eq!(
+        json_text(None, Some(&hosts), Some("1")).as_deref(),
+        Some("\"b\"")
+    );
+    assert_eq!(
+        json_text(None, Some(&hosts), Some("9")).as_deref(),
+        Some("null")
+    );
+    assert_eq!(
+        json_text(None, Some(&word), Some("0")).as_deref(),
+        Some("\"x\"")
+    );
+    assert_eq!(
+        json_text(None, Some(&word), Some("1")).as_deref(),
+        Some("null")
+    );
+    assert_eq!(json_text(None, None, None).as_deref(), Some("null"));
+}
+
+#[test]
+fn json_text_gives_no_text_for_a_variable_without_a_lucash_value() {
+    use crate::boundary::json_text;
+    let unset = ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped);
+
+    assert_eq!(json_text(Some("name:string"), Some(&unset), None), None);
+    assert_eq!(
+        json_text(Some("port:number | null"), Some(&unset), None).as_deref(),
+        Some("null")
+    );
 }

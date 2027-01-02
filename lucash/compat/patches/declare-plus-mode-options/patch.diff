@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9e567efb5 100644
+index 45cb5a471383c9b00d8820b9eefb4af1e19d6db2..9d86c2d0c0caf1d94a2a7f267f0ed2c88a026237 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -22,16 +22,16 @@ use brush_core::{
@@ -118,7 +118,7 @@ index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9
                      let command = &context.command_name;
                      writeln!(context.stderr(), "{command}: {name}: not found")?;
                  }
-@@ -283,15 +303,18 @@ impl DeclareCommand {
+@@ -297,15 +317,18 @@ impl DeclareCommand {
          let create_var_local = matches!(verb, DeclareVerb::Local)
              || (matches!(verb, DeclareVerb::Declare)
                  && context.shell.in_function()
@@ -141,7 +141,7 @@ index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9
              return self.try_display_declaration(context, declaration, verb);
          }
  
-@@ -333,7 +356,8 @@ impl DeclareCommand {
+@@ -346,7 +369,8 @@ impl DeclareCommand {
          };
  
          // `-g` names the global, but an element operand still finds a local of the same name.
@@ -151,7 +151,7 @@ index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9
              EnvironmentLookup::OnlyInGlobal
          } else {
              lookup
-@@ -870,7 +894,7 @@ impl DeclareCommand {
+@@ -925,7 +949,7 @@ impl DeclareCommand {
              .filter(|pair| filters.iter().all(|f| f(*pair)))
              .sorted_by_key(|v| v.0)
          {
@@ -160,7 +160,7 @@ index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9
                  let mut cs = variable.attribute_flags(context.shell);
                  if cs.is_empty() {
                      cs.push('-');
-@@ -908,7 +932,7 @@ impl DeclareCommand {
+@@ -963,7 +987,7 @@ impl DeclareCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
          for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
@@ -170,10 +170,10 @@ index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9
              } else {
                  writeln!(context.stdout(), "{}", registration.definition())?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index d184f17d9addf30dd595a7d2b22a3e4b9f12a330..f64e3f5efe240ad5a91252a6a80510ecb46609e1 100644
+index a39affc540fe27e59c8c488f7fd5b276f541888c..603da72b323378e7235754624cb48335d04a7929 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1453,14 +1453,12 @@ cases:
+@@ -1510,14 +1510,12 @@ cases:
    # This also takes down any combined form that includes one of them, such as `+ft`.
    #
    - name: "declare +f drops the function restriction"
@@ -188,7 +188,7 @@ index d184f17d9addf30dd595a7d2b22a3e4b9f12a330..f64e3f5efe240ad5a91252a6a80510ec
      stdin: |
        f() { :; }
        declare -F f
-@@ -1469,7 +1467,6 @@ cases:
+@@ -1526,7 +1524,6 @@ cases:
        declare -p f
  
    - name: "declare +g declares locally inside a function"
@@ -196,7 +196,7 @@ index d184f17d9addf30dd595a7d2b22a3e4b9f12a330..f64e3f5efe240ad5a91252a6a80510ec
      stdin: |
        g=outer
        f() { declare +g g=inner; echo "inside: $g"; }
-@@ -1477,7 +1474,6 @@ cases:
+@@ -1534,7 +1531,6 @@ cases:
        echo "outside: $g"
  
    - name: "declare +p displays just as -p does"

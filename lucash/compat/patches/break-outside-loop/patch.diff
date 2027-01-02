@@ -63,10 +63,10 @@ index 213ee3b5a8c8bab22e9488330bfc12e6f4929612..01a0051881ec1ec38c24f63bb6e40848
  
          Ok(result)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dff53243332230e72df78529aa7690f198813ed2..929f8063c426cac5c7ed3697a48fd7df40db52b2 100644
+index d5256a4c72fe1eeef00a5edf7af7ee316e3416bb..0cb49f7528497978d899d849ae87a7685c6d34f2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -287,6 +287,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
+@@ -285,6 +285,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
      params: ExecutionParameters,
  ) -> impl Future<Output = tasks::TaskHandle<Result<ExecutionResult, error::Error>>> + use<SE> {
      let spawner = shell.task_spawner().clone();
@@ -74,7 +74,7 @@ index dff53243332230e72df78529aa7690f198813ed2..929f8063c426cac5c7ed3697a48fd7df
      spawner.spawn_blocking(async move {
          let result = compound.execute(&mut shell, &params).await;
          Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
-@@ -726,6 +727,7 @@ impl Execute for ast::CompoundCommand {
+@@ -724,6 +725,7 @@ impl Execute for ast::CompoundCommand {
                  // Clone off a new subshell, and run the body of the subshell there.
                  // TODO(source-info): Do we need to reset the line number?
                  let mut subshell = shell.clone();
@@ -140,10 +140,10 @@ index 59678ae5142bc9b78711858b8cdfeb26e6076e22..d86aa867bd879f1cfda7f4aefef10da7
                  let left = self.frame_on_top(frames, callstack::FrameType::is_function)
                      && self.pop_scope(scopes, env::EnvironmentScope::Local);
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-index 0a1581c2aff3d05d4cc2c9d35581851e08d9afc4..388cfb4f6414cf8a055d29f77fc44ddeed8086da 100644
+index 57af22fca01335fa522625788bb4b7fab5252690..5445994feb8f5478cc50d64f22b76cc3b6970376 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-@@ -217,7 +217,6 @@ cases:
+@@ -282,7 +282,6 @@ cases:
        echo "after continue: $?"
  
    - name: "break and continue outside a loop"
@@ -151,7 +151,7 @@ index 0a1581c2aff3d05d4cc2c9d35581851e08d9afc4..388cfb4f6414cf8a055d29f77fc44dde
      ignore_stderr: true
      stdin: |
        break; echo "after break: $?"
-@@ -231,7 +230,6 @@ cases:
+@@ -296,7 +295,6 @@ cases:
        f
  
    - name: "break and continue act only on the loops of the current function"
@@ -159,7 +159,7 @@ index 0a1581c2aff3d05d4cc2c9d35581851e08d9afc4..388cfb4f6414cf8a055d29f77fc44dde
      ignore_stderr: true
      stdin: |
        f() { break; echo "f went on: $?"; }
-@@ -265,7 +263,6 @@ cases:
+@@ -330,7 +328,6 @@ cases:
        for i in 1; do break --help >/dev/null; echo "help: $?"; done
  
    - name: "break and continue clamp their count to the loop depth"
@@ -168,7 +168,7 @@ index 0a1581c2aff3d05d4cc2c9d35581851e08d9afc4..388cfb4f6414cf8a055d29f77fc44dde
        for i in 1 2; do
          for j in 1 2; do break 99; echo "inner $i$j"; done
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml b/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
-index 86a261b79c3cbd1faf4114b5175ddb15ac29aa3e..22ec9b6b87cd49e4e57ca28baf74d56e29aa38aa 100644
+index 36537d26adfaff8fe0310902706c184e111c42ad..643bd437db8a7d4dd72eb2772abe6ff2a998290f 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
 @@ -44,7 +44,6 @@ cases:

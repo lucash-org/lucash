@@ -1,22 +1,28 @@
 [package]
 name = "lucash-syntax"
 description = "Translates lucash syntax into bash for the lucash shell"
-version = "0.10.0"
+version = "0.11.0"
 authors = ["Lucas Carlson"]
-categories.workspace = true
+categories = ["command-line-utilities", "development-tools"]
 edition.workspace = true
-keywords.workspace = true
+keywords = ["bash", "shell", "cli", "types", "script"]
 license.workspace = true
-readme.workspace = true
+readme = "README.md"
 repository = "https://github.com/lucash-org/lucash"
+homepage = "https://lucash.org"
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+]
 rust-version.workspace = true
-publish = false
 
 [lib]
 bench = false
 
 [dependencies]
-brush-parser = { path = "../../brush-parser" }
+brush-parser = { version = "0.5.0", package = "lucash-brush-parser", path = "../../brush-parser" }
 
 [lints.rust]
 warnings = { level = "deny" }

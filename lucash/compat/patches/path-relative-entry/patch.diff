@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef08319edfd6f1 100644
+index 2b3f87ff730c5772a70bded77c43cec910bbdc4c..30ed1ae636175ac79fb945828c1f50eeb2bf6a3b 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -84,10 +84,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -79,10 +79,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  
      /// Returns the directories of the shell's current PATH in search order. An empty entry
@@ -17,7 +17,7 @@ index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef0831
              .map(|dir| {
                  if dir.as_os_str().is_empty() {
                      PathBuf::from(".")
-@@ -95,7 +96,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -90,7 +91,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                      dir
                  }
              })
@@ -28,7 +28,7 @@ index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef0831
      }
  
      /// Finds executables with the given name in the shell's current PATH, yielding each match
-@@ -108,7 +111,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -103,7 +106,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          &'a self,
          filename: &'a str,
      ) -> impl Iterator<Item = PathBuf> + 'a {
@@ -44,7 +44,7 @@ index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef0831
      }
  
      /// Finds executables in the shell's current default PATH, with filenames matching the
-@@ -189,7 +199,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -184,7 +194,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      ///
      /// * `candidate_name` - The name of the command to resolve.
      pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {
@@ -55,7 +55,7 @@ index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef0831
      }
  
      /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache
-@@ -318,3 +330,24 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
+@@ -313,3 +325,24 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
          None
      }
  }

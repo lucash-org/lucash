@@ -27,16 +27,16 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..7511b959f54e5bc59ab44b90c3ed7e42
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2a4b2b3d9 100644
+index 5974e08cc083a54008e950b194147382bbb72d93..d47e766c9eb1d96e3a011839ae1f3544f8c2bbe3 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2754,7 +2754,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2759,7 +2759,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          &mut self,
          expr: brush_parser::ast::UnexpandedArithmeticExpr,
      ) -> Result<String, error::Error> {
--        let value = expr.eval(self.shell, self.params, false).await?;
-+        let value = expr
-+            .eval(self.shell, self.params, false)
+-        let value = self.eval_arithmetic(&expr.value).await?;
++        let value = self
++            .eval_arithmetic(&expr.value)
 +            .await
 +            .map_err(|err| match err {
 +                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
@@ -48,10 +48,10 @@ index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921..e68e13805e125a5e43a26f83b03de363982c114e 100644
+index 1f64154601ea3e2d55efb1c6babf1d135bf80fd4..b3095aab7d324a7ee0b32695d274d3baefd284ee 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1378,14 +1378,19 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1375,14 +1375,19 @@ impl Execute for ast::ArithmeticCommand {
  }
  
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
@@ -87,7 +87,7 @@ index fa36f193371d668a28b4544a4179b3d929c86cce..c892cff4da2489663337c563bd9082a3
      stdin: |
        set -u
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
-index 409cf6a70db2419758f9d8196a44ce20345d5178..7a8a83c383b35a2f42e82eb8182f566f3ae51b9b 100644
+index 1cdbf98a812ad97521b2038bdb3492a0c1caab08..ec3a7ac183c776fbb3aa90bc1a37579735de84fc 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 @@ -16,7 +16,6 @@ cases:

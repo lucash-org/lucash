@@ -2,7 +2,7 @@
 //! version of a `gh:` package, also after its author moves a tag or
 //! deletes the repository.
 
-use std::{collections::BTreeMap, path::Path, process::Command};
+use std::{collections::BTreeMap, path::Path};
 
 use crate::{http, json::Json, origin::Origin, specifier::Specifier, version::Version};
 
@@ -69,23 +69,10 @@ impl Origin for Proxy<'_> {
 }
 
 /// Unpacks a plain tar archive with one top folder into a new folder,
-/// without the top folder.
+/// without the top folder. Only regular files and folders come out.
 fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(into).map_err(|error| crate::tree::cannot("write", into, &error))?;
-    let output = Command::new("tar")
-        .arg("-xf")
-        .arg(archive)
-        .arg("-C")
-        .arg(into)
-        .arg("--strip-components=1")
-        .output()
-        .map_err(|error| format!("cannot run tar: {error}"))?;
-    if output.status.success() {
-        return Ok(());
-    }
-    let errors = String::from_utf8_lossy(&output.stderr);
-    Err(format!(
-        "cannot unpack the archive of the module proxy: {}",
-        errors.trim()
-    ))
+    let bytes =
+        std::fs::read(archive).map_err(|error| crate::tree::cannot("read", archive, &error))?;
+    crate::tar::unpack(&bytes, into)
+        .map_err(|reason| format!("cannot unpack the archive of the module proxy: {reason}"))
 }

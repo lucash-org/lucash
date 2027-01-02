@@ -261,11 +261,32 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
          "." => {
              completions.push(".".into());
              completions.push("..".into());
+diff --git a/brush-shell/tests/cases/brush/completion.yaml b/brush-shell/tests/cases/brush/completion.yaml
+index 5e57fc6394e96eb3d23543f5ad4db0de88423d9a..f86c509e3439d2175f0a6ac9069d5e64f2969cd5 100644
+--- a/brush-shell/tests/cases/brush/completion.yaml
++++ b/brush-shell/tests/cases/brush/completion.yaml
+@@ -18,8 +18,8 @@ cases:
+     expected_stdout: "PIDk\n"
+ 
+   - name: "compgen -f with a nested command substitution before a slash"
+-    # Deliberately unlike bash, which performs a substitution nested in the directory part of the
+-    # word. Brush performs none in the word to complete.
++    # Like bash, which performs a substitution nested in the directory part of the word, and
++    # returns each candidate with that part as typed.
+     test_files:
+       - path: "0/file"
+         contents: ""
+@@ -33,4 +33,4 @@ cases:
+         [[ -e ran ]] && echo "$word: ran a command"
+       done
+       compgen -f -- '$((0))/f'
+-    expected_stdout: "0/file\n"
++    expected_stdout: "$(( $(echo 0 >>ran) ))/f: ran a command\n${a[$(echo 0 >>ran)]}/f: ran a command\n${p@P}/f: ran a command\n$((0))/file\n"
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3f30b7312 100644
+index 4e2326b44565810cd03e43827fd93a9cc45862ae..46e40f1df424411bdf466fa80f88662901f72bb2 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-@@ -194,7 +194,7 @@ cases:
+@@ -199,7 +199,7 @@ cases:
        done
  
    - name: "compgen -f with quoted tilde"
@@ -274,7 +295,7 @@ index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3
      stdin: |
        touch item1
        HOME=$(pwd)
-@@ -205,7 +205,6 @@ cases:
+@@ -210,7 +210,6 @@ cases:
        done
  
    - name: "compgen -f with quoted var"
@@ -282,7 +303,7 @@ index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3
      stdin: |
        touch item1
        HOME=$(pwd)
-@@ -216,7 +215,6 @@ cases:
+@@ -221,7 +220,6 @@ cases:
        done
  
    - name: "compgen -f with quoted + escaped var"
@@ -291,7 +312,7 @@ index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3
        touch item1
        HOME=$(pwd)
 diff --git a/brush-shell/tests/completion_tests.rs b/brush-shell/tests/completion_tests.rs
-index c0be45d42d5df9e325be7c2affd44c9553fa60c1..a1ca6e39932dfde624fd49d5278f5feaa6ce5dea 100644
+index 43bbd60b816294b17ed1b32e9a79cfc46e0976fc..889563accf448c1cb5a4353db503097e9f093d80 100644
 --- a/brush-shell/tests/completion_tests.rs
 +++ b/brush-shell/tests/completion_tests.rs
 @@ -297,26 +297,10 @@ async fn complete_path_with_var() -> Result<()> {

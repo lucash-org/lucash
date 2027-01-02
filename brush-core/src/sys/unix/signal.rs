@@ -214,9 +214,13 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
 pub fn caught_signal(signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
     signals
         .iter()
-        .find(
-            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
-        )
+        .find(|trap| {
+            matches!(
+                trap,
+                traps::TrapSignal::Signal(signal)
+                    if scoped::is_caught(*signal) || scoped::is_pending(*signal)
+            )
+        })
         .copied()
 }
 
@@ -274,8 +278,7 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
         )
 }
 
-/// Returns the system's description of a signal that ended a program, for the shell to report,
-/// or `None` for SIGINT and SIGPIPE, which it doesn't report.
+/// Returns the system's description of a signal that ended a program, for the shell to report, or `None` for SIGINT and SIGPIPE, which it doesn't report.
 pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
     static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {

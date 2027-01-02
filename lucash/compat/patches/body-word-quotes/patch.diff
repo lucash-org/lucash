@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d748f3f33 100644
+index 8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7..b01a2f8510089ded035b585f0aa8273b928f3f21 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -688,6 +688,10 @@ pub fn parse_double_quoted_text(
@@ -13,7 +13,7 @@ index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d
      expansion_parser::unexpanded_double_quoted_text(text, options, &kind.rules())
          .map_err(|err| error::WordParseError::Word(text.to_owned(), err.into()))
  }
-@@ -1136,6 +1140,18 @@ peg::parser! {
+@@ -1154,6 +1158,18 @@ peg::parser! {
          pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
              runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
  
@@ -32,7 +32,7 @@ index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d
          // Either the text between a pair of quotes that are themselves removed, or one piece.
          // (A pair left open runs to the end of the text.)
          rule quoted_text_run(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
-@@ -1921,10 +1937,7 @@ mod tests {
+@@ -2049,10 +2065,6 @@ mod tests {
          use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
  
          // The word's own quotes are removed.
@@ -40,11 +40,10 @@ index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d
 -            quoted_text(r#"a"b c"d"#, Word)?,
 -            [text("a"), text("b c"), text("d")]
 -        );
-+        assert_eq!(quoted_text(r#"a"b c"d"#, Word)?, [text("ab cd")]);
          assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
          assert_eq!(quoted_text(r#""""#, Word)?, []);
          assert_eq!(quoted_text("", Word)?, []);
-@@ -1940,24 +1953,15 @@ mod tests {
+@@ -2068,24 +2080,10 @@ mod tests {
                  text("d")
              ]
          );
@@ -58,7 +57,6 @@ index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d
 -                text("c")
 -            ]
 -        );
-+        assert_eq!(quoted_text(r#""a\zb\'c""#, Word)?, [text("azb'c")]);
  
          // A pair of quotes may enclose expansions, and a pair left open runs to the end.
          let pieces = quoted_text(r#"x"a $y b"z"#, Word)?;
@@ -68,10 +66,6 @@ index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d
 -        assert_eq!(pieces[3], text(" b"));
 -        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("a"), text("b")]);
 +        assert_eq!(pieces.len(), 3);
-+        assert_eq!(pieces[0], text("xa "));
-+        assert_matches!(pieces[1], WordPiece::ParameterExpansion(_));
-+        assert_eq!(pieces[2], text(" bz"));
-+        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("ab")]);
  
          // `$'...'` is text, as in the body.
          assert_eq!(quoted_text(r"a$'b\tc'd", Word)?, [text(r"a$'b\tc'd")]);

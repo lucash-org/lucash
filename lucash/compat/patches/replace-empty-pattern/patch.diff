@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 03f26d3ab28113225a27965dc1e511aa1dea7ab5..4c2b3097971e5ac100d66a380d861c2634e61a67 100644
+index 3e11467179d974217e992a97039050d026c336f3..eafd024893d9269ad375dd4158a6f9d419872e6e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1981,6 +1981,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2006,6 +2006,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      .set_extended_globbing(self.parser_options.enable_extended_globbing)
                      .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
  
@@ -19,11 +19,11 @@ index 03f26d3ab28113225a27965dc1e511aa1dea7ab5..4c2b3097971e5ac100d66a380d861c26
                  let replacement = replacement.unwrap_or(String::new());
                  let expanded_replacement = self.expand_own_word(&replacement, context).await?;
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 30d5f280fa98355efa44f60554129bd1e98e65f8..f243081daa7af3536fa2618c5504ac0dccd0a4fd 100644
+index b6df4cb508d1e0162d721c8b04ec9fc941c0585a..fb5f45901c407ee953e810e2562914b101981339 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -579,7 +579,6 @@ cases:
-       echo "\${arr[*]//world/WORLD}: ${arr[*]//world/WORLD}"
+@@ -589,7 +589,6 @@ cases:
+       echo "${paths[@]////-}"
  
    - name: "Substring replacement with an empty pattern or an empty value"
 -    known_failure: true # an empty pattern matches nothing unless anchored, and an empty value is left alone; brush matches at every position and anchors in an empty value

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 61957a726e6d7f5955fcc461db1df1b19ec5655b..f5af8f27dc30a961ad1e897a055e8d71168024ed 100644
+index 8ec6f86be0df9e8bdab9602bb7d15318d24ffb86..09650707ada3d5c3d6bec4a5e7af654c33ab00e7 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1194,6 +1194,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1219,6 +1219,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  .filter(|pattern| !pattern.is_empty())
                  .map(str::to_owned)
                  .collect(),
@@ -11,7 +11,7 @@ index 61957a726e6d7f5955fcc461db1df1b19ec5655b..f5af8f27dc30a961ad1e897a055e8d71
  
          // On error (e.g. malformed pattern), default to NoGlob so the field
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index bb2ae2abefe636e67dd35493725ca686960c19cc..446fc14266bc4f030245ff2adc41164b8462d566 100644
+index 2cba2052df0e359990ee0255833ddc68f28ee591..6370893677652e08118a87e652f9673f2a4040f8 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
 @@ -1,7 +1,11 @@

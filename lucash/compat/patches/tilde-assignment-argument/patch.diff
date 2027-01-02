@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c..bee02ac1c3a5e847366a4cd986fc8daa9ca9e280 100644
+index 76a2e18f94e7a559eece3f9e3c715ab30cc0b677..b79659f20f9115409a0a6466f7b14e7afc62a14c 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -721,6 +721,43 @@ pub(crate) async fn full_expand_and_split_word(
+@@ -729,6 +729,43 @@ pub(crate) async fn full_expand_and_split_word(
      expander.full_expand_with_splitting(word_str.as_ref()).await
  }
  
@@ -46,7 +46,7 @@ index 6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c..bee02ac1c3a5e847366a4cd986fc8daa
  /// Apply tilde-expansion, parameter expansion, command substitution, and arithmetic expansion;
  /// then perform field splitting and pathname expansion on the result.
  ///
-@@ -1158,8 +1195,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1183,8 +1220,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;
@@ -63,10 +63,10 @@ index 6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c..bee02ac1c3a5e847366a4cd986fc8daa
  
          // Now expand pathnames if necessary. This also unquotes as a side effect.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 642466f2ebc29af03e3e390c8f003dea74e984db..b78ebd76440c7c75b8bbe549e753d80905580e0e 100644
+index faa9636c3567579b2fd267e47c91881d6cc7e416..4a2d1d28071d91f226b2cfcf95986f63e9ba88b9 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1370,10 +1370,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1367,10 +1367,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                              // This *looks* like an assignment, but it's really a string we should
                              // fully treat as a regular looking
                              // argument.

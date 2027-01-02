@@ -1,5 +1,4 @@
-//! The switch that adds the lucash builtins to each shell that
-//! [`crate::entry::run`] builds.
+//! The switch that adds the lucash builtins to each shell.
 
 use std::sync::{
     OnceLock,
@@ -12,22 +11,18 @@ pub use version::set_product_version;
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static ARGUMENT_FILTER: OnceLock<fn(Vec<String>) -> Vec<String>> = OnceLock::new();
 
-/// Adds the lucash builtins to each shell that [`crate::entry::run`] builds,
-/// and sets the hooks of the runtime: type checks and `${name@J}`.
+/// Adds the lucash builtins to each shell that [`crate::entry::run`] builds.
 pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
     lucash_runtime::set_hooks();
 }
 
-/// Sets the filter that takes the lucash options out of the command line
-/// before the brush parser reads it. Returns `false` if a filter was set
-/// before.
+/// Sets the filter that takes the lucash options out of the command line.
 pub fn set_argument_filter(filter: fn(Vec<String>) -> Vec<String>) -> bool {
     ARGUMENT_FILTER.set(filter).is_ok()
 }
 
-/// Returns the command line after the filter that
-/// [`set_argument_filter`] set.
+/// Returns the command line after the argument filter.
 pub(crate) fn arguments(arguments: Vec<String>) -> Vec<String> {
     match ARGUMENT_FILTER.get() {
         Some(filter) => filter(arguments),

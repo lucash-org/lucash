@@ -30,9 +30,19 @@ pub struct Each<'source> {
     rest: &'source str,
 }
 
-impl Each<'_> {
+impl<'source> Each<'source> {
+    /// Returns the loop variable name.
+    pub(crate) const fn name(&self) -> &'source str {
+        self.name
+    }
+
+    /// The parsed receiver expression, including a possible array chain.
+    pub(crate) fn receiver_expression(&self) -> Option<crate::expression::Expression> {
+        crate::expression::parse(self.receiver).ok()
+    }
+
     /// Returns the declared name at the start of the receiver.
-    pub const fn values(&self) -> &str {
+    pub const fn values(&self) -> &'source str {
         self.values
     }
 
@@ -68,10 +78,8 @@ impl Each<'_> {
     pub fn to_bash(&self) -> String {
         let opening = self.loop_opening();
         let body = match self.opener {
-            Opener::Brace => self
-                .rest
-                .trim_end()
-                .strip_suffix('}')
+            Opener::Brace => tokens::last_brace(self.rest)
+                .and_then(|end| self.rest.get(..end))
                 .map(|body| closed_body(body.trim())),
             Opener::Do => Some(self.rest.to_owned()),
         };

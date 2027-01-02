@@ -73,7 +73,7 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..7805d1d3e7ed6ff04941a85364db5985
              }
          } else {
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index e6e014ee43bafe9465740531953ee38fe34fca1d..418f9c280b354c6d73a8f7eb210076394eeed29d 100644
+index 3fe50c1a20ff9a6a7be79961cffecd13a8b157a3..e45aded1ccbb6680b786dbed366d53eecf58660e 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -164,6 +164,15 @@ fn send_signal(
@@ -157,10 +157,10 @@ index 064ee67818fca6636bbfa35ebf2237a64fb6af87..ea3d202f100fc11c038386a05f69869a
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 21f6a435add828671a0cb412b9a46c949d48b921..2f447017af4e1cff7ba4a45bb9408b64bf05258a 100644
+index 7d82e9895e424468bdb811f9fdb399ea6600030f..78eb04f3514b11708223626f9185383a04feaa59 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2702,12 +2702,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2710,12 +2710,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  Expansion::from(sys::process::id().to_string())
              }
              brush_parser::word::SpecialParameter::LastBackgroundProcessId => {
@@ -176,10 +176,10 @@ index 21f6a435add828671a0cb412b9a46c949d48b921..2f447017af4e1cff7ba4a45bb9408b64
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 7b039d55e3079093af1235ac33a37bb88ffc28ab..69b277f82e212b9b94c0bb0c12e90c4bcabac4a6 100644
+index 3e1eae493c1c805d3e9e5dad007ccf3657b53057..f82432d235e66566931cbf5fee41ebc3a2f7b6d7 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -370,7 +370,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -368,7 +368,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      });
  
@@ -188,7 +188,7 @@ index 7b039d55e3079093af1235ac33a37bb88ffc28ab..69b277f82e212b9b94c0bb0c12e90c4b
          [jobs::JobTask::Internal(join_handle)],
          ao_list.to_string(),
          jobs::JobState::Running,
-@@ -1044,12 +1044,12 @@ impl Execute for ast::CoprocessCommand {
+@@ -1042,12 +1042,12 @@ impl Execute for ast::CoprocessCommand {
              }
          });
  
@@ -477,10 +477,10 @@ index 23f9ea1fbaac91696da3c1f7dc45722a3f962b1d..18f823a1d1383da9dfe0e376758a13fe
        else
          echo "else"
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 157d0c05142ddba816a93ab951c90fdd26f0ede9..056ff281608fe60d529a162c230a1d436fe4fe0e 100644
+index 61b9f780f8c040558abf0967f1c75c68a1eb1cc6..828049759d64dd29fe270c970fd9b886b885053e 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -948,7 +948,6 @@ cases:
+@@ -1000,7 +1000,6 @@ cases:
        echo "rc=$? x=$x"
  
    - name: "Braced last background process ID"

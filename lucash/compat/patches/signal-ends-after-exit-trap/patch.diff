@@ -1,5 +1,5 @@
 diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
-index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852264eae42 100644
+index c93cd3c28c9c419b277da021b88565a0574c7152..ca3f0cbad55205c13ccc3558d29cece16ab02297 100644
 --- a/brush-core/Cargo.toml
 +++ b/brush-core/Cargo.toml
 @@ -60,6 +60,7 @@ tokio = { version = "1.52.3", features = [
@@ -11,10 +11,10 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 668fda3603c0ffd62fb78853a998d383fa34b20e..8d1bfe7795f8e1c728b11d85336614eb792a5b67 100644
+index 3e58bcad4d75f9dbb3a865e8e7dc9d4c377703ed..30fa922d318d159410620bd0e76e81fd936b3d2f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -493,8 +493,7 @@ impl Execute for ast::Pipeline {
+@@ -491,8 +491,7 @@ impl Execute for ast::Pipeline {
  
          // Wait for the processes. This also has a side effect of updating pipeline status.
          let (mut result, foreground_interrupted) =
@@ -24,7 +24,7 @@ index 668fda3603c0ffd62fb78853a998d383fa34b20e..8d1bfe7795f8e1c728b11d85336614eb
  
          if self.bang
              && matches!(
-@@ -654,6 +653,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -652,6 +651,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  
@@ -57,7 +57,7 @@ index 668fda3603c0ffd62fb78853a998d383fa34b20e..8d1bfe7795f8e1c728b11d85336614eb
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index b624c2de688522b7c832563c9720405fd1060ea3..d58c44d3bdb07a28e500e7c7a7c4c483871fce60 100644
+index faedd1ee0d113a61439cfd0073cf9fed7c3eac0a..ab3cf3cc2b042c8b0f5ac0cb60a51fcfe2f6da8c 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -295,7 +295,7 @@ index f3c3ef5f03bc61ffd23a1fb690cde1160e702a16..f0b9bd253ea90c028a833218e66b711f
                          crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
                  {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index c8d14de83560d74501b82b085aa97a1c5a48b2f8..81b556efbb5c264bdcb58ce881a2abf340dc7a1e 100644
+index 2472e435e8a06b873962e262f5f074559318b642..4248e4237f2c187d3dbf5e13b41586fbc0bd8b75 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,6 +434,7 @@ async fn instantiate_shell(

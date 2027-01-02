@@ -24,7 +24,7 @@ index 7805d1d3e7ed6ff04941a85364db5985660af9df..19144456c9753c15fdcf1deebc099bf2
                  context.shell.jobs_mut().remove_ended(id, exit_code);
              }
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index be9ab07f6c4f3a3caad3bc0acccb6998a5802972..7da2add121cb330f73ae658b3a835b329539254f 100644
+index 36428628752d38b33304c35bf79141121cf95268..8e5168d1228261a98e153691cfe80de7f47af843 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -156,7 +156,9 @@ fn send_signal(
@@ -65,10 +65,10 @@ index de0e50f58b220b6912b0083a96f328b510615836..e9c1f9ffffb3ce5de919304985936195
          }
          jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b1488f54b8adddc1e301382634c7a6a372334b8a..62fd439596b46f955b5c7cf00e7c5fc181d2f40c 100644
+index 05e2a88482d4d286f18f6d1d9fad2f465f61f649..93f72b32339618e65c3af1551b4c7ae6629d529f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -410,14 +410,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -408,14 +408,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          result
      });
  
@@ -89,7 +89,7 @@ index b1488f54b8adddc1e301382634c7a6a372334b8a..62fd439596b46f955b5c7cf00e7c5fc1
  }
  
  #[async_trait::async_trait]
-@@ -1203,7 +1202,7 @@ impl Execute for ast::CoprocessCommand {
+@@ -1201,7 +1200,7 @@ impl Execute for ast::CoprocessCommand {
              format!("coproc {name}"),
              jobs::JobState::Running,
          )
@@ -99,7 +99,7 @@ index b1488f54b8adddc1e301382634c7a6a372334b8a..62fd439596b46f955b5c7cf00e7c5fc1
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d692a2595d8 100644
+index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..cdf36193fe3cbb9a6d59e40c1a002e16872c8b98 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -26,8 +26,7 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
@@ -211,7 +211,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
              Ok(())
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
-@@ -764,20 +785,23 @@ impl Job {
+@@ -764,20 +785,22 @@ impl Job {
          Ok(())
      }
  
@@ -221,8 +221,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
 -    /// nothing.
 +    /// Sends a signal to a job of shell code, which has no process of its own. The job passes
 +    /// the signal to each program that it runs at the time. A signal that would end a process in
-+    /// the background ends a job that runs no program at the time; another signal does nothing
-+    /// to such a job.
++    /// the background ends a job that runs no program at the time; another signal does nothing to such a job.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
 -        let Some(abort) = &self.abort else {
 +        self.note_final_status()?;
@@ -244,7 +243,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
                  let _ = processes.ended_by.set(signal);
              }
              running.clone()
-@@ -785,7 +809,7 @@ impl Job {
+@@ -785,7 +808,7 @@ impl Job {
          for pid in &programs {
              let _ = sys::signal::kill_process(*pid, signal);
          }
@@ -253,12 +252,11 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
              abort.abort();
              let number = i32::try_from(signal).unwrap_or_default();
              self.killed = u8::try_from(128 + number).ok();
-@@ -793,6 +817,27 @@ impl Job {
+@@ -793,6 +816,26 @@ impl Job {
          Ok(())
      }
  
-+    /// Keeps the status of the job if its shell code ended since the last poll, for a later
-+    /// `wait` on its process ID.
++    /// Keeps the status of the job if its shell code ended since the last poll, for a later `wait` on its process ID.
 +    pub fn note_final_status(&mut self) -> Result<(), error::Error> {
 +        if self.final_status.is_none()
 +            && let Some(result) = self.poll_done()?

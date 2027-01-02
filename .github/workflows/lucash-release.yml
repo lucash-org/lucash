@@ -58,6 +58,8 @@ jobs:
     name: mark the release as the latest
 
     needs: [upload-binaries, upload-wasm]
+    outputs:
+      distribute: ${{ steps.mark.outputs.distribute }}
     permissions:
       contents: write # Marks the release as the latest one.
 
@@ -70,6 +72,7 @@ jobs:
 
     steps:
       - name: "Mark a complete and newer release as the latest"
+        id: mark
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -95,6 +98,36 @@ jobs:
             exit 0
           fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+          echo "distribute=true" >> "$GITHUB_OUTPUT"
+
+  distribute:
+    name: distribute verified Lucash release
+    needs: [mark-latest]
+    if: ${{ needs.mark-latest.outputs.distribute == 'true' && github.repository == 'lucash-org/lucash' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    permissions:
+      actions: write # Only dispatch and await the same-repository workflow.
+      checks: read # Read exact downstream workflow check summaries.
+    steps:
+      - name: Trigger and await the protected distribution workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_PROTECTED" != true ]; then
+            echo '::error::Protect Lucash release tags before enabling distribution.'
+            exit 1
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          run_id=$(jq -n --arg tag "$TAG" '{ref:"main",inputs:{tag:$tag,verify_only:"false"}}' |
+            gh api -H 'X-GitHub-Api-Version: 2026-03-10' --method POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/lucash-distribute.yml/dispatches" --input - \
+              --jq .workflow_run_id)
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 30 --exit-status
 
   rebuild-site:
     name: rebuild lucash.org
@@ -187,7 +220,7 @@ jobs:
           dry-run: ${{ github.event_name != 'release' && inputs.tag == '' }}
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag || 'dry-run' }}
           bin: lucash,lsc
-          package: lucash-shell,lsc
+          package: lucash,lsc
           archive: lucash-$target
           locked: true
           target: ${{ matrix.build.target }}
@@ -252,7 +285,7 @@ jobs:
           target: wasm32-wasip2
 
       - name: "Build lucash and lsc for WASI"
-        run: cargo build --locked --release --target wasm32-wasip2 -p lucash-shell --bin lucash -p lsc --bin lsc
+        run: cargo build --locked --release --target wasm32-wasip2 -p lucash --bin lucash -p lsc --bin lsc
 
       - name: "Pack the archive and its checksum"
         run: |

@@ -14,6 +14,7 @@ pub(crate) async fn expand_prompt(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
     spec: &str,
+    options: &expansion::ExpanderOptions,
 ) -> Result<String, error::Error> {
     // Parse the prompt spec into its pieces.
     let prompt_pieces = parse_prompt(spec)?;
@@ -46,7 +47,7 @@ pub(crate) async fn expand_prompt(
     }
 
     if expand {
-        match expansion::basic_expand_prompt_word(shell, params, &formatted_prompt).await {
+        match expansion::basic_expand_prompt_word(shell, params, &formatted_prompt, options).await {
             Ok(expanded) => formatted_prompt = expanded,
             // As in bash, a prompt that fails to expand (e.g., a bad substitution) is reported
             // and shown as it was before this expansion. It's done here, not in the callers,
@@ -206,8 +207,7 @@ fn format_current_working_directory(
 }
 
 /// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
-/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
-/// byte without its high bit.
+/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the byte without its high bit.
 fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
     ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()

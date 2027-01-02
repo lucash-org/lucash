@@ -1,13 +1,10 @@
-//! The `--version` line and the `help` line of a product that sets its own
-//! version, such as lucash.
+//! The `--version` line and the `help` line of a product.
 
 use std::sync::OnceLock;
 
 static PRODUCT_VERSION: OnceLock<(&'static str, &'static str)> = OnceLock::new();
 
-/// Sets the version and the homepage of the product, so that `--version`
-/// and `help` name the product of [`brush_core::set_product_name`] with its
-/// own version. Returns `false` if a version was set before.
+/// Sets the version and the homepage of the product.
 pub fn set_product_version(version: &'static str, homepage: &'static str) -> bool {
     PRODUCT_VERSION.set((version, homepage)).is_ok()
 }

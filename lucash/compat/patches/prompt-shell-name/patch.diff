@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
-index 0c419973266b827b5a168132d6f6c9beb0ea0d24..6b482f6771cfa25e9ab73f8df8a5f930175b1ea2 100644
+index e7e05d755096529f0b190262b767c050dc55eb92..c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c 100644
 --- a/brush-core/src/prompt.rs
 +++ b/brush-core/src/prompt.rs
-@@ -132,8 +132,8 @@ fn format_prompt_piece(
+@@ -133,8 +133,8 @@ fn format_prompt_piece(
              shell.jobs().jobs.len().to_string()
          }
          brush_parser::prompt::PromptPiece::ShellBaseName => {

@@ -213,3 +213,16 @@ fn typed_functions_lists_the_canonical_text_of_each_parameter_type() {
         }]
     );
 }
+
+#[test]
+fn a_signature_inside_a_heredoc_is_not_a_typed_function() {
+    let functions = crate::typed_functions(
+        ": <<'EOS'\nfunction f(cmd: block): boolean {\nEOS\nfunction f(cmd: string): boolean {\n  echo \"$cmd\"\n}\n",
+    );
+
+    let types: Vec<Vec<String>> = functions
+        .into_iter()
+        .map(|function| function.parameter_types)
+        .collect();
+    assert_eq!(types, [vec![String::from("string")]]);
+}

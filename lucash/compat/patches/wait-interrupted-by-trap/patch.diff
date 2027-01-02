@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/Cargo.toml b/brush-builtins/Cargo.toml
-index 0c151d9fab4106808c880e3765c445cb777e0b3c..7849205e87575ecfe0125d11a6a3335709a9e005 100644
+index f36c85600e25f4dc21e14e57015e9f191f81890f..545fe49b71ea1274b5afc034f40f11937ac02481 100644
 --- a/brush-builtins/Cargo.toml
 +++ b/brush-builtins/Cargo.toml
 @@ -141,7 +141,7 @@ winnow-args = { version = "0.6.7", default-features = false, features = ["derive
@@ -219,7 +219,7 @@ index 72cfe8004313152d2b62751d6da9ea54a69e02e6..10a522bd4181c2c5243c222f16838745
          Ok(result)
      }
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index a70d3852d5766233a1961118ccb6248a8bdd325b..56b6caf41ab3b6461a1ed237e69dc91ee81dda36 100644
+index 9e8f7de7ba695e0ec94ac8bd712bfd988a40d5d6..00a037fbeab514de2284bd11033062a0f6337056 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,31 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

@@ -139,6 +139,11 @@ pub(crate) fn is_caught(signal: Signal) -> bool {
     CAUGHT[index].load(Ordering::Acquire) && PENDING[index].load(Ordering::Acquire)
 }
 
+/// Returns whether the signal waits for a scope that caught it to take it.
+pub(crate) fn is_pending(signal: Signal) -> bool {
+    PENDING[signal_index(signal)].load(Ordering::Acquire)
+}
+
 /// Sets the action that the signal has outside each scope: `handler`, or for `None`, the
 /// action from before the first one set here. A scope in progress gets it when it ends.
 fn set_base(signal: Signal, handler: Option<SigHandler>) -> io::Result<()> {

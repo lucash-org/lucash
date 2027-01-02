@@ -5,12 +5,15 @@ use std::collections::BTreeSet;
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 
-use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS};
+use crate::{
+    Diagnostic, calls::Found, expansions, forms, scope::Scopes, strict::DECLARATION_COMMANDS, words,
+};
 
 /// The names whose type a strong rule needs to know.
 pub struct Names<'program> {
-    /// Each name that is only a number. Its expansion cannot split.
-    pub numbers: BTreeSet<&'program str>,
+    /// Each name that is only a number at a line. Its expansion cannot
+    /// split.
+    pub numbers: Scopes<'program>,
     /// Each `block` parameter. Its expansion can be a command name.
     pub blocks: BTreeSet<&'program str>,
 }
@@ -38,51 +41,102 @@ pub fn check(file: &str, found: &Found<'_>, names: &Names<'_>) -> Vec<Diagnostic
 
 fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec<Diagnostic> {
     let numbers = &names.numbers;
-    let mut errors: Vec<Diagnostic> = forbidden_command(file, command)
-        .into_iter()
-        .chain(dynamic_name(file, command, &names.blocks))
-        .chain(nameref(file, command))
-        .collect();
+    let mut errors: Vec<Diagnostic> =
+        crate::command_names::name_error(file, command, &names.blocks).map_or_else(
+            || {
+                forbidden_command(file, command)
+                    .into_iter()
+                    .chain(nameref(file, command))
+                    .collect()
+            },
+            |error| vec![error],
+        );
+    errors.extend(unplain_declaration_words(file, command));
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
     errors.extend(command_words(command).flat_map(|word| indirect_errors(file, word)));
     errors
-}
-
-/// Returns an error for a command name that comes from an expansion. The
-/// expansion of a `block` parameter alone is allowed: the runtime checked
-/// that it names a function.
-fn dynamic_name(
-    file: &str,
-    command: &SimpleCommand,
-    blocks: &BTreeSet<&str>,
-) -> Option<Diagnostic> {
-    let (name, _) = crate::words::invocation(command)?;
-    if !expansions::has_expansion(&name.value) || is_block(&name.value, blocks) {
-        return None;
-    }
-    let message = format!(
-        "the command name `{}` comes from an expansion; use a fixed name",
-        name.value
-    );
-    at_word(file, name, message)
 }
 
 /// Returns an error for `declare -n`, `local -n`, or `typeset -n`, also in a
 /// group of flags such as `-rn`. `export -n` removes the export flag, so it
 /// is allowed.
 fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let name = command.word_or_name.as_ref()?;
-    if !["declare", "local", "typeset"].contains(&name.value.as_str()) {
+    let (name, arguments) = words::invocation(command)?;
+    let keyword = words::literal(name);
+    if !["declare", "local", "typeset"].contains(&keyword.as_str()) {
         return None;
     }
-    let flags = command_words(command)
-        .skip(1)
-        .find(|word| word.value.starts_with('-') && word.value.contains('n'))?;
-    let message = format!(
-        "`{} {}` makes an indirect name; use a record",
-        name.value, flags.value
-    );
+    let (flags, text) = arguments
+        .map(|word| (word, words::literal(word)))
+        .find(|(_word, text)| text.starts_with('-') && text.contains('n'))?;
+    let message = format!("`{keyword} {text}` makes an indirect name; use a record");
     at_word(file, flags, message)
+}
+
+/// The bash commands whose words are options, names, and assignments.
+const PLAIN_COMMANDS: [&str; 5] = ["local", "declare", "typeset", "readonly", "export"];
+
+/// Returns an error for each word of a declaration command that is not a
+/// plain option, a plain name, or an assignment to a plain name. Bash
+/// expands the other words before the command reads them, so
+/// `declare -r "$flag" ref` or `local -r "count=a b"` can hide an option or
+/// a name from the strong rules.
+fn unplain_declaration_words(file: &str, command: &SimpleCommand) -> Vec<Diagnostic> {
+    let Some((name, items)) = words::invocation_items(command) else {
+        return Vec::new();
+    };
+    let keyword = words::literal(name);
+    if !PLAIN_COMMANDS.contains(&keyword.as_str()) {
+        return Vec::new();
+    }
+    items
+        .into_iter()
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word) => Some(word),
+            CommandPrefixOrSuffixItem::AssignmentWord(..)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+        .filter(|word| !is_plain_declaration_word(&word.value))
+        .filter_map(|word| {
+            let message = format!(
+                "`{}` is not a plain option or name of `{keyword}`; write it without quotes, expansions, or patterns",
+                word.value
+            );
+            at_word(file, word, message)
+        })
+        .collect()
+}
+
+/// Returns `true` for `--`, a group of letter options such as `-rx` or
+/// `+x`, a variable name, or an assignment to a variable name.
+fn is_plain_declaration_word(text: &str) -> bool {
+    if text == "--" || is_assignment(text) {
+        return true;
+    }
+    if let Some(flags) = text.strip_prefix(['-', '+']) {
+        return !flags.is_empty() && flags.chars().all(|letter| letter.is_ascii_alphabetic());
+    }
+    is_name(text)
+}
+
+fn is_name(text: &str) -> bool {
+    text.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && text
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+}
+
+/// Returns `true` if a word starts with a variable name and `=` or `+=`,
+/// such as `tab=$'\t'`. A word with `[` before `=` is not one: bash can
+/// read `count[=]` as an array name.
+fn is_assignment(text: &str) -> bool {
+    let Some((target, _value)) = text.split_once('=') else {
+        return false;
+    };
+    is_name(target.strip_suffix('+').unwrap_or(target))
 }
 
 /// Returns `true` if a word is only the expansion of a block parameter:
@@ -130,11 +184,12 @@ pub fn indirect_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
 }
 
 fn forbidden_command(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let (name, _) = crate::words::invocation(command)?;
-    let message = match name.value.as_str() {
+    let (name, _) = words::invocation(command)?;
+    let message = match words::literal(name).as_str() {
         "eval" => "`eval` is not allowed in a strong file",
         "source" => "`source` is not allowed in a strong file; use import",
         "." => "`.` is not allowed in a strong file; use import",
+        "alias" => "`alias` is not allowed in a strong file; use a function",
         _ => return None,
     };
     at_word(file, name, message.to_owned())
@@ -157,8 +212,8 @@ fn split_positions(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
 }
 
 /// Returns an error for each expansion in a word that can split.
-pub fn split_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
-    expansions::splitting(&word.value, numbers)
+pub fn split_errors(file: &str, word: &Word, numbers: &Scopes<'_>) -> Vec<Diagnostic> {
+    expansions::splitting(&word.value, &numbers.numbers_at(offset_of(word)))
         .into_iter()
         .filter_map(|text| {
             let message = format!("`{text}` can split into words; put it in double quotes");
@@ -171,4 +226,21 @@ pub fn split_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Di
 pub fn at_word(file: &str, word: &Word, message: String) -> Option<Diagnostic> {
     let start = &word.loc.as_ref()?.start;
     Some(Diagnostic::at(file, start.line, start.column, message))
+}
+
+#[cfg(test)]
+#[path = "strong_names_tests.rs"]
+mod names_tests;
+
+#[cfg(test)]
+#[path = "scope_tests.rs"]
+mod scope_tests;
+
+#[cfg(test)]
+#[path = "strong_static_tests.rs"]
+mod static_tests;
+
+/// Returns the byte offset of the start of a word.
+pub fn offset_of(word: &Word) -> Option<usize> {
+    word.loc.as_ref().map(|span| span.start.byte_offset)
 }

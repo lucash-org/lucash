@@ -1,0 +1,5 @@
+name: "Compat patch main-ci-packaging-support"
+cases:
+  - name: "The workspace keeps building with the packaged crate names"
+    stdin: |
+      echo packaged

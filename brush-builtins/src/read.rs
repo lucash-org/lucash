@@ -223,12 +223,11 @@ async fn assign_input_to_variables(
     if let Some(array_variable) = array_variable {
         check_name(array_variable)?;
         let literal_fields = build_array_fields(input_line, ifs, skip_ifs_splitting);
-        shell.env_mut().update_or_add(
+        shell.assign_env_var(
             array_variable,
+            None,
             variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(literal_fields)),
-            |_| Ok(()),
-            env::EnvironmentLookup::Anywhere,
-            env::EnvironmentScope::Global,
+            env::AssignmentOptions::default(),
         )?;
     } else if !variable_names.is_empty() {
         assign_to_named_variables(
@@ -241,12 +240,11 @@ async fn assign_input_to_variables(
         )
         .await?;
     } else {
-        shell.env_mut().update_or_add(
+        shell.assign_env_var(
             "REPLY",
+            None,
             variables::ShellValueLiteral::Scalar(input_line.unwrap_or_default().to_owned()),
-            |_| Ok(()),
-            env::EnvironmentLookup::Anywhere,
-            env::EnvironmentScope::Global,
+            env::AssignmentOptions::default(),
         )?;
     }
     Ok(())
@@ -282,12 +280,11 @@ async fn assign_to_named_variables(
         };
 
         let name = assigned_name(shell, params, name).await?;
-        shell.env_mut().update_or_add(
+        shell.assign_env_var(
             &name,
+            None,
             variables::ShellValueLiteral::Scalar(value),
-            |_| Ok(()),
-            env::EnvironmentLookup::Anywhere,
-            env::EnvironmentScope::Global,
+            env::AssignmentOptions::default(),
         )?;
 
         if is_last {
@@ -299,8 +296,7 @@ async fn assign_to_named_variables(
 
 /// Returns the name that `read` assigns for `name`: for an array element, named directly or by
 /// a name reference, that element with its subscript expanded, and evaluated for an indexed
-/// array, as an assignment does, in the order of the assignments. A subscript that fails to
-/// evaluate abandons the line, as in bash.
+/// array, as an assignment does, in the order of the assignments. A subscript that fails to evaluate abandons the line, as in bash.
 async fn assigned_name(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
     params: &brush_core::ExecutionParameters,

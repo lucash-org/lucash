@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f43464c4c9b4dd044f165ae546cbe61ac5bc5ee4..dc1eef75b9779a124daeafae845b084068c15156 100644
+index c4326dbb0d782724c961a361ab626c7e31585a5c..dd37b4afa5e8e16071e2283b029410044935c743 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -314,10 +314,9 @@ impl DeclareCommand {
+@@ -328,10 +328,9 @@ impl DeclareCommand {
          declaration: &brush_core::CommandArg,
          verb: DeclareVerb,
      ) -> Result<bool, brush_core::Error> {

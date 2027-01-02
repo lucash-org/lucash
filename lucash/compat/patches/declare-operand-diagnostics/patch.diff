@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index e5f90dc72b364d1d0ee5bb54090d5942f25efd8d..f15a6e8ce8098357a04cb3be1016c987c66caee6 100644
+index 971dca801d617aae67281405176d5591f58b1c82..8b8a5c58508935cd8585f41b7711008aef61240d 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -140,7 +140,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
@@ -29,11 +29,27 @@ index e5f90dc72b364d1d0ee5bb54090d5942f25efd8d..f15a6e8ce8098357a04cb3be1016c987
                          result = ExecutionResult::general_error();
                      }
                  }
-@@ -1084,3 +1088,44 @@ fn assign(
-         (_, value) => var.assign(value, append),
+@@ -293,14 +297,14 @@ impl DeclareCommand {
+         true
+     }
+ 
+-    const fn declaration_lookup_policy(
++    fn declaration_lookup_policy(
+         &self,
+         create_var_local: bool,
+         has_assigned_index: bool,
+     ) -> EnvironmentLookup {
+         if create_var_local {
+             EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
+-        } else if self.create_global && !has_assigned_index {
++        } else if given(&self.create_global) && !has_assigned_index {
+             EnvironmentLookup::OnlyInGlobal
+         } else {
+             EnvironmentLookup::Anywhere
+@@ -1124,3 +1128,43 @@ impl DeclareCommand {
+         Ok(())
      }
  }
-+
 +/// Reports the failure of an operand as bash does, naming the builtin and the variable, and
 +/// returns whether the operand succeeded. Other errors stay errors, and so does each error of
 +/// `readonly` in POSIX mode, where a special builtin's error is fatal.
@@ -75,10 +91,10 @@ index e5f90dc72b364d1d0ee5bb54090d5942f25efd8d..f15a6e8ce8098357a04cb3be1016c987
 +    Ok(false)
 +}
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index fb83aff7ec65a2dcf82bec79ca235dccfd084daa..ce9c2ea974d1f447f943b53b789ffaf7939cf712 100644
+index 1ff40c27cfbc7fd49202aaaafac5b0e90ee8e743..93ebce9499a5dad67faf9245ff82f74dc85ff9f8 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -214,7 +214,6 @@ cases:
+@@ -227,7 +227,6 @@ cases:
        declare -p BASH_ALIASES
  
    - name: "declare reports a failing operand and goes on"

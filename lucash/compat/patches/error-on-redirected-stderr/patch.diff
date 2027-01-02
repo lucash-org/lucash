@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
-index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e847f2a7f6 100644
+index 042d963887ddaa70533f6dd784cf9e2b32c95d64..9e818a1f7c748229b648b9a3ab431a0ab0d6cfdd 100644
 --- a/brush-builtins/src/loop_count.rs
 +++ b/brush-builtins/src/loop_count.rs
 @@ -69,7 +69,8 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
@@ -113,10 +113,10 @@ index db008ddd969c23c52bbbc2394c4de1078fa0a48c..eeb2c56ed8ad20850ecc9c62e846a743
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 41ea5cce9d0d2ccc7601ef2b9eb324ae4ca94833..96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921 100644
+index 4d741a07a520be757df688ad2351c5f8198a8e76..1f64154601ea3e2d55efb1c6babf1d135bf80fd4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -939,7 +939,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -937,7 +937,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {
@@ -131,24 +131,24 @@ index 41ea5cce9d0d2ccc7601ef2b9eb324ae4ca94833..96bcfe31b1bb394695e57b2c7aaed4e2
                  }
              }
 diff --git a/brush-shell/src/error_formatter.rs b/brush-shell/src/error_formatter.rs
-index 7142fe6b1d78b48c9d5e6876c065bae52c14e562..fb809da403c7d69e5cd4c26370b42cbdc88b9bd0 100644
+index 1624a54c64197eb248bf708bcf5dfeb199c103bc..23e17b119bd832d9cd6ffbdcb2cedb183bbef25e 100644
 --- a/brush-shell/src/error_formatter.rs
 +++ b/brush-shell/src/error_formatter.rs
-@@ -9,6 +9,9 @@ impl brush_core::extensions::ErrorFormatter for Formatter {
+@@ -24,6 +24,9 @@ impl brush_core::extensions::ErrorFormatter for Formatter {
          err: &brush_core::error::Error,
-         _shell: &brush_core::Shell<impl brush_core::ShellExtensions>,
+         shell: &brush_core::Shell<impl brush_core::ShellExtensions>,
      ) -> String {
 +        if err.is_reported() {
 +            return String::new();
 +        }
-         let prefix = if self.use_color {
+         let prefix = if self.paints(shell) {
              color_print::cstr!("<red>error:</red> ")
          } else {
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 0efe912e1bb6ccd9515838ccfb63fbda353d09f9..50db906b26276145ae5bc1d6172aea410b7ac123 100644
+index 9cd799afa3c1c477a38ef13d046bc177780d664a..3879ae344bc4fc83bbee2931c09155996e37e48d 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -448,7 +448,6 @@ cases:
+@@ -458,7 +458,6 @@ cases:
        [[ $out == *$'\e'* ]] && echo "builtin error: colored" || echo "builtin error: plain"
  
    - name: "Expansion error in a redirected group"

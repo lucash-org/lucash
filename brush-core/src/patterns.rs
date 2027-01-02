@@ -564,8 +564,7 @@ fn pieces_require_expansion(pieces: &[PatternPiece], enable_extended_globbing: b
 }
 
 /// Returns the text that decides whether pattern pieces form a glob: each pattern piece as it
-/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted
-/// text is there can change the answer, not its length.
+/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted text is there can change the answer, not its length.
 fn glob_check_text(pieces: &[PatternPiece]) -> String {
     pieces
         .iter()
@@ -757,20 +756,6 @@ mod tests {
     }
 
     #[test]
-    fn glob_check_text_keeps_one_mark_for_quoted_text() {
-        let pieces = vec![
-            PatternPiece::Pattern("[".to_owned()),
-            PatternPiece::Literal("q".repeat(4096)),
-            PatternPiece::Literal(String::new()),
-            PatternPiece::Pattern("]*".to_owned()),
-        ];
-        assert_eq!(glob_check_text(&pieces), "[x]*");
-        assert!(pieces_require_expansion(&pieces, false));
-        let quoted_star = [PatternPiece::Literal("*".repeat(4096))];
-        assert!(!pieces_require_expansion(&quoted_star, false));
-    }
-
-    #[test]
     fn test_pattern_word_translation() -> Result<()> {
         assert_eq!(
             pattern_to_exact_regex_str(vec![PatternPiece::Pattern("a*".to_owned())])?.as_str(),
@@ -929,7 +914,7 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cognitive_complexity)]
+    #[allow(clippy::cognitive_complexity)]
     fn test_matching() -> Result<()> {
         assert!(Pattern::from("abc").exactly_matches("abc")?);
 

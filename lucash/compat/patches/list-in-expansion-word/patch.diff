@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913f3b15693 100644
+index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc8213d474081 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -132,6 +132,9 @@ struct WordContext {
+@@ -131,6 +131,9 @@ struct WordContext {
      /// `$'...'` in the word of a double-quoted `${param:-word}` is text, even in a word
      /// of its own.
      within_body: bool,
@@ -12,7 +12,7 @@ index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913
  }
  
  impl WordContext {
-@@ -143,6 +146,7 @@ impl WordContext {
+@@ -142,6 +145,7 @@ impl WordContext {
              starts_word: true,
              tilde_after_colon: false,
              within_body: false,
@@ -20,7 +20,7 @@ index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913
          }
      }
  
-@@ -1137,7 +1141,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1162,7 +1166,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  self.expand_double_quoted_pieces(pieces, context).await?
              }
              // An unquoted word: its quotes quote and are removed.
@@ -35,7 +35,7 @@ index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913
          };
  
          // The word becomes part of the parameter expansion's result, which bash
-@@ -1303,7 +1313,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1328,7 +1338,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  ))
              }
              brush_parser::word::WordPiece::ParameterExpansion(p) => {
@@ -45,7 +45,7 @@ index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913
              }
              brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
              | brush_parser::word::WordPiece::CommandSubstitution(s) => {
-@@ -1358,6 +1369,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1383,6 +1394,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(expansion)
      }
  
@@ -71,10 +71,10 @@ index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913
          &self,
          tilde_expr: &brush_parser::word::TildeExpr,
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index abb6a56ca444f43821007d998bedc09ccd16460b..517e2de579e7e1a71e6d0e2190c44dad2c75d396 100644
+index 91be932fd780474bb948cd6833608cbfd8b0ebb3..4875756027f53da09e095d9383b6e5057ff42745 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -1052,7 +1052,6 @@ cases:
+@@ -1104,7 +1104,6 @@ cases:
        ( : ${u:?} ) 2>&1 | sed 's/^.*: //'
  
    - name: "Unquoted $@ in a parameter expansion word with IFS lacking a space"

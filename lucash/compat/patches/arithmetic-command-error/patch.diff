@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1de550314 100644
+index 429986796e4dc75c3d3c1c58d245318810a1e374..c10ed3d4f0947818cb3b0a4bf62fd0638b56536d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1160,7 +1160,10 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1157,7 +1157,10 @@ impl Execute for ast::ArithmeticCommand {
          let _ = shell
              .before_command(commands::arithmetic_text(self), params)
              .await;
@@ -14,7 +14,7 @@ index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1
          let result = if value != 0 {
              ExecutionResult::success()
          } else {
-@@ -1173,6 +1176,22 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1170,6 +1173,22 @@ impl Execute for ast::ArithmeticCommand {
      }
  }
  
@@ -37,7 +37,7 @@ index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1
  #[async_trait::async_trait]
  impl Execute for ast::ArithmeticForClauseCommand {
      async fn execute(
-@@ -1185,8 +1204,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1182,8 +1201,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
          let _ = shell
              .before_command(part_text(self.initializer.as_ref()), params)
              .await;
@@ -50,7 +50,7 @@ index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1
          }
  
          let mut shell = shell.enter_loop();
-@@ -1196,10 +1217,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1193,10 +1214,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  .await;
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
@@ -67,7 +67,7 @@ index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1
                  }
              }
  
-@@ -1219,8 +1242,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1216,8 +1239,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
              let _ = shell
                  .before_command(part_text(self.updater.as_ref()), params)
                  .await;
@@ -81,10 +81,10 @@ index fd09c62d3f788f88670ca8a535eb37d507fd534d..b435e44682efec23a566c661468e67e1
          }
  
 diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
-index 1f125b268b681dce64462a46ec3221e20f6c3f0a..d2286bfe8c2fc776426acd22b66f9c0ca9cfc79d 100644
+index f45aa0c86895539eaef5f8ab59355ce52f89e661..3795dfb3c841a89aa504427dd69ba415fe9b412b 100644
 --- a/brush-shell/tests/cases/compat/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/arithmetic.yaml
-@@ -511,7 +511,6 @@ cases:
+@@ -526,7 +526,6 @@ cases:
        echo end
  
    - name: "The list goes on after an arithmetic command fails to parse"
@@ -93,7 +93,7 @@ index 1f125b268b681dce64462a46ec3221e20f6c3f0a..d2286bfe8c2fc776426acd22b66f9c0c
      stdin: |
        (( 1 + )) || echo "or-ran"
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
-index 84305f8b10017c79a68cb0107be94b398f9fbfa1..409cf6a70db2419758f9d8196a44ce20345d5178 100644
+index c3f3fbba8f1177cb28e37421b9d4ef626f83691e..1cdbf98a812ad97521b2038bdb3492a0c1caab08 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 @@ -34,7 +34,6 @@ cases:

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
-index 87ba31d821d828a195e5d0685cf77c9e4706bcd8..2a08feaa6b6e20724fd739ec245b632d228ab7d7 100644
+index dd732ad512159d79284be2a4270743095a41d9ea..18079b31872c19cb2c3caec563ba7310daf2a0b5 100644
 --- a/brush-builtins/src/loop_count.rs
 +++ b/brush-builtins/src/loop_count.rs
 @@ -60,7 +60,12 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
@@ -17,10 +17,10 @@ index 87ba31d821d828a195e5d0685cf77c9e4706bcd8..2a08feaa6b6e20724fd739ec245b632d
      if operands.len() > 1 {
          writeln!(context.stderr(), "{name}: too many arguments")?;
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-index 14d0f572425197749b5cf1c47d75e674fd7b745e..2f54bef1d08f80841b97650775898e8894bedf6e 100644
+index a2fae39de799253ff9e23520d9972e5e2c8e821e..b7bc178b51da94771f996d457bc8de9bdbf287e1 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-@@ -194,7 +194,6 @@ cases:
+@@ -259,7 +259,6 @@ cases:
        echo "final: target=$target"
  
    - name: "continue with a non-numeric argument aborts the script"

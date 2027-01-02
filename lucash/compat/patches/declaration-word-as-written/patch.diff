@@ -19,10 +19,10 @@ index bf43e0b28f7bae85fbb8301de820a5260bd58101..f78a4b97a75239f0a6ea7fae8d8ff3d9
  impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BuiltinCommand {
      type Error = brush_core::Error;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ae0227c4d9d02ba3835a33a92cbd5f9f31d22b66..41ea5cce9d0d2ccc7601ef2b9eb324ae4ca94833 100644
+index b156f4e04a04c85442c449d19129a24c9c1455f5..4d741a07a520be757df688ad2351c5f8198a8e76 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1524,6 +1524,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1521,6 +1521,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          let mut assignments = vec![];
          let mut args: Vec<CommandArg> = vec![];
          let mut command_takes_assignments = false;
@@ -30,7 +30,7 @@ index ae0227c4d9d02ba3835a33a92cbd5f9f31d22b66..41ea5cce9d0d2ccc7601ef2b9eb324ae
  
          // Capture the status change count before expansion, so we can detect
          // if expansion (e.g., command substitution) set an exit status.
-@@ -1620,26 +1621,27 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1617,26 +1618,27 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
  
                                  next_args = alias_pieces;
                              }
@@ -108,10 +108,10 @@ index 29628609010fe57f1a53e9cb44d8c3828f02c779..933eb7a98748137980fbe8dbb6502805
        set -o posix
        v="x y"
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index e05fcf1705c2515cae382a9976a1883fbf43f551..4af89d8a738e4d52a6cdea38afd562e5266b262b 100644
+index a44d34117f104b79732dfb65f25e537dd5824acb..8790703550ca2b3cc8075956949ddf752cccc0a9 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1336,7 +1336,6 @@ cases:
+@@ -1382,7 +1382,6 @@ cases:
        declare -p x y
  
    - name: "Declaration expansion depends on the command name as written"
@@ -119,7 +119,7 @@ index e05fcf1705c2515cae382a9976a1883fbf43f551..4af89d8a738e4d52a6cdea38afd562e5
      stdin: |
        v="a b"
        declare x=$v; declare -p x
-@@ -1356,7 +1355,6 @@ cases:
+@@ -1402,7 +1401,6 @@ cases:
        declare -p m
  
    - name: "A command word that expands to nothing doesn't make the next word a declaration utility"

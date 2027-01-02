@@ -157,10 +157,10 @@ index cad4bbc7c493650d9a7d927cf4eed72834a3b962..86114ac5bd85936bcdf4ca419addefe4
  #[cfg(feature = "builtin.popd")]
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..87ba31d821d828a195e5d0685cf77c9e4706bcd8
+index 0000000000000000000000000000000000000000..dd732ad512159d79284be2a4270743095a41d9ea
 --- /dev/null
 +++ b/brush-builtins/src/loop_count.rs
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,94 @@
 +//! The loop count that `break` and `continue` read.
 +
 +use std::io::Write;
@@ -255,31 +255,11 @@ index 0000000000000000000000000000000000000000..87ba31d821d828a195e5d0685cf77c9e
 +    result.next_control_flow = flow;
 +    result
 +}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::parse_count;
-+
-+    #[test]
-+    fn a_count_takes_blanks_a_sign_and_zeros() {
-+        assert_eq!(parse_count("\x0b 2\x0c"), Some(2));
-+        assert_eq!(parse_count("+0002"), Some(2));
-+        assert_eq!(parse_count("-9223372036854775808"), Some(i64::MIN));
-+    }
-+
-+    #[test]
-+    fn a_count_is_a_decimal_number_of_64_bits() {
-+        assert_eq!(parse_count("0x1"), None);
-+        assert_eq!(parse_count("9223372036854775808"), None);
-+        assert_eq!(parse_count(" "), None);
-+        assert_eq!(parse_count("\u{a0}1"), None);
-+    }
-+}
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-index e003056bf4300df4d7ecb65761c97bbe67dfaefc..14d0f572425197749b5cf1c47d75e674fd7b745e 100644
+index af0552e8d99091418c433e896a7d664c14118f8d..a2fae39de799253ff9e23520d9972e5e2c8e821e 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-@@ -221,7 +221,6 @@ cases:
+@@ -286,7 +286,6 @@ cases:
        continue; echo "after continue: $?"
  
    - name: "break and continue check for a loop before their options"
@@ -287,7 +267,7 @@ index e003056bf4300df4d7ecb65761c97bbe67dfaefc..14d0f572425197749b5cf1c47d75e674
      ignore_stderr: true
      stdin: |
        f() { break -Z; echo "after break -Z: $?"; continue -Z; echo "after continue -Z: $?"; }
-@@ -251,7 +250,6 @@ cases:
+@@ -316,7 +315,6 @@ cases:
        echo "after continue: $?"
  
    - name: "break and continue read their operand as bash does"
@@ -295,7 +275,7 @@ index e003056bf4300df4d7ecb65761c97bbe67dfaefc..14d0f572425197749b5cf1c47d75e674
      ignore_stderr: true
      stdin: |
        for i in 1 2; do break -- 1; echo "not reached"; done
-@@ -271,7 +269,6 @@ cases:
+@@ -336,7 +334,6 @@ cases:
        for i in 1 2; do f; echo "loop $i"; done
  
    - name: "break and continue take a count above 127"

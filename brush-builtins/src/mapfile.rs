@@ -127,16 +127,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             }
         }
 
-        if origin.is_none() {
-            let empty = variables::ShellValueLiteral::from(Vec::<String>::new());
-            context.shell.env_mut().update_or_add(
-                &self.array_var_name,
-                empty,
-                |_| Ok(()),
-                env::EnvironmentLookup::Anywhere,
-                env::EnvironmentScope::Global,
-            )?;
-        }
+        let empty = variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(vec![]));
+        context.shell.assign_env_var(
+            &self.array_var_name,
+            None,
+            empty,
+            env::AssignmentOptions::builder()
+                .append(origin.is_some())
+                .build(),
+        )?;
         let quantum = u64::from(quantum.unwrap_or(5000));
         let max_count = u64::from(max_count.unwrap_or(0));
         for done in 1_u64.. {
@@ -159,13 +158,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                     return Ok(result);
                 }
             }
-            context.shell.env_mut().update_or_add_array_element(
+            let index = index.to_string();
+            context.shell.assign_env_var(
                 &self.array_var_name,
-                index.to_string(),
-                value,
-                |_| Ok(()),
-                env::EnvironmentLookup::Anywhere,
-                env::EnvironmentScope::Global,
+                Some(&index),
+                variables::ShellValueLiteral::Scalar(value),
+                env::AssignmentOptions::default(),
             )?;
         }
 
@@ -175,13 +173,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
 
 impl MapFileCommand {
     /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
-    /// at a time, so that a callback can read the input that follows the line, and a callback
-    /// runs with the terminal in its usual mode.
+    /// at a time, so that a callback can read the input that follows the line, and a callback runs with the terminal in its usual mode.
     async fn next_line(
         &self,
         input_file: &mut brush_core::openfiles::OpenFile,
     ) -> Result<Option<String>, brush_core::Error> {
-        let _term_mode = setup_terminal_settings(input_file)?;
+        let term_mode = setup_terminal_settings(input_file)?;
         let delimiter = match &self.delimiter {
             Some(d) if d.is_empty() => b'\0',
             Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
@@ -191,9 +188,10 @@ impl MapFileCommand {
         let mut buf = [0u8; 1];
         loop {
             match input_file.read(&mut buf) {
-                Ok(0) => break,                                         // End of input
-                Ok(1) if buf[0] == b'\x03' => break,                    // Ctrl+C
-                Ok(1) if buf[0] == b'\x04' && line.is_empty() => break, // Ctrl+D
+                Ok(0) => break, // End of input
+                // Ctrl+C and Ctrl+D are keystrokes only on a terminal; in a pipe or a file these bytes are data.
+                Ok(1) if term_mode.is_some() && buf[0] == b'\x03' => break,
+                Ok(1) if term_mode.is_some() && buf[0] == b'\x04' && line.is_empty() => break,
                 Ok(1) => {
                     line.push(buf[0]);
                     if buf[0] == delimiter {
@@ -220,6 +218,11 @@ impl MapFileCommand {
 fn setup_terminal_settings(
     file: &brush_core::openfiles::OpenFile,
 ) -> Result<Option<brush_core::terminal::AutoModeGuard>, brush_core::Error> {
+    // The terminal settings stubs can create a guard for any file.
+    if !file.is_terminal() {
+        return Ok(None);
+    }
+
     let mode = brush_core::terminal::AutoModeGuard::new(file.to_owned()).ok();
     if let Some(mode) = &mode {
         let config = brush_core::terminal::Settings::builder()

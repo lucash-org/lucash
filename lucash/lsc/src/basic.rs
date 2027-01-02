@@ -71,7 +71,12 @@ fn expression_errors(
     context: &TypeContext,
 ) -> Vec<Diagnostic> {
     let regions = narrowing::regions(script.source);
-    let mut diagnostics = expression_types::errors(script.name, found, &context.aliases, &regions);
+    let mut diagnostics = expression_types::errors(
+        (script.name, script.source),
+        found,
+        &context.aliases,
+        &regions,
+    );
     diagnostics.extend(crate::missing_members::errors(
         script, found, context, &regions,
     ));

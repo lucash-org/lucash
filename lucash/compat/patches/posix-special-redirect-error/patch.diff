@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b6f0b738e280ba834a21ab2ef571ff1bd588c426..38223a20f56cdbcf299f9b7218c9f14509c91053 100644
+index 6c6f89982aebe9badfdf361b464392ad1b39a049..55bf97023608e93c0f325d7d055aea7db1677cb2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1344,6 +1344,16 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1341,6 +1341,16 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  CommandPrefixOrSuffixItem::IoRedirect(redirect) => {
                      if let Err(e) = setup_redirect(&mut context.shell, &mut params, redirect).await
                      {
@@ -20,10 +20,10 @@ index b6f0b738e280ba834a21ab2ef571ff1bd588c426..38223a20f56cdbcf299f9b7218c9f145
                          return Ok(ExecutionResult::general_error().into());
                      }
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 4ed52ec649505a712d941799164ed6f5bdd4bbe8..0efe912e1bb6ccd9515838ccfb63fbda353d09f9 100644
+index da64964dcaaaa35d5eb3c3bbf82f57272637db12..9cd799afa3c1c477a38ef13d046bc177780d664a 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -267,7 +267,6 @@ cases:
+@@ -277,7 +277,6 @@ cases:
        echo "after readonly assignment"
  
    - name: "A special builtin named by an expansion keeps its redirection error fatal in POSIX mode"
@@ -31,7 +31,7 @@ index 4ed52ec649505a712d941799164ed6f5bdd4bbe8..0efe912e1bb6ccd9515838ccfb63fbda
      ignore_stderr: true
      stdin: |
        set -o posix
-@@ -587,7 +586,6 @@ cases:
+@@ -597,7 +596,6 @@ cases:
        (shopt -s execfail; exec /nonexistent-command; echo "survived execfail: $?")
  
    - name: "A special builtin's redirection error is fatal in POSIX mode"

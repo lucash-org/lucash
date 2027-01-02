@@ -1,0 +1,258 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 08e83c20c06f7ff2866b211aba73c28440eef058..3a565e2197b1d7ec7541e2b9f667886d50f7e3ae 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -311,6 +311,8 @@ fn compose_env(
+             && let variables::ShellValue::String(value) = v.resolve_value(shell)
+         {
+             env.push((k.clone(), value));
++        } else if let Some(json) = crate::lucash::exported_json(shell, v) {
++            env.push((k.clone(), json));
+         }
+     }
+ 
+@@ -431,9 +433,9 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+         // Assuming we weren't requested not to do so, check if it's the name of
+         // a shell function.
+         if self.use_functions {
+-            if let Some(func_registration) =
+-                self.shell.funcs().get(self.command_name.as_str()).cloned()
+-            {
++            let function_name = crate::lucash::function_name(&self.shell, &self.command_name);
++            let function_name = function_name.as_deref().unwrap_or(&self.command_name);
++            if let Some(func_registration) = self.shell.funcs().get(function_name).cloned() {
+                 return self.execute_via_function(func_registration).await;
+             }
+         }
+@@ -760,6 +762,10 @@ pub(crate) fn execute_external_command(
+         request.args.join(" ")
+     );
+ 
++    if !new_pg && context.shell.options().interactive {
++        crate::terminal::survive_interrupts();
++    }
++
+     match context.shell.process_launcher().spawn(request) {
+         Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(
+             child.join_job(context.params.job_processes.as_ref()),
+@@ -901,6 +907,7 @@ pub(crate) async fn invoke_shell_function(
+     // direct mutation of the caller's `ExecutionParameters` open-file table, though the function
+     // may still change the shell's persistent open files via builtins (e.g. `exec`).
+     let result = body.execute(&mut shell, &context.params).await;
++    let result = crate::lucash::report_in_frame(&shell, &context.params, result);
+ 
+     // Leave the function: pop its frame and its local variables.
+     drop(shell);
+@@ -972,6 +979,9 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+ 
+     // Store the status.
+     shell.set_last_exit_status(cmd_result.exit_code.into());
++    if cmd_result.is_interrupted() {
++        return Err(ErrorKind::Interrupted.into());
++    }
+ 
+     // Note: $_ is naturally isolated from the parent because we cloned the
+     // shell to run the substitution.
+diff --git a/brush-core/src/lucash/interrupts.rs b/brush-core/src/lucash/interrupts.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5d059eec4b8e76fad921a37320cdde907757d27
+--- /dev/null
++++ b/brush-core/src/lucash/interrupts.rs
+@@ -0,0 +1,53 @@
++//! The end of a line at the prompt when Ctrl+C ends a program of the line.
++
++use crate::{
++    ExecutionControlFlow, ExecutionResult, Shell, error, extensions::ShellExtensions,
++    traps::TrapSignal,
++};
++
++/// Returns the result of a program that a signal ended.
++pub(crate) fn ended_by_signal(status: u8) -> ExecutionResult {
++    let mut result = ExecutionResult::new(status);
++    if status == 130 {
++        result.next_control_flow = ExecutionControlFlow::Interrupt;
++    }
++    result
++}
++
++/// Returns whether Ctrl+C ended a program of the result, and makes the flow of the result normal again.
++pub(crate) const fn take_interrupt(result: &mut ExecutionResult) -> bool {
++    let interrupted = result.is_interrupted();
++    if interrupted {
++        result.next_control_flow = ExecutionControlFlow::Normal;
++    }
++    interrupted
++}
++
++/// Ends the line after a pipeline with an interrupted program. A script goes on, and so does a shell with a trap for the signal.
++pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
++    let signal = "INT".parse::<TrapSignal>();
++    let trapped = signal
++        .as_ref()
++        .is_ok_and(|signal| shell.traps().handles(*signal));
++    if trapped || !shell.options().interactive {
++        return;
++    }
++    if let Ok(TrapSignal::Signal(native)) = signal {
++        let _ = crate::sys::signal::take_caught(native);
++    }
++    *shell.last_pipeline_statuses_mut() = vec![130];
++    *result = ended_by_signal(130);
++}
++
++/// Returns the flow that leaves a subshell: only the end of the line does.
++pub(crate) fn subshell_flow(
++    result: &Result<ExecutionResult, error::Error>,
++) -> ExecutionControlFlow {
++    match result {
++        Ok(result) if result.is_interrupted() => ExecutionControlFlow::Interrupt,
++        Err(error) if matches!(error.kind(), error::ErrorKind::Interrupted) => {
++            ExecutionControlFlow::Interrupt
++        }
++        _ => ExecutionControlFlow::Normal,
++    }
++}
+diff --git a/brush-core/src/results.rs b/brush-core/src/results.rs
+index b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745..e8cdff9bc0dca5b586eac86f44f36d1b505af2a8 100644
+--- a/brush-core/src/results.rs
++++ b/brush-core/src/results.rs
+@@ -86,10 +86,17 @@ impl ExecutionResult {
+     pub const fn is_return_or_exit(&self) -> bool {
+         matches!(
+             self.next_control_flow,
+-            ExecutionControlFlow::ReturnFromFunctionOrScript | ExecutionControlFlow::ExitShell
++            ExecutionControlFlow::ReturnFromFunctionOrScript
++                | ExecutionControlFlow::ExitShell
++                | ExecutionControlFlow::Interrupt
+         )
+     }
+ 
++    /// Returns whether Ctrl+C ended a program, so the line at the prompt ends.
++    pub const fn is_interrupted(&self) -> bool {
++        matches!(self.next_control_flow, ExecutionControlFlow::Interrupt)
++    }
++
+     /// Returns whether the execution result indicates an exit from the shell.
+     pub const fn is_exit(&self) -> bool {
+         matches!(self.next_control_flow, ExecutionControlFlow::ExitShell)
+@@ -125,7 +132,7 @@ impl From<std::process::Output> for ExecutionResult {
+         #[cfg(unix)] // ast-grep-ignore: platform-cfg-outside-sys
+         if let Some(signal) = output.status.signal() {
+             #[expect(clippy::cast_sign_loss)]
+-            return Self::new((signal & 0xFF) as u8 + 128);
++            return crate::lucash::interrupts::ended_by_signal((signal & 0xFF) as u8 + 128);
+         }
+ 
+         tracing::error!("unhandled process exit");
+@@ -224,6 +231,8 @@ pub enum ExecutionControlFlow {
+     ReturnFromFunctionOrScript,
+     /// Exit the shell.
+     ExitShell,
++    /// End the line at the prompt, because Ctrl+C ended a program.
++    Interrupt,
+ }
+ 
+ impl ExecutionControlFlow {
+diff --git a/brush-core/src/terminal.rs b/brush-core/src/terminal.rs
+index 55c1da524593ef4a310c08cb7af9ed363e2efef4..68676dedadf0ca107251cbe4d0a4d983abe80d69 100644
+--- a/brush-core/src/terminal.rs
++++ b/brush-core/src/terminal.rs
+@@ -1,7 +1,15 @@
+ //! Terminal control utilities.
+ 
++use futures::FutureExt;
++
+ use crate::{error, openfiles, sys};
+ 
++/// Keeps the shell alive when Ctrl+C reaches it. The first wait for a program does this too, but a program in the process group of the shell can get
++/// Ctrl+C, together with the shell, before that wait.
++pub(crate) fn survive_interrupts() {
++    let _ = sys::signal::await_ctrl_c().now_or_never();
++}
++
+ /// Encapsulates the state of a controlled terminal.
+ pub struct TerminalControl {
+     prev_fg_pid: Option<sys::process::ProcessId>,
+diff --git a/brush-interactive/src/interactive_shell.rs b/brush-interactive/src/interactive_shell.rs
+index 0f1f34acddf93765052718f292555215c930fbf3..d2502ae8cc91c3c2979ed672eb96344141bf7fc4 100644
+--- a/brush-interactive/src/interactive_shell.rs
++++ b/brush-interactive/src/interactive_shell.rs
+@@ -315,6 +315,10 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
+             }
+             Err(e) => Ok(InteractiveExecutionResult::Failed(e)),
+         };
++        if matches!(&result, Ok(InteractiveExecutionResult::Executed(result)) if result.is_interrupted())
++        {
++            eprintln!();
++        }
+ 
+         self.terminal_integration
+             .on_post_exec_command(result.as_ref().map_or(1, i32::from))?;
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 08a370c4a636de8a3c3295cdd6ee7a2987912de9..38f39914acb30d28e9ba86f9fc38fc6e8355beed 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -39,8 +39,8 @@ cases:
+   - name: "trapped signal interrupts wait"
+     stdin: |
+       trap 'echo got' USR1
+-      sleep 3 &
+-      sh -c 'sleep 0.3; kill -USR1 $PPID' &
++      sleep 30 &
++      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -USR1 $PPID' &
+       wait %1
+       echo "wait=$?"
+       kill %1
+@@ -50,7 +50,7 @@ cases:
+   - name: "trapped signal doesn't interrupt read"
+     stdin: |
+       trap 'echo got' USR1
+-      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
++      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
+       read -r -u 3 x
+       echo "read=$? x=$x"
+ 
+@@ -58,7 +58,7 @@ cases:
+     stdin: |
+       set -o posix
+       trap 'echo got' USR1
+-      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
++      exec 3< <(sleep 0.5; [ "$(sh -c 'if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi')" = "$$" ] && kill -USR1 $$; sleep 0.3; echo line)
+       read -r -u 3 x
+       echo "read=$? x=$x"
+ 
+@@ -100,7 +100,7 @@ cases:
+     stdin: |
+       trap 'echo "x=[$x]"' EXIT
+       exec 3< <(sleep 1; echo line)
+-      sh -c 'sleep 0.3; kill -TERM $PPID' &
++      sh -c 'sleep 0.3; [ "$(if [ -r /proc/self/stat ]; then read -r _ _ _ _ p _ < /proc/self/stat && echo $p; else ps -o pgid= -p $$ | tr -d "[:blank:]"; fi)" = "$PPID" ] && kill -TERM $PPID' &
+       read -r -u 3 x
+       echo after
+ 
+@@ -355,7 +355,7 @@ cases:
+   - name: "kill signals a background job running shell code"
+     stdin: |
+       # Bounded, so that a shell that can't kill it doesn't wait forever.
+-      n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
++      n=0; while [ "$n" -lt 300 ]; do sleep 0.1; n=$((n + 1)); done &
+       kill %1
+       wait %1
+       echo "status=$?"
+@@ -543,6 +543,7 @@ cases:
+       #send:Ctrl+D
+ 
+   # With job control, Ctrl+C reaches only the program; the shell acts on its dying of it.
++  # The program prints the marker, so that Ctrl+C can't arrive before the program runs.
+   # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
+   # loop fails at once rather than when the harness gives up waiting.
+   - name: "Ctrl+C ends a loop running a program"
+@@ -551,7 +552,7 @@ cases:
+     ignore_whitespace: true
+     stdin: |
+       #expect-prompt
+-      echo "L[$((1 + 1))]"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; done; exit 7
++      for i in 1 2 3; do sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; done; exit 7
+       #send:Enter
+       #expect:L[2]
+       #send:Ctrl+C

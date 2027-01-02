@@ -54,11 +54,20 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         Ok(result)
     }
 
-    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
-    /// the integer attribute. An empty value is 0.
-    ///
-    /// # Arguments
-    ///
+    /// Expands each key of an array literal as arithmetic for an indexed array assignment.
+    pub async fn expand_indexed_keys(
+        &mut self,
+        params: &ExecutionParameters,
+        literal: &mut ArrayLiteral,
+    ) -> Result<(), error::Error> {
+        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
+            let options = expansion::ExpanderOptions::default();
+            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
+        }
+        Ok(())
+    }
+
+    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with the integer attribute. An empty value is 0. # Arguments
     /// * `literal` - The value whose text is evaluated.
     pub fn evaluate_integer_values(
         &mut self,
@@ -77,26 +86,6 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
             }
             let expression = brush_parser::arithmetic::parse(value)?;
             *value = self.eval_arithmetic(&expression)?.to_string();
-        }
-        Ok(())
-    }
-
-    /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
-    /// an indexed array.
-    ///
-    /// # Arguments
-    ///
-    /// * `params` - The execution parameters to use during evaluation.
-    /// * `literal` - The array literal whose keys are evaluated.
-    pub async fn evaluate_indexed_keys(
-        &mut self,
-        params: &ExecutionParameters,
-        literal: &mut ArrayLiteral,
-    ) -> Result<(), error::Error> {
-        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
-            *key = crate::arithmetic::expand_and_eval(self, params, key, false)
-                .await?
-                .to_string();
         }
         Ok(())
     }

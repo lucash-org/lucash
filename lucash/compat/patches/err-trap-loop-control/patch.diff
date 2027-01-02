@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9356364d744ac42b4532e1d7b59a486f04d7a521..ee32ba4c207dce0f7b535c8efbce93ff3251edbd 100644
+index ecd0a90db8b3a652738d45754ef2b1cf3f8056ea..5e8edc089cdf6cec3e1dfed6c55630967e796c2a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -441,16 +441,16 @@ impl Execute for ast::Pipeline {
+@@ -439,16 +439,16 @@ impl Execute for ast::Pipeline {
                      .await?;
  
                  // An `exit` or `return` in the handler takes effect here, with its own status.
@@ -25,7 +25,7 @@ index 9356364d744ac42b4532e1d7b59a486f04d7a521..ee32ba4c207dce0f7b535c8efbce93ff
          }
  
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 5e02aa71ccd0e46486529e9689a95802d9e7a922..2a31cedb4628bdaffb9d23eb6c58ab2d9acddbd7 100644
+index 5c66d8071b119175d7ebb10e9832b270c5d5fcfd..486b5456a69b3de07e73ef67b5bd3df599430fac 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -208,7 +208,6 @@ cases:

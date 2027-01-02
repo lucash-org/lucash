@@ -23,10 +23,10 @@ index 94614d6b2929ff993a504130283fff8bda431327..268e24dd6a54e27206d6a48ce22baa15
      // Set up pipe so we can read the output.
      let (reader, writer) = sys::pipes::pipe()?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5b26b410bea851f8536067ba2e3d1394284c8350..f778b5f6e65517b7a24f9e1eb8e33dd852185122 100644
+index 95e7815903a4b4b68577f453e050b6a982650801..ad4a170508c012826f3c1edccf496322ecf0bc5a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -35,14 +35,44 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
+@@ -33,14 +33,44 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
  pub struct ExecutionParameters {
      /// The open files tracked by the current context.
      open_files: openfiles::OpenFiles,
@@ -72,7 +72,7 @@ index 5b26b410bea851f8536067ba2e3d1394284c8350..f778b5f6e65517b7a24f9e1eb8e33dd8
      /// Returns the standard input file; usable with `write!` et al.
      ///
      /// # Arguments
-@@ -175,7 +205,7 @@ impl ExecutionParameters {
+@@ -173,7 +203,7 @@ impl ExecutionParameters {
      }
  }
  
@@ -81,7 +81,7 @@ index 5b26b410bea851f8536067ba2e3d1394284c8350..f778b5f6e65517b7a24f9e1eb8e33dd8
  /// Policy for how to manage spawned external processes.
  pub enum ProcessGroupPolicy {
      /// Place the process in a new process group.
-@@ -658,6 +688,7 @@ async fn spawn_pipeline_processes(
+@@ -656,6 +686,7 @@ async fn spawn_pipeline_processes(
  
          // Set up parameters appropriate for this command.
          let mut cmd_params = params.clone();
@@ -89,7 +89,7 @@ index 5b26b410bea851f8536067ba2e3d1394284c8350..f778b5f6e65517b7a24f9e1eb8e33dd8
  
          // Install pipes.
          if let Some(Some(reader)) = pipe_readers.pop() {
-@@ -676,9 +707,8 @@ async fn spawn_pipeline_processes(
+@@ -674,9 +705,8 @@ async fn spawn_pipeline_processes(
          };
  
          let pipeline_context = if !run_in_current_shell {
@@ -101,7 +101,7 @@ index 5b26b410bea851f8536067ba2e3d1394284c8350..f778b5f6e65517b7a24f9e1eb8e33dd8
              }
  
              PipelineExecutionContext {
-@@ -2366,7 +2396,7 @@ fn setup_process_substitution(
+@@ -2341,7 +2371,7 @@ fn setup_process_substitution(
  
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
@@ -150,10 +150,10 @@ index 5a65d5c6ffc57e2b06e6730764a7f6d5b73bb608..a8338430f209a951505df6da5fe0ba4f
          if self.options.login_shell {
              // --noprofile means skip this.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 56b6caf41ab3b6461a1ed237e69dc91ee81dda36..92fc49ede67eccb87e4e8022412c5ffb2d533854 100644
+index 00a037fbeab514de2284bd11033062a0f6337056..cba55ba3ac2e44e98f08b95cc82ece829d951b53 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -219,7 +219,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -220,7 +220,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }));
  
          let mut params = params.clone();

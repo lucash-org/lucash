@@ -1,27 +1,19 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b2a7f9997 100644
+index c067a94b630e49280a45b1064e9a76f40b14549b..98951d34a2bec991e3489b50d5195c25a2943eab 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -366,8 +366,17 @@ impl DeclareCommand {
-             return Ok(true);
-         }
+@@ -380,7 +380,9 @@ impl DeclareCommand {
+         let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
  
-+        let global_lookup =
-+            if !create_var_local && given(&self.create_global) && assigned_index.is_none() {
-+                EnvironmentLookup::OnlyInGlobal
-+            } else {
-+                lookup
-+            };
-+
          // Make sure it's a valid name, and find the variable it names.
 -        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
 +        let Some(name) =
-+            self.declared_name(context, name, initial_value.as_ref(), global_lookup)?
++            self.declared_name(context, name, initial_value.as_ref(), lookup)?
 +        else {
              return Ok(false);
          };
  
-@@ -375,7 +384,7 @@ impl DeclareCommand {
+@@ -388,7 +390,7 @@ impl DeclareCommand {
              && context
                  .shell
                  .env()
@@ -30,7 +22,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
                  .is_some_and(ShellVariable::is_readonly)
          {
              let command = &context.command_name;
-@@ -386,16 +395,18 @@ impl DeclareCommand {
+@@ -399,16 +401,17 @@ impl DeclareCommand {
              crate::export::trace_assignment(context, &name, value, append).await;
          }
  
@@ -38,7 +30,6 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
 -        let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
 -        {
 -            EnvironmentLookup::OnlyInGlobal
-+        let lookup = global_lookup;
 +        let attribute_lookup = if self.locals_inherit_from_prev_scope && create_var_local {
 +            EnvironmentLookup::Anywhere
          } else {
@@ -54,7 +45,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
              None => None,
          };
  
-@@ -406,7 +417,7 @@ impl DeclareCommand {
+@@ -419,7 +422,7 @@ impl DeclareCommand {
              && (assigned_index.is_none() || arrays)
              && text.starts_with('(')
              && text.ends_with(')')
@@ -63,7 +54,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
          {
              let Some(literal) = context
                  .shell
-@@ -424,9 +435,12 @@ impl DeclareCommand {
+@@ -437,14 +440,12 @@ impl DeclareCommand {
              assigned_index = None;
          }
  
@@ -72,13 +63,18 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
 +        // refuses the value without an evaluation.
          if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
 -            && !self.associative_target(context, &name, lookup)
+-            && !context
+-                .shell
+-                .env()
+-                .get_using_policy(&name, lookup)
+-                .is_some_and(|var| var.is_readonly())
 +            && !self.associative_target(context, &name, attribute_lookup)
 +            && !(self.existing(context.shell.env(), &name, attribute_lookup))
 +                .is_some_and(ShellVariable::is_readonly)
          {
              context
                  .shell
-@@ -436,7 +450,7 @@ impl DeclareCommand {
+@@ -454,7 +455,7 @@ impl DeclareCommand {
  
          // A variable with the integer attribute takes the arithmetic value of each value. A
          // readonly one refuses the value without an evaluation.
@@ -87,22 +83,16 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
          let integer = change(&self.make_integer)
              .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
          if let Some(value) = &mut initial_value
-@@ -455,13 +469,7 @@ impl DeclareCommand {
+@@ -473,7 +474,7 @@ impl DeclareCommand {
          // inherited value. With no same-name variable anywhere, fall through
          // to ordinary creation.
-         if self.locals_inherit_from_prev_scope && create_var_local {
--            let inherited = context
--                .shell
--                .env()
--                .get_using_policy(name.as_str(), EnvironmentLookup::Anywhere)
--                .cloned();
--
--            if let Some(mut var) = inherited {
-+            if let Some(mut var) = inherited(context.shell.env(), &name) {
-                 self.apply_attributes_before_update(&mut var)?;
- 
-                 if let Some(initial_value) = initial_value {
-@@ -569,10 +577,7 @@ impl DeclareCommand {
+         let inherited = if self.locals_inherit_from_prev_scope && create_var_local {
+-            context.shell.env_var(&name).cloned()
++            inherited(context.shell.env(), &name)
+         } else {
+             None
+         };
+@@ -625,10 +626,7 @@ impl DeclareCommand {
          {
              return Ok(());
          }
@@ -114,7 +104,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
          let var = inherited
              .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
          context
-@@ -734,6 +739,22 @@ impl DeclareCommand {
+@@ -789,6 +787,22 @@ impl DeclareCommand {
          Ok(context.shell.eval_arithmetic(&expression)?.to_string())
      }
  
@@ -137,7 +127,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
      /// Whether the variable that a declaration of `name` assigns is or becomes an
      /// associative array.
      fn associative_target(
-@@ -743,10 +764,8 @@ impl DeclareCommand {
+@@ -798,10 +812,8 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> bool {
          change(&self.make_associative_array) == Some(true)
@@ -150,7 +140,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
                  .is_some_and(|var| var.value().is_associative_array())
      }
  
-@@ -765,10 +784,8 @@ impl DeclareCommand {
+@@ -820,10 +832,8 @@ impl DeclareCommand {
              return true;
          }
          !matches!(verb, DeclareVerb::Readonly)
@@ -163,7 +153,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
                  .is_some_and(|var| var.value().is_array())
      }
  
-@@ -780,7 +797,7 @@ impl DeclareCommand {
+@@ -835,7 +845,7 @@ impl DeclareCommand {
          name: &str,
          lookup: EnvironmentLookup,
      ) -> Result<bool, brush_core::Error> {
@@ -172,7 +162,7 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
              return Ok(false);
          };
          let indexed = matches!(
-@@ -1208,3 +1225,13 @@ fn report_operand_error(
+@@ -1247,3 +1257,13 @@ fn report_operand_error(
      }
      Ok(false)
  }
@@ -187,14 +177,16 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..abba36d62a951a3dc685886abbb9064b
 +    Some(var)
 +}
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 881df1526f802d8233456cbcb9e8a793f70d3a44..603819918faa89827cedecb72bd300d380307062 100644
+index a67f02391b4341871f82366b28ef88f13d782dde..2910af0849b5ae3026a1c7e3af77082f696ea2f1 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -293,7 +293,7 @@ impl ExportCommand {
+@@ -286,9 +286,7 @@ impl ExportCommand {
                  .shell
                  .env()
                  .get(name)
--                .is_some_and(|(_, var)| var.value().is_associative_array())
+-                .is_some_and(|(_, var)| {
+-                    var.value().is_associative_array() || var.is_readonly()
+-                })
 +                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
          {
              context

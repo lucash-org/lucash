@@ -38,8 +38,7 @@ impl FunctionEnv {
         self.functions.remove(name)
     }
 
-    /// Updates a function registration in this environment. As in bash, a new definition keeps
-    /// the trace and export attributes of the function.
+    /// Updates a function registration in this environment. As in bash, a new definition keeps the trace and export attributes of the function.
     ///
     /// # Arguments
     ///

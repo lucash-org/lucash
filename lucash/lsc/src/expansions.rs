@@ -57,6 +57,19 @@ pub fn has_expansion(word: &str) -> bool {
         .any(|piece| is_expansion(&piece.piece))
 }
 
+/// Whether a parsed expansion uses the Lucash-only JSON transform.
+pub fn has_json_transform(word: &str) -> bool {
+    all_pieces(&pieces(word)).iter().any(|piece| {
+        matches!(
+            &piece.piece,
+            WordPiece::ParameterExpansion(ParameterExpr::Transform {
+                op: brush_parser::word::ParameterTransformOp::ToJson,
+                ..
+            })
+        )
+    })
+}
+
 /// Returns the text of each indirect expansion in a word, such as
 /// `${!name}`, also inside double quotes. A list of the keys of an array,
 /// `${!name[@]}`, and a list of names, `${!prefix*}`, are not indirect.

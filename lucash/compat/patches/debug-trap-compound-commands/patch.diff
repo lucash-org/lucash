@@ -62,10 +62,10 @@ index c2741d03c640fbba6493b3839b223aae96998899..2bc9015e65a71d45704cdd71620f8faf
 +    std::format!("[[ {} ]]", command.expr)
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933874a7053 100644
+index 06a17d9531536b6e794ec137bbfab13c404f0eb2..915a402dfc52286d7793a62bf667bbb26d27f253 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -525,7 +525,7 @@ async fn spawn_pipeline_processes(
+@@ -523,7 +523,7 @@ async fn spawn_pipeline_processes(
          // A simple command in a shell of its own has its DEBUG trap run in this shell first.
          if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
              let text = simple_command_text(shell, simple);
@@ -74,7 +74,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
          }
  
          // Set up parameters appropriate for this command.
-@@ -749,6 +749,9 @@ impl Execute for ast::CompoundCommand {
+@@ -747,6 +747,9 @@ impl Execute for ast::CompoundCommand {
              Self::ArithmeticForClause(a) => a.execute(shell, params).await,
              Self::Coprocess(c) => c.execute(shell, params).await,
              Self::ExtendedTest(e) => {
@@ -84,7 +84,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
                  let result =
                      if extendedtests::eval_extended_test_expr(&e.expr, shell, params).await? {
                          0
-@@ -865,7 +868,10 @@ impl Execute for ast::ForClauseCommand {
+@@ -863,7 +866,10 @@ impl Execute for ast::ForClauseCommand {
          };
  
          let mut shell = shell.enter_loop();
@@ -95,7 +95,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
              if shell.options().print_commands_and_arguments {
                  if let Some(unexpanded_values) = &self.values {
                      shell
-@@ -928,6 +934,10 @@ impl Execute for ast::CaseClauseCommand {
+@@ -925,6 +931,10 @@ impl Execute for ast::CaseClauseCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -106,7 +106,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
          // N.B. One would think it makes sense to trace the expanded value being switched
          // on, but that's not it.
          if shell.options().print_commands_and_arguments {
-@@ -1109,6 +1119,9 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1106,6 +1116,9 @@ impl Execute for ast::ArithmeticCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -116,7 +116,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
          let value = self.expr.eval(shell, params, true).await?;
          let result = if value != 0 {
              ExecutionResult::success()
-@@ -1130,12 +1143,19 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1127,12 +1140,19 @@ impl Execute for ast::ArithmeticForClauseCommand {
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
          let mut result = ExecutionResult::success();
@@ -136,7 +136,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                  if !condition.value.is_empty()
-@@ -1158,6 +1178,9 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1155,6 +1175,9 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  break;
              }
  
@@ -146,7 +146,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
              if let Some(updater) = &self.updater {
                  updater.eval(&mut shell, params, true).await?;
              }
-@@ -1219,7 +1242,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1216,7 +1239,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
      ) -> Result<ExecutionSpawnResult, error::Error> {
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
              let text = simple_command_text(shell, self);
@@ -156,7 +156,7 @@ index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933
  
          let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 3a93eb62d64efd7cb5e13fd64ba4bbff3c3c982c..8516af2a503b5c1c9e114eca0d98a38f43d72e46 100644
+index c95ea30916835b40ac6c2c173444440366400fac..6ceab4b43fa8d6c999c98a5690ac624535c603d6 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,10 +32,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -174,10 +174,10 @@ index 3a93eb62d64efd7cb5e13fd64ba4bbff3c3c982c..8516af2a503b5c1c9e114eca0d98a38f
          text: String,
          params: &ExecutionParameters,
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index cd4c3252f6b36afb567307cd928b212fb0ac0400..eac07756977086a3642bd26e7f1412b917af1863 100644
+index 1fef003de5688973d88853d5b9f7a27d24003c7f..1f5f6c650f0a9c3adc153b6e1b2056d1d7d04ddb 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -761,7 +761,6 @@ cases:
+@@ -809,7 +809,6 @@ cases:
        echo "count: $count"
  
    - name: "DEBUG trap - in loop"

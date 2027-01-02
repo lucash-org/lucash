@@ -610,12 +610,11 @@ impl CompGenCommand {
             return Ok(false);
         }
 
-        context.shell.env_mut().update_or_add(
+        context.shell.assign_env_var(
             name,
+            None,
             variables::ShellValueLiteral::from(candidates),
-            |_| Ok(()),
-            env::EnvironmentLookup::Anywhere,
-            env::EnvironmentScope::Global,
+            env::AssignmentOptions::default(),
         )?;
         Ok(true)
     }

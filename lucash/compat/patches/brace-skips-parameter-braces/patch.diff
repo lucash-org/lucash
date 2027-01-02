@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 02380d10ecc0275af96fab4c4cc709da0f7044ad..f81a8f19ca7039972054fcf0c102d76173acf6ce 100644
+index b218666b2a29b552e6c396368a87811020a7ff30..7f93f5a25beb8f065e9a123a6876ea603a92d0a2 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -891,11 +891,32 @@ peg::parser! {
+@@ -909,11 +909,32 @@ peg::parser! {
              } /
              text:$(non_brace_expr_text(<stop_condition()>)+) { BraceExpressionOrText::Text(text.to_owned()) }
  

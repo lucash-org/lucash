@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index ee00cd2b0ad2d47b6b2252c958b0d3f3b0d08dff..61957a726e6d7f5955fcc461db1df1b19ec5655b 100644
+index 0585b4ae278c9da001229d1d2834c4575154ec7a..8ec6f86be0df9e8bdab9602bb7d15318d24ffb86 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1181,8 +1181,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1206,8 +1206,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .set_extended_globbing(self.parser_options.enable_extended_globbing)
              .set_case_insensitive(self.shell.options().case_insensitive_pathname_expansion);
  
@@ -24,7 +24,7 @@ index ee00cd2b0ad2d47b6b2252c958b0d3f3b0d08dff..61957a726e6d7f5955fcc461db1df1b1
  
          // On error (e.g. malformed pattern), default to NoGlob so the field
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index 774b5cc9f806dbd3d7f6d1d67e2a0fa32192fb40..bb2ae2abefe636e67dd35493725ca686960c19cc 100644
+index b7be859a871793a7e115c03ba3163265022a347c..2cba2052df0e359990ee0255833ddc68f28ee591 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
 @@ -36,6 +36,9 @@ type PatternWord = Vec<PatternPiece>;

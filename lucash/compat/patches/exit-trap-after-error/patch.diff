@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 92fc49ede67eccb87e4e8022412c5ffb2d533854..902d11e77d1653dfddcb973319bcbb89e0885f7c 100644
+index cba55ba3ac2e44e98f08b95cc82ece829d951b53..ecb286059c71ef8d3e920772e1e386d9d475db06 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -65,12 +65,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -21,10 +21,10 @@ index 92fc49ede67eccb87e4e8022412c5ffb2d533854..902d11e77d1653dfddcb973319bcbb89
          self.set_last_exit_status(result.exit_code.into());
          let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 4af89d8a738e4d52a6cdea38afd562e5266b262b..dd064817d955814bba92ed80687024365b1f12b9 100644
+index 8790703550ca2b3cc8075956949ddf752cccc0a9..f9199509768cbf12336192fe0394285b750720c2 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -282,8 +282,6 @@ cases:
+@@ -295,8 +295,6 @@ cases:
        echo "marker: $contents"
  
    - name: "Declare expansion error occurs before any operand is applied"

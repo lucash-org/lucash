@@ -13,6 +13,9 @@
 
 use brush_parser::Token;
 
+mod portable;
+pub use portable::PortableLocal;
+
 use crate::{VALUE_PREFIX, declaration::single_quoted, signature::identifier, tokens};
 
 /// The commands that can declare a typed name.
@@ -31,6 +34,31 @@ pub struct TypedLocal<'source> {
 }
 
 impl TypedLocal<'_> {
+    /// Returns the declared variable name.
+    pub(crate) const fn name(&self) -> &str {
+        self.name
+    }
+
+    /// Returns the declared type text.
+    pub(crate) const fn type_text(&self) -> &str {
+        self.type_text
+    }
+
+    /// The shell declaration command.
+    pub(crate) const fn keyword(&self) -> &str {
+        self.keyword
+    }
+
+    /// The unexpanded shell initializer, if present.
+    pub(crate) const fn raw_value(&self) -> Option<&str> {
+        self.value
+    }
+
+    /// Returns whether this declaration uses `readonly`.
+    pub(crate) const fn is_readonly(&self) -> bool {
+        self.keyword.len() == 8
+    }
+
     /// Returns the bash line.
     ///
     /// A declaration with a value of text gives the value to

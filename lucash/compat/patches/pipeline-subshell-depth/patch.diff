@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 38223a20f56cdbcf299f9b7218c9f14509c91053..6cd0604da00d48cb17d02350917f24952683b8bb 100644
+index 55bf97023608e93c0f325d7d055aea7db1677cb2..3220ac2bcc89030b19c02b6d52687b8bd0a43501 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -289,7 +289,11 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
+@@ -287,7 +287,11 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
      let spawner = shell.task_spawner().clone();
      shell.start_outside_loops();
      spawner.spawn_blocking(async move {

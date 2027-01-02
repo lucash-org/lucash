@@ -1,0 +1,54 @@
+name: Lucash shell audit
+description: Discover and audit Bash scripts, type-check Lucash, and optionally verify contracts or run ShellCheck.
+inputs:
+  version:
+    description: Exact Lucash release tag supporting --ci and --dialect, or source to build the pinned action checkout.
+    default: source
+  lsc-path:
+    description: Absolute path to an already-installed compatible lsc (takes precedence over version).
+    default: ""
+  exclude:
+    description: Newline-separated repository-relative glob patterns to exclude.
+    default: ""
+  working-directory:
+    description: Repository directory relative to GITHUB_WORKSPACE.
+    default: "."
+  verify:
+    description: Enable lsc contract verification; requires Z3 on PATH.
+    default: "false"
+  shellcheck:
+    description: Run ShellCheck for ordinary Bash/sh scripts; requires ShellCheck on PATH.
+    default: "false"
+  level:
+    description: Type-checking floor (basic, strict, strong); only raise this deliberately.
+    default: basic
+  scan-yaml:
+    description: Scan embedded shell scripts, expression injections, and dangerous triggers in GitHub Actions YAML files.
+    default: "true"
+outputs:
+  binary:
+    description: Path to the installed lsc executable.
+    value: ${{ steps.install.outputs.binary }}
+runs:
+  using: composite
+  steps:
+    - name: Install pinned Lucash checker
+      id: install
+      shell: bash
+      env:
+        LSC_VERSION: ${{ inputs.version }}
+        LSC_PATH: ${{ inputs.lsc-path }}
+        AUDIT_SCAN_YAML: ${{ inputs.scan-yaml }}
+        GH_TOKEN: ${{ inputs.lsc-path == '' && inputs.version != 'source' && github.token || '' }}
+      run: python3 -B "$GITHUB_ACTION_PATH/install.py"
+    - name: Audit tracked shell scripts
+      shell: bash
+      env:
+        LSC_BINARY: ${{ steps.install.outputs.binary }}
+        AUDIT_EXCLUDE: ${{ inputs.exclude }}
+        AUDIT_DIRECTORY: ${{ inputs.working-directory }}
+        AUDIT_VERIFY: ${{ inputs.verify }}
+        AUDIT_SHELLCHECK: ${{ inputs.shellcheck }}
+        AUDIT_LEVEL: ${{ inputs.level }}
+        AUDIT_SCAN_YAML: ${{ inputs.scan-yaml }}
+      run: python3 -B "$GITHUB_ACTION_PATH/audit.py"

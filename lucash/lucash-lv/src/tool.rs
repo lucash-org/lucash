@@ -167,8 +167,9 @@ fn install_launcher(path: &Path, text: &str) -> Result<(), String> {
     make_executable(path)
 }
 
+/// Gives a file the mode 0o755. A system that is not unix has no mode bits.
 #[cfg(unix)]
-fn make_executable(path: &Path) -> Result<(), String> {
+pub(crate) fn make_executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(0o755))
         .map_err(|error| cannot("write", path, &error))
@@ -180,7 +181,7 @@ fn make_executable(path: &Path) -> Result<(), String> {
     clippy::unnecessary_wraps,
     reason = "the unix form sets the mode bits and can fail, so both forms keep one signature"
 )]
-fn make_executable(_path: &Path) -> Result<(), String> {
+pub(crate) fn make_executable(_path: &Path) -> Result<(), String> {
     Ok(())
 }
 

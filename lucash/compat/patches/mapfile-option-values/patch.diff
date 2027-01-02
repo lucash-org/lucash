@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a19d152fe 100644
+index 5744e13d014b3e0c4780c5c698a6c9875096d779..e702300eab33968abc89d62615d11ed89caa8810 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -11,32 +11,32 @@ pub(crate) struct MapFileCommand {
@@ -70,7 +70,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
  }
  
  brush_winnow_args_adapter::impl_parse_args!(MapFileCommand);
-@@ -66,20 +68,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -66,22 +68,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
@@ -81,7 +81,9 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
          }
  
 -        // Every -O and -u given is checked before reading, and the last one is used.
--        if let Some(origin) = self.origin.iter().find(|origin| **origin < 0) {
+-        // As in bash, an origin has to fit in 32 bits.
+-        let is_invalid = |origin: &&i64| u32::try_from(**origin).is_err();
+-        if let Some(origin) = self.origin.iter().find(is_invalid) {
 -            writeln!(
 -                context.stderr(),
 -                "{}: {origin}: invalid array origin",
@@ -111,7 +113,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
  
          if !env::valid_variable_name(&self.array_var_name) {
              return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
-@@ -98,7 +108,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -100,7 +108,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          }
  
          let mut fd = brush_core::openfiles::OpenFiles::STDIN_FD;
@@ -128,7 +130,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
              fd = given;
              context
                  .try_fd(fd)
-@@ -109,17 +127,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -111,7 +127,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
              .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
  
          // Read!
@@ -139,27 +141,16 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
 +        );
 +        let lines = self.read_lines(input_file, counts).await?;
  
-         if let Some(origin) = origin {
-             // -O: preserve existing array, assign at offset.
-             for (elem_idx, value) in lines.into_iter().enumerate() {
-                 // If the user is getting to wraparounds in *bash*, they got bigger problems.
-                 #[allow(clippy::cast_possible_wrap)]
--                let elem_idx = elem_idx as i64;
-+                let elem_idx = elem_idx as u64 + u64::from(origin);
-                 context.shell.env_mut().update_or_add_array_element(
-                     &self.array_var_name,
--                    (elem_idx + origin).to_string(),
-+                    elem_idx.to_string(),
-                     value,
-                     |_| Ok(()),
-                     env::EnvironmentLookup::Anywhere,
-@@ -145,12 +167,12 @@ impl MapFileCommand {
+         // With -O, keep the array's elements, and store the first line at the origin; the others
+         // follow it. Without, replace the whole variable.
+@@ -137,13 +157,13 @@ impl MapFileCommand {
      async fn read_lines(
          &self,
          mut input_file: brush_core::openfiles::OpenFile,
 +        (max_count, skip_count): (usize, usize),
      ) -> Result<Vec<String>, brush_core::Error> {
-         let _term_mode = setup_terminal_settings(&input_file)?;
+         // Present only for terminal input, where it also restores the settings on drop.
+         let term_mode = setup_terminal_settings(&input_file)?;
  
          let mut entries = vec![];
          let mut read_count = 0;
@@ -167,7 +158,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
          let delimiter = match &self.delimiter {
              Some(d) if d.is_empty() => b'\0',
              Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
-@@ -190,7 +212,7 @@ impl MapFileCommand {
+@@ -185,7 +205,7 @@ impl MapFileCommand {
                  break;
              }
  
@@ -176,7 +167,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
                  read_count += 1;
                  continue;
              }
-@@ -238,18 +260,18 @@ mod tests {
+@@ -238,18 +258,18 @@ mod tests {
          ]);
          let command = MapFileCommand {
              delimiter: None,
@@ -200,7 +191,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a
      }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
-index 43fbe760e0435127c24ec39dad174fdd63c01ff6..f87e5ea0e877c21c2699776ef66e2dc4ecd294d1 100644
+index 554d7324049fb0b79f6b35a012e007ea3b982787..cb9c67f3d774016b8f37e17edcfb9d123fa6aa56 100644
 --- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 @@ -65,7 +65,6 @@ cases:

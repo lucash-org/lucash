@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 7e9ebab7c71486c6bbc8e427c404661c8c9c4774..99452b8ab20ce2e126f22e0574c4296ce7cbaaa9 100644
+index 688dcb2b12bffad72c5a74e5ca7e1b3f91d63c2f..5744e13d014b3e0c4780c5c698a6c9875096d779 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -39,8 +39,12 @@ pub(crate) struct MapFileCommand {
@@ -16,7 +16,7 @@ index 7e9ebab7c71486c6bbc8e427c404661c8c9c4774..99452b8ab20ce2e126f22e0574c4296c
  }
  
  /// A count of at least `min`. Each occurrence is checked as it is parsed, so a
-@@ -77,6 +81,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -79,6 +83,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          }
          let origin = self.origin.last().copied();
  
@@ -36,7 +36,7 @@ index 7e9ebab7c71486c6bbc8e427c404661c8c9c4774..99452b8ab20ce2e126f22e0574c4296c
  
          let lines = command.read_lines(file).await.unwrap();
 diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
-index 611ac4f147d88322b60351a9a278e3065514a5a1..43fbe760e0435127c24ec39dad174fdd63c01ff6 100644
+index 5121521e9c9b77e437d912ef6c39b531e53b0742..554d7324049fb0b79f6b35a012e007ea3b982787 100644
 --- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 @@ -287,14 +287,12 @@ cases:

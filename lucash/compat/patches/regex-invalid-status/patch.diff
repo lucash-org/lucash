@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 92819b3764f0e35b41d76e5d6d556a274640f4bf..3255122e133d9a96bfc270e963ce8bdae18d88fd 100644
+index a433fc43e1b764d78054b5657584cc6166b1f2a8..afa1658a0a22031d65865fc51ce33a36eee3c158 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -13,38 +13,56 @@ use crate::{
@@ -89,10 +89,10 @@ index 92819b3764f0e35b41d76e5d6d556a274640f4bf..3255122e133d9a96bfc270e963ce8bda
                      tracing::warn!("error using regex: {}", e);
                      (false, vec![])
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b435e44682efec23a566c661468e67e1de550314..642466f2ebc29af03e3e390c8f003dea74e984db 100644
+index c10ed3d4f0947818cb3b0a4bf62fd0638b56536d..faa9636c3567579b2fd267e47c91881d6cc7e416 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -790,12 +790,7 @@ impl Execute for ast::CompoundCommand {
+@@ -788,12 +788,7 @@ impl Execute for ast::CompoundCommand {
                  let _ = shell
                      .before_command(commands::extended_test_text(e), params)
                      .await;
@@ -107,7 +107,7 @@ index b435e44682efec23a566c661468e67e1de550314..642466f2ebc29af03e3e390c8f003dea
              }
          }
 diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
-index 942d6c15f12d12d72aac9c22e52a26677a40711a..b62b9c28d97eb1ee0225dec7ba4a0e3a168b5e65 100644
+index 0083f83ca47e6b5f31477c8d7aa74563279311a7..4cc4865686d6c6ae22fb20946928968c1f408624 100644
 --- a/brush-shell/tests/cases/compat/extended_tests.yaml
 +++ b/brush-shell/tests/cases/compat/extended_tests.yaml
 @@ -274,7 +274,6 @@ cases:

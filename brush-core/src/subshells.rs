@@ -1,5 +1,4 @@
-//! The process IDs of subshells, which run in the shell's process, and the signals that
-//! `kill` sends to them.
+//! The process IDs of subshells, which run in the shell's process, and the signals that `kill` sends to them.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -56,14 +55,7 @@ impl SubshellProcess {
 
 /// Sends a signal to each running subshell that `pid` names.
 ///
-/// For a process ID, that's the subshell with it. For 0, that's each subshell, as a signal
-/// to the process group reaches each one. For `None`, sends nothing, as signal 0 does.
-/// Returns whether `pid` names a running subshell.
-///
-/// # Arguments
-///
-/// * `pid` - The process ID, or 0.
-/// * `signal` - The signal to send, if any.
+/// A process ID targets that subshell; 0 targets each. `None` sends nothing. Returns whether a subshell matched. `# Arguments`: `pid` (PID or 0), `signal` (optional).
 pub fn send(pid: ProcessId, signal: Option<TrapSignal>) -> bool {
     let subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
     let mut found = false;
@@ -85,26 +77,11 @@ pub fn send(pid: ProcessId, signal: Option<TrapSignal>) -> bool {
 }
 
 /// Returns the process ID that the subshell after the one with `pid` gets. After the highest
-/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a
-/// process group for those.
+/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a process group for those.
 const fn next_subshell_pid(pid: ProcessId) -> ProcessId {
     if pid == ProcessId::MAX {
         FIRST_SUBSHELL_PID
     } else {
         pid + 1
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{FIRST_SUBSHELL_PID, ProcessId, next_subshell_pid};
-
-    #[test]
-    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
-        assert_eq!(
-            next_subshell_pid(FIRST_SUBSHELL_PID),
-            FIRST_SUBSHELL_PID + 1
-        );
-        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
     }
 }

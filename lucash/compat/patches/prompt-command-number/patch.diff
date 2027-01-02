@@ -35,10 +35,10 @@ index 1360693056ff22e5f574edfa1669c9b615c27108..7ba264b4a9c60ec9adb7813627dc313d
  
      /// Updates the currently executing command in the shell.
 diff --git a/brush-interactive/src/interactive_shell.rs b/brush-interactive/src/interactive_shell.rs
-index 8163bae24ee672e4784c1af0e2d75bbef146456f..06a52d91bcb8428031dddea96ba54f3dcf3172fd 100644
+index 00c2f16627496619c61d60bdf0909106087ba304..8be07735fb8e9bcb452bab7781429f662d7956e0 100644
 --- a/brush-interactive/src/interactive_shell.rs
 +++ b/brush-interactive/src/interactive_shell.rs
-@@ -378,6 +378,7 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
+@@ -379,6 +379,7 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
  
          // Update history (if applicable).
          shell.add_to_history(command_line.trim_end_matches('\n'))?;

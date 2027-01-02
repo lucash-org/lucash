@@ -3,7 +3,7 @@ use std::io::Write;
 
 use brush_core::{
     ExecutionResult, builtins,
-    env::{self, EnvironmentScope},
+    env::{self, AssignmentOptions, EnvironmentScope},
     parser::ast,
     variables,
 };
@@ -215,17 +215,12 @@ impl ExportCommand {
                 .map(std::borrow::Cow::into_owned)
         });
         let text = old.filter(|_| append).unwrap_or_default() + text;
-        let (lookup, scope) = (
-            env::EnvironmentLookup::Anywhere,
-            env::EnvironmentScope::Global,
-        );
-        shell.env_mut().update_or_add_array_element(
+        let options = AssignmentOptions::builder().ignore_allexport(true).build();
+        shell.assign_env_var(
             array,
-            index,
-            text,
-            |_| Ok(()),
-            lookup,
-            scope,
+            Some(&index),
+            variables::ShellValueLiteral::Scalar(text),
+            options,
         )?;
         Ok(ExecutionResult::success())
     }
@@ -263,7 +258,6 @@ impl ExportCommand {
             return Self::element(context, (written, name), &value, append).await;
         }
         trace_assignment(context, name, &value, append).await;
-
         // With `-a`, a value in parentheses is a compound value.
         let mut value = match value {
             variables::ShellValueLiteral::Scalar(text)
@@ -287,35 +281,39 @@ impl ExportCommand {
             }
             value => value,
         };
+        let variable = context.shell.env().get(name);
+        let integer = variable
+            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
         if let variables::ShellValueLiteral::Array(literal) = &mut value
             && !self.make_associative_array
-            && !context
-                .shell
-                .env()
-                .get(name)
+            && !variable
                 .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
         {
             context
                 .shell
-                .evaluate_indexed_keys(&context.params, literal)
+                .expand_indexed_keys(&context.params, literal)
                 .await?;
         }
-        let integer = (context.shell.env().get(name))
-            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
-            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
         if let Some(associative) = integer {
             if associative {
                 value.pair_associative_words();
             }
             context.shell.evaluate_integer_values(&mut value)?;
         }
-        let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
-            variables::ShellValueUnsetType::Untyped,
-        ));
         context.shell.note_variable_assignment(name);
-        let existing = context.shell.env_mut().get_mut(name).map(|(_, v)| v);
-        let is_new = existing.is_none();
-        let var = existing.unwrap_or(&mut fresh);
+        if context.shell.env_var(name).is_none() {
+            let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                variables::ShellValueUnsetType::Untyped,
+            ));
+            context
+                .shell
+                .env_mut()
+                .add(name, var, EnvironmentScope::Global)?;
+        }
+        let Some((_, var)) = context.shell.env_mut().get_mut(name) else {
+            return Ok(ExecutionResult::success());
+        };
 
         // Bash applies the export attribute even when the assignment fails.
         if self.unexport {
@@ -331,14 +329,13 @@ impl ExportCommand {
         } else {
             Ok(())
         };
-        let result = converted.and_then(|()| var.assign(value, append));
-
-        if is_new {
-            context
-                .shell
-                .env_mut()
-                .add(name, fresh, EnvironmentScope::Global)?;
-        }
+        let result = converted.and_then(|()| {
+            let options = AssignmentOptions::builder()
+                .append(append)
+                .ignore_allexport(self.unexport)
+                .build();
+            context.shell.assign_env_var(name, None, value, options)
+        });
 
         let Err(error) = result else {
             return Ok(ExecutionResult::success());

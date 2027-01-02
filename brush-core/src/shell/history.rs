@@ -153,8 +153,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
 
 /// Joins the lines of a command as `cmdhist` does: a newline that ends a command becomes
 /// `; `, and one after a word or an operator that needs more of the command becomes a space.
-/// A command keeps its newlines up to the end of its first here docs, and the lines after
-/// them are joined.
+/// A command keeps its newlines up to the end of its first here docs, and the lines after them are joined.
 fn join_command_lines(command: &str) -> String {
     use brush_parser::Token;
     let tokens = brush_parser::tokenize_str(command).unwrap_or_default();

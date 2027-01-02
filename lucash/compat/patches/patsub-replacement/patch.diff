@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbebdf92a45f 100644
+index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffafa4a5b50 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1940,8 +1940,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1965,8 +1965,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
  
                  // If no replacement was provided, then we replace with an empty string.
                  let replacement = replacement.unwrap_or(String::new());
@@ -13,7 +13,7 @@ index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbeb
  
                  let regex = expanded_pattern.to_regex(
                      matches!(match_kind, brush_parser::word::SubstringMatchKind::Prefix),
-@@ -1952,7 +1952,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1977,7 +1977,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      Ok(Self::replace_substring(
                          s.as_str(),
                          &regex,
@@ -22,7 +22,7 @@ index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbeb
                          &match_kind,
                      ))
                  })
-@@ -2446,16 +2446,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2454,16 +2454,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  
@@ -77,7 +77,7 @@ index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbeb
  
          match match_kind {
              brush_parser::word::SubstringMatchKind::Prefix
-@@ -2516,6 +2549,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2525,6 +2558,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      }
  }
  
@@ -117,7 +117,7 @@ index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbeb
  fn list_element_fields(values: Vec<String>, preserve_empty_elements: bool) -> Vec<WordField> {
      let value_count = values.len();
      values
-@@ -2724,7 +2790,10 @@ mod tests {
+@@ -2733,7 +2799,10 @@ mod tests {
          let regex = fancy_regex::Regex::new("(b)")?;
          let replace = |r: &str, kind: SubstringMatchKind| {
              WordExpander::<crate::extensions::DefaultShellExtensions>::replace_substring(
@@ -130,10 +130,10 @@ index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbeb
          };
  
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index dcd475776f40fec043a5001f825d8ab9903b446c..88bde5e78b2090d0cd1405781586b9f205a1d73f 100644
+index cb931857b6e3d66d86c2e294fa6dc0a46f93f51c..5d2dee0ffbf2247cb43e6c1321c2fabe433107e9 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -1019,7 +1019,6 @@ cases:
+@@ -1071,7 +1071,6 @@ cases:
        echo "5 ${x/b/$r}"
  
    - name: "An ampersand in a pattern substitution's replacement stands for the match"
@@ -141,7 +141,7 @@ index dcd475776f40fec043a5001f825d8ab9903b446c..88bde5e78b2090d0cd1405781586b9f2
      stdin: |
        x=abc
        echo "1 ${x/b/<&>}" ${x/b/<&>}
-@@ -1030,7 +1029,6 @@ cases:
+@@ -1082,7 +1081,6 @@ cases:
        echo "5 ${x/b/x\$1&}"
  
    - name: "A backslash an unquoted replacement expansion yields escapes an ampersand or backslash"

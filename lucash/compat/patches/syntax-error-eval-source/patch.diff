@@ -12,7 +12,7 @@ index a32f6cf9ff64c8733222d7d6f1e247ce34ffaa06..1a10a584caa154eac9d9ed9f35b1ecc8
          } else {
              Ok(ExecutionResult::success())
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index a211a2434a2d81caab38d29656d39709efeb3e78..fe63fa5a6a592a27f2ef42b50ca87e246074622b 100644
+index 2b464159b1c4ca09c9dcbdb2ca819fc238aa8a03..9d3cecf78f09ffeba0b2fdfd5f26c48c922eeb42 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -291,6 +291,8 @@ pub struct CallStack {
@@ -162,10 +162,10 @@ index 3b70f346de1a558d7c3f8cb4961777e37fe2c39c..9e603f7f01c2aab2aa6d095f58317cde
      stdin: |
        eval 'if'
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 144e531e45cac4d5f30b8112e75085eb47de9f7c..8b18421290e66472f5f7aaeb85380f43aa4afa85 100644
+index 513179391f245e5d6c3a7504f8f1c48755d9ca87..24ededbffa8322f31d056f966fb20accabf305f0 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -720,7 +720,6 @@ cases:
+@@ -729,7 +729,6 @@ cases:
        echo "next line"
  
    - name: "A syntax error in a sourced file fails the source and goes on"

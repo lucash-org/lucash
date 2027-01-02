@@ -89,8 +89,7 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
 }
 
 /// Returns the failure of `fg` or `bg`, as bash checks it before it reads the job specs: no job
-/// control, or an option, which they take none of: a first word that starts with `-`, other
-/// than `-` and `--`.
+/// control, or an option, which they take none of: a first word that starts with `-`, other than `-` and `--`.
 pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
     context: &brush_core::ExecutionContext<'_, SE>,
     job_specs: &[String],

@@ -2,9 +2,6 @@ name: "Shell scripts"
 
 on:
   pull_request:
-    paths:
-      - "**.sh"
-      - ".github/workflows/shellcheck.yaml"
   push:
     branches: ["main"]
     paths:

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index b9a5c7df1b2424779d5918337acd7bab955176b5..f43464c4c9b4dd044f165ae546cbe61ac5bc5ee4 100644
+index 93de595c876a66e14e288687d5c9729aab101984..c4326dbb0d782724c961a361ab626c7e31585a5c 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -592,6 +592,12 @@ impl DeclareCommand {
+@@ -647,6 +647,12 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> Result<Option<String>, brush_core::Error> {
          if !env::valid_variable_name(name.as_str()) {
@@ -16,10 +16,10 @@ index b9a5c7df1b2424779d5918337acd7bab955176b5..f43464c4c9b4dd044f165ae546cbe61a
                  context.stderr(),
                  "{}: `{name}': not a valid identifier",
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index a84a29cb199617637ba7f9ff5a2e4dc8b2701424..d8002d878928f5e36d72037ef56f4b03d5b6fd07 100644
+index 794a00d2ea101fe89d20ea14ee494e66a57ae239..f592e144f4b2adfcce08993995762371ed1c5fc9 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -231,6 +231,9 @@ impl ExportCommand {
+@@ -224,6 +224,9 @@ impl ExportCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          word: &str,
      ) -> Result<ExecutionResult, brush_core::Error> {
@@ -100,10 +100,10 @@ index 72d63d2fe4ff2e01325b2dcfd53a257397e5081d..6a67a29f2fbc869a3bf9f9c27faba602
        set -o posix
        export --help >/dev/null
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 50db906b26276145ae5bc1d6172aea410b7ac123..799181f65f728dc4c93b9d7215473b51f8fc94aa 100644
+index 3879ae344bc4fc83bbee2931c09155996e37e48d..f027725b0417c433364ad3a5861a9bb83dbb137f 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -283,7 +283,6 @@ cases:
+@@ -293,7 +293,6 @@ cases:
        echo "f: $?"
  
    - name: "A special builtin's misuse in the EXIT trap sets the shell's status in POSIX mode"
@@ -111,7 +111,7 @@ index 50db906b26276145ae5bc1d6172aea410b7ac123..799181f65f728dc4c93b9d7215473b51
      ignore_stderr: true
      stdin: |
        (set -o posix; trap "set -o bogus" EXIT; echo "in subshell")
-@@ -492,7 +491,6 @@ cases:
+@@ -502,7 +501,6 @@ cases:
  
    - name: "Special builtin runtime error is fatal in POSIX mode"
      min_oracle_version: "5.3" # bash 5.2 reports the error and goes on
@@ -119,7 +119,7 @@ index 50db906b26276145ae5bc1d6172aea410b7ac123..799181f65f728dc4c93b9d7215473b51
      ignore_stderr: true
      stdin: |
        set -o posix
-@@ -531,7 +529,6 @@ cases:
+@@ -541,7 +539,6 @@ cases:
        echo "last stage: ${PIPESTATUS[*]}"
  
    - name: "A special builtin's usage and assignment errors are fatal in POSIX mode"
