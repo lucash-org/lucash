@@ -103,7 +103,7 @@ index e0763b929a51633187451c4af2168cb66003f3ed..f0088bb25d016b5d959b7d4571b356bc
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..b3fd22135da25becdf291ebe6c336015bcd507a2 100644
+index e16e69d9f1bedebcf5c46dd5f7a1c8be0fa91e02..1ddf49b8922eeb42f53586fff7f398ecb5ecd04d 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
 @@ -24,6 +24,14 @@ pub struct History {

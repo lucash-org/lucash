@@ -37,7 +37,7 @@ index 4b7a163861dd7cb0c554e66b5aabba97e7bd8300..e0763b929a51633187451c4af2168cb6
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index 2844276c2c5d8bc872492e57894000cb958cdcbf..c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f 100644
+index 12f3140f52037cfad294104cdd6af39bcbaf20a6..e16e69d9f1bedebcf5c46dd5f7a1c8be0fa91e02 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
 @@ -382,15 +382,15 @@ impl ItemTimestamp {
@@ -61,7 +61,7 @@ index 2844276c2c5d8bc872492e57894000cb958cdcbf..c2ad6a2d33392b37fbe4c1bcb3da5fe0
      }
  
      /// Converts from whole seconds since the Unix epoch (as history files record them),
-@@ -1195,7 +1195,7 @@ mod tests {
+@@ -1182,7 +1182,7 @@ mod tests {
      fn format_local_renders_the_format() {
          let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
          assert_eq!(
@@ -107,7 +107,7 @@ index 235689ac490e216ff06aa2af513e32afa6f655bd..e7e05d755096529f0b190262b767c050
      shell: &Shell<impl extensions::ShellExtensions>,
      tilde_replaced: bool,
 diff --git a/brush-core/src/sys/unix/env.rs b/brush-core/src/sys/unix/env.rs
-index 33c85242f08a22111c528e98dc95766da886db7c..a515a65536f7cc8436e810834abe0956a662f76b 100644
+index 33c85242f08a22111c528e98dc95766da886db7c..ee2f695837be423731679d4e8372b859ba84be4c 100644
 --- a/brush-core/src/sys/unix/env.rs
 +++ b/brush-core/src/sys/unix/env.rs
 @@ -6,3 +6,27 @@
@@ -139,7 +139,7 @@ index 33c85242f08a22111c528e98dc95766da886db7c..a515a65536f7cc8436e810834abe0956
 +    Some(if name.len() < 3 { String::new() } else { name })
 +}
 diff --git a/brush-core/src/sys/wasm/env.rs b/brush-core/src/sys/wasm/env.rs
-index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..4e1ba9357be76faf87e682732de1a765e9e50bb4 100644
+index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..58894de866917935c9865fdb26c66ce023ace9d5 100644
 --- a/brush-core/src/sys/wasm/env.rs
 +++ b/brush-core/src/sys/wasm/env.rs
 @@ -8,3 +8,11 @@
@@ -155,7 +155,7 @@ index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..4e1ba9357be76faf87e682732de1a765
 +    None
 +}
 diff --git a/brush-core/src/sys/windows/env.rs b/brush-core/src/sys/windows/env.rs
-index 900da98d7bd532a02c0d2cc2e914df536bd0315d..060b375a052bae0dcb58ff23751e7297504a9bb7 100644
+index 900da98d7bd532a02c0d2cc2e914df536bd0315d..2c379a18ead68980b24f6125f7445ac2aedb80e2 100644
 --- a/brush-core/src/sys/windows/env.rs
 +++ b/brush-core/src/sys/windows/env.rs
 @@ -96,6 +96,14 @@ fn normalize_env_name(name: &str) -> String {
@@ -174,7 +174,7 @@ index 900da98d7bd532a02c0d2cc2e914df536bd0315d..060b375a052bae0dcb58ff23751e7297
  mod tests {
      use super::*;
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76 100644
+index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..e0ce60bc5ea5fd47d7a26233e28865224ad22cca 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -86,12 +86,39 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
@@ -223,7 +223,7 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..7f8a34974fef0bf4a3e4ba13e00bd3bc
  }
  
  /// Formats a date/time with a `strftime`-style format string, as the C library does in
-@@ -105,15 +132,50 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
+@@ -105,10 +132,45 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
  
      // In lenient mode, formatting only fails if writing to the string does, which it can't.
      jiff::fmt::strtime::BrokenDownTime::from(datetime)
@@ -270,11 +270,6 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..7f8a34974fef0bf4a3e4ba13e00bd3bc
  #[cfg(test)]
  mod tests {
      use super::*;
-     use std::time::Duration;
- 
-     #[test]
-     fn test_strftime() {
-         let dt: jiff::ZonedDateTime = "2024-12-05T13:04:05.789Z[UTC]".parse().unwrap();
 diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
 index 8dfe16527c71825d6f912cd4fadcf8cba30ef2c7..84acd1c8164b4edfa63197cd453a5e6d8a572970 100644
 --- a/brush-shell/tests/cases/compat/builtins/history.yaml

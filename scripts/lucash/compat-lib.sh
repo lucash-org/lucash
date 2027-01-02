@@ -172,6 +172,12 @@ marked_cases() {
   '
 }
 
+# Prints the package name of the brush shell in SOURCE.
+compat_package() {
+  local source=$1
+  awk -F'"' '/^name = / { print $2; exit }' "${source}/brush-shell/Cargo.toml"
+}
+
 compat_build() {
   local source=$1
   local out=$2
@@ -179,7 +185,9 @@ compat_build() {
     "${COMPAT_BUILD}" "${source}" "${out}"
     return
   fi
-  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p lucash-brush-shell >&2) ||
+  local package
+  package=$(compat_package "${source}")
+  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p "${package}" >&2) ||
     return 1
   echo "${out}/debug/brush"
 }

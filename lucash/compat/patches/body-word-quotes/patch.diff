@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7..1e0459f75e4627e52eb8b8692e3e0bf7b1fcc87d 100644
+index 8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7..b01a2f8510089ded035b585f0aa8273b928f3f21 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -688,6 +688,10 @@ pub fn parse_double_quoted_text(
@@ -43,7 +43,7 @@ index 8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7..1e0459f75e4627e52eb8b8692e3e0bf7
          assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
          assert_eq!(quoted_text(r#""""#, Word)?, []);
          assert_eq!(quoted_text("", Word)?, []);
-@@ -2068,24 +2081,10 @@ mod tests {
+@@ -2068,24 +2080,10 @@ mod tests {
                  text("d")
              ]
          );
@@ -60,12 +60,12 @@ index 8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7..1e0459f75e4627e52eb8b8692e3e0bf7
  
          // A pair of quotes may enclose expansions, and a pair left open runs to the end.
          let pieces = quoted_text(r#"x"a $y b"z"#, Word)?;
-+        assert_eq!(pieces.len(), 3);
 -        assert_eq!(pieces.len(), 5);
 -        assert_eq!(pieces[1], text("a "));
 -        assert_matches!(pieces[2], WordPiece::ParameterExpansion(_));
 -        assert_eq!(pieces[3], text(" b"));
 -        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("a"), text("b")]);
++        assert_eq!(pieces.len(), 3);
  
          // `$'...'` is text, as in the body.
          assert_eq!(quoted_text(r"a$'b\tc'd", Word)?, [text(r"a$'b\tc'd")]);

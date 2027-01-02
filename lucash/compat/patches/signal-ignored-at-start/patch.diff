@@ -88,7 +88,7 @@ index 83756c4384c618ec31dd6f0234df50a2c25c1f98..f3c3ef5f03bc61ffd23a1fb690cde116
          self.handlers.remove(&signal_type);
      }
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 66b1aacd10f95c53bf3d6ad872c648ca721043c5..1ea08c8a6c2e69b3df6e81470426695970b83a6a 100644
+index d599d66defa2292633011675cab87fb8cbf4173a..2472e435e8a06b873962e262f5f074559318b642 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -432,6 +432,9 @@ async fn instantiate_shell(

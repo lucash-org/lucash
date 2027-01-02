@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index 52f7b6045315a55169f8c89b9129a9211cc7128b..c27cd1168e6885f101d88f8341beca2c82ba770f 100644
+index 3bba9fddd295cf627da5b2ac23163254bb94333d..8be73cc2504716dd7f4583da59534ccb4c88ba64 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -112,7 +112,8 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
-index 87ba31d821d828a195e5d0685cf77c9e4706bcd8..2a08feaa6b6e20724fd739ec245b632d228ab7d7 100644
+index dd732ad512159d79284be2a4270743095a41d9ea..18079b31872c19cb2c3caec563ba7310daf2a0b5 100644
 --- a/brush-builtins/src/loop_count.rs
 +++ b/brush-builtins/src/loop_count.rs
 @@ -60,7 +60,12 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f..a313eb268e60141f931b1643c2de4bb12680555a 100644
+index 47e090967ec8e94c1d6233123e4bcd2dd95e88dd..45d009cf9379779e0270df0057968f9dc788da05 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -355,6 +355,9 @@ impl DeclareCommand {
@@ -13,7 +13,7 @@ index af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f..a313eb268e60141f931b1643c2de4bb1
          // Special-case: `local -`
          if name == "-" && matches!(verb, DeclareVerb::Local) {
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 67293876ba9351e2f54a2d1ba26cf8a4d504b322..22dc60688235a45204100349ffebf3cf9b3ba421 100644
+index 397eace6573151886a459f421b611758e7e0a0f9..936eb09f14a41d71eae4880b031b00f7ad7f2bb3 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -286,6 +286,7 @@ impl ExportCommand {
@@ -49,7 +49,7 @@ index 29c9f7cf1034d0bb77dbeae7a54a074be022b4b1..647df8812b6601edf3c90452b3ef4867
                              unset_array_index(context.shell, name.as_str(), index.as_str())
                          }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 848cd3b1fbc17d6a1e586b3a14b2876df8651626..61f62f0f3fdc4d3eef6727b868bcdb1e8a571cf4 100644
+index 0cb49f7528497978d899d849ae87a7685c6d34f2..130dfaf5c9ab3a3589dcbbfa70fea34b017b85c2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1714,6 +1714,8 @@ async fn apply_assignment(

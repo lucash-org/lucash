@@ -50,7 +50,7 @@ index bf943a9121a3e35ce61d471f5a2a58d018dad3a8..ef370316f6a95af6f16d90952642adb9
              return Ok(ExecutionResult::success());
          }
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index 967d3137d16771e61b1be6e00a0f673701e8e905..2844276c2c5d8bc872492e57894000cb958cdcbf 100644
+index 967d3137d16771e61b1be6e00a0f673701e8e905..12f3140f52037cfad294104cdd6af39bcbaf20a6 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
 @@ -20,6 +20,10 @@ pub struct History {

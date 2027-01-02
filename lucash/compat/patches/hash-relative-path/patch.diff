@@ -25,7 +25,7 @@ index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf
          if !options.all_locations {
              return;
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec34be10051 100644
+index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..fba08318e40bba36ae555160cff214993bb6cb92 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
 @@ -17,10 +17,63 @@ pub struct PathCache {

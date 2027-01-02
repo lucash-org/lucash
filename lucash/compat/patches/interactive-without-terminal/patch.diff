@@ -22,7 +22,7 @@ index 953010bf21cc7f42b464efb63c163ee18b4ec813..421ebbdee8128c649ade5d2ccb24383a
              read_commands_from_stdin: create_options.read_commands_from_stdin,
              command_string_mode: create_options.command_string_mode,
 diff --git a/brush-core/src/sys/stubs/terminal.rs b/brush-core/src/sys/stubs/terminal.rs
-index 328ee40eaa2c20715014eb981cbe551367bdd1f6..27a5caea3d322a2047fd8a3978c1baa0361620c6 100644
+index 328ee40eaa2c20715014eb981cbe551367bdd1f6..a0d887021840f63d71b518c9e56e7f48bfea7d7e 100644
 --- a/brush-core/src/sys/stubs/terminal.rs
 +++ b/brush-core/src/sys/stubs/terminal.rs
 @@ -50,6 +50,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {

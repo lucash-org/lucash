@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 96b2e48d56ba9a856676f6ef36fc5f1691317210..48d111947354ef260a01b25465ba1c1a95ba99a6 100644
+index 971dca801d617aae67281405176d5591f58b1c82..8b8a5c58508935cd8585f41b7711008aef61240d 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -140,7 +140,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {

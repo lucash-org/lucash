@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
-index a3e027d8e9276926213d8b4def865f4692fc164d..f43f0c64dfb8e28e21df4573d181b16dc4a35a93 100644
+index a3e027d8e9276926213d8b4def865f4692fc164d..2d5e698ec5d26ef892040bfd5c07d8d9639ba97d 100644
 --- a/brush-builtins/src/printf.rs
 +++ b/brush-builtins/src/printf.rs
 @@ -44,11 +44,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
@@ -346,7 +346,7 @@ index 3f1a7f6c4f10b4300bea1ca91b37c5752f786d54..b5d38669d3ad331136d6ed0cdce1bab6
              globignore_seen: None,
              parser_impl: crate::parser::ParserImpl::default(),
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index 7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76..52f7b6045315a55169f8c89b9129a9211cc7128b 100644
+index e0ce60bc5ea5fd47d7a26233e28865224ad22cca..3bba9fddd295cf627da5b2ac23163254bb94333d 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -105,6 +105,16 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo

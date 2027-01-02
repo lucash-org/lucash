@@ -62,7 +62,7 @@ index c2741d03c640fbba6493b3839b223aae96998899..2bc9015e65a71d45704cdd71620f8faf
 +    std::format!("[[ {} ]]", command.expr)
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 10ab1ed74635f185bcf1c66ff266ff454db558f0..09c9cccabe00554bbc94fd9fe023347eaeaad08d 100644
+index 06a17d9531536b6e794ec137bbfab13c404f0eb2..915a402dfc52286d7793a62bf667bbb26d27f253 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -523,7 +523,7 @@ async fn spawn_pipeline_processes(

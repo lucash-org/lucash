@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 62caeb70c89a9e20741104f6d144f54c73591771..cde0475e89750ccea18c6d00f14b436fb181a6a4 100644
+index c067a94b630e49280a45b1064e9a76f40b14549b..98951d34a2bec991e3489b50d5195c25a2943eab 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -380,7 +380,9 @@ impl DeclareCommand {
@@ -177,7 +177,7 @@ index 62caeb70c89a9e20741104f6d144f54c73591771..cde0475e89750ccea18c6d00f14b436f
 +    Some(var)
 +}
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 090b125bca056f0c6d8077133d6edbef3a3610eb..acafe11e8bdf624be16ab30707279bcb28dc19d5 100644
+index a67f02391b4341871f82366b28ef88f13d782dde..2910af0849b5ae3026a1c7e3af77082f696ea2f1 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -286,9 +286,7 @@ impl ExportCommand {

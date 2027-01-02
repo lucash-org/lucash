@@ -11,7 +11,7 @@ index 8021815fad9e354cb6015ec73ae4483f29da3794..f9f860d8ca522e27b65fe5de92039db5
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 88ce3cde85582e7148e5db8272418d90fcc9dcd2..6fdd108b44bd45b405f5bef19c675a0fcf0b1a2c 100644
+index 30fa922d318d159410620bd0e76e81fd936b3d2f..6d9144c9f6d1fdd687032868b2a1bffe6b8575ca 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -374,11 +374,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(

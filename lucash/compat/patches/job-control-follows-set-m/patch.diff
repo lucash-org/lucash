@@ -23,7 +23,7 @@ index 94614d6b2929ff993a504130283fff8bda431327..268e24dd6a54e27206d6a48ce22baa15
      // Set up pipe so we can read the output.
      let (reader, writer) = sys::pipes::pipe()?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 04d75b629efe345018b4b0e500b96862727ca33d..17809519b9ce5cf9286d8a6337e0444fcabfefa6 100644
+index 95e7815903a4b4b68577f453e050b6a982650801..ad4a170508c012826f3c1edccf496322ecf0bc5a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -33,14 +33,44 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {

@@ -157,7 +157,7 @@ index cad4bbc7c493650d9a7d927cf4eed72834a3b962..86114ac5bd85936bcdf4ca419addefe4
  #[cfg(feature = "builtin.popd")]
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..87ba31d821d828a195e5d0685cf77c9e4706bcd8
+index 0000000000000000000000000000000000000000..dd732ad512159d79284be2a4270743095a41d9ea
 --- /dev/null
 +++ b/brush-builtins/src/loop_count.rs
 @@ -0,0 +1,94 @@

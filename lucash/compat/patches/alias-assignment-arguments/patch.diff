@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/alias.rs b/brush-builtins/src/alias.rs
-index ef4a3aca7e343f5ee6dde0d092f4d04cdc8898df..0e4665cecaddf09c06aad4007de54c571e0f44bc 100644
+index ef4a3aca7e343f5ee6dde0d092f4d04cdc8898df..e670d633d0198c98cb0975e6603ceea0f736a1a3 100644
 --- a/brush-builtins/src/alias.rs
 +++ b/brush-builtins/src/alias.rs
 @@ -1,7 +1,7 @@
@@ -26,7 +26,7 @@ index ef4a3aca7e343f5ee6dde0d092f4d04cdc8898df..0e4665cecaddf09c06aad4007de54c57
  
  impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
      type Error = brush_core::Error;
-@@ -36,13 +41,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
+@@ -36,13 +40,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
          // In POSIX mode, bash leaves out the `alias` prefix unless -p is given.
          let reusable = self.print || !context.shell.options().posix_mode;
  
@@ -50,7 +50,7 @@ index ef4a3aca7e343f5ee6dde0d092f4d04cdc8898df..0e4665cecaddf09c06aad4007de54c57
                  if let Some((name, unexpanded_value)) = alias.split_once('=')
                      && !name.is_empty()
                  {
-@@ -60,8 +73,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
+@@ -60,8 +72,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
                          .shell
                          .aliases_mut()
                          .insert(name.to_owned(), unexpanded_value.to_owned());

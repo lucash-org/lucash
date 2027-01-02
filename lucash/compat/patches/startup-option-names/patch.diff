@@ -138,7 +138,7 @@ index 923312fae1abe732a5d516cbaa4784ef1fd070d1..b49e5d3e100d77fc122a3f630b91e5dc
      /// Disable non-POSIX extensions.
      #[arg(long = "posix")]
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7611f598a 100644
+index 9c6f113019911b28b2c523795618101e47735279..3b58a87868dca65b3e23d611d6fc373e04f0ef50 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -20,14 +20,15 @@ use std::{path::Path, sync::Arc};
@@ -296,9 +296,10 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
      #[cfg(unix)]
      if !args.is_interactive()
          && shell.options().enable_job_control
-@@ -1017,27 +978,2 @@ mod tests {
+@@ -1016,31 +977,6 @@ mod tests {
+         Ok(())
      }
--
+ 
 -    #[test]
 -    fn parse_o_with_double_dash_is_not_transformed() {
 -        // Unlike -c, bash's -o consumes -- as its literal value (invalid option
@@ -323,8 +324,11 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
 -        assert_eq!(parsed_args.script_args, ["echo"]);
 -        Ok(())
 -    }
- 
-@@ -1072,8 +1047,6 @@ mod tests {
+-
+     #[test]
+     fn parse_bool_flag_before_double_dash_not_transformed() -> Result<()> {
+         // -e is a boolean flag, not -c. The -- ends the options, so
+@@ -1072,8 +1008,6 @@ mod tests {
  
      #[test]
      fn parse_c_with_double_dash_and_later_double_dash() -> Result<()> {
@@ -333,7 +337,7 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-c", "--", "echo", "--", "more"]))?;
          assert_eq!(parsed_args.command, Some("echo".to_string()));
-@@ -1083,15 +1058,10 @@ mod tests {
+@@ -1083,15 +1017,10 @@ mod tests {
  
      #[test]
      fn parse_c_flag_group_edge_cases() -> Result<()> {

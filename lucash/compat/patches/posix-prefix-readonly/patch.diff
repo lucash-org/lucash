@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 0148a34e27d4230ca5891e6bccf1cbeb66d62962..f75dac8fc5f11fe33c736514ce2cb7235eb33139 100644
+index 0c13ab24e20a79f887c86582293a25eeebaa67a4..6c6f89982aebe9badfdf361b464392ad1b39a049 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1882,6 +1882,9 @@ async fn apply_assignment(

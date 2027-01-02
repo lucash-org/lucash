@@ -71,7 +71,7 @@ index 18f07858d46cc3c578cf2041614d29285d974083..5d30a0a9692a77cfc5eb002e3fc3b0ab
  
  fn pre_exec_take_foreground() -> Result<(), std::io::Error> {
 diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
-index 79c927a0e3b07dfd46a50ad539155095bce2e162..320bec0a9c3dc14ea9edf000498c206fa332efc3 100644
+index 79c927a0e3b07dfd46a50ad539155095bce2e162..43ce2ec41a37066455d082929d1fe3fbed83687f 100644
 --- a/brush-core/src/sys/unix/terminal.rs
 +++ b/brush-core/src/sys/unix/terminal.rs
 @@ -41,7 +41,9 @@ impl Config {

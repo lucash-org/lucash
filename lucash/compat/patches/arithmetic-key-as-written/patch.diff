@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937ce271c904 100644
+index d145a24da24ebc8f4b7659410b3ab0ba068a2c69..9cb855b56eb50cb98bb35cdb2570501e2dc5c9d1 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
-@@ -294,12 +294,12 @@ fn get_var_value<'a>(
+@@ -313,12 +313,12 @@ fn get_var_value<'a>(
  }
  
  /// Returns the subscript of an element of the array `name`: for an associative array, also
@@ -18,7 +18,7 @@ index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937c
      depth: u32,
  ) -> Result<String, EvalError> {
      if shell
-@@ -307,7 +307,7 @@ fn subscript(
+@@ -326,7 +326,7 @@ fn subscript(
          .get(name)
          .is_some_and(|(_, var)| var.value().is_associative_array())
      {
@@ -27,7 +27,7 @@ index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937c
      }
      Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
  }
-@@ -319,8 +319,8 @@ fn deref_lvalue(
+@@ -338,8 +338,8 @@ fn deref_lvalue(
  ) -> Result<i64, EvalError> {
      let value_str: Cow<'_, str> = match lvalue {
          ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
@@ -38,7 +38,7 @@ index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937c
  
              shell
                  .env()
-@@ -506,9 +506,9 @@ fn assign(
+@@ -525,9 +525,9 @@ fn assign(
                  .is_some_and(|var| var.value().is_indexed_array());
              (name, is_indexed_array.then(|| "0".to_owned()))
          }

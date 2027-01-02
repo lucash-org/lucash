@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/bg.rs b/brush-builtins/src/bg.rs
-index 9456ef450322d44b7bd64826145572d148742c23..4b5a26b0f44470737de4faabd2039a3f7ab81857 100644
+index 9456ef450322d44b7bd64826145572d148742c23..0254259927ed57ead9e23e109cc787d0f20272ec 100644
 --- a/brush-builtins/src/bg.rs
 +++ b/brush-builtins/src/bg.rs
 @@ -1,17 +1,26 @@

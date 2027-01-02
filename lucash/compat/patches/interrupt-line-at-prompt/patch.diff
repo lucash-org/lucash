@@ -55,7 +55,7 @@ index 08e83c20c06f7ff2866b211aba73c28440eef058..3a565e2197b1d7ec7541e2b9f667886d
      // shell to run the substitution.
 diff --git a/brush-core/src/lucash/interrupts.rs b/brush-core/src/lucash/interrupts.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a1e11bba50b8a0442be89c9e4a97aa6305a4c6a
+index 0000000000000000000000000000000000000000..f5d059eec4b8e76fad921a37320cdde907757d27
 --- /dev/null
 +++ b/brush-core/src/lucash/interrupts.rs
 @@ -0,0 +1,53 @@
@@ -154,7 +154,7 @@ index b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745..e8cdff9bc0dca5b586eac86f44f36d1b
  
  impl ExecutionControlFlow {
 diff --git a/brush-core/src/terminal.rs b/brush-core/src/terminal.rs
-index 55c1da524593ef4a310c08cb7af9ed363e2efef4..30b1ddb88152f1053fd4956b9387c6ebec4e8178 100644
+index 55c1da524593ef4a310c08cb7af9ed363e2efef4..68676dedadf0ca107251cbe4d0a4d983abe80d69 100644
 --- a/brush-core/src/terminal.rs
 +++ b/brush-core/src/terminal.rs
 @@ -1,7 +1,15 @@

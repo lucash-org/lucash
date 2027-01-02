@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 4bcd0977f34655f8b603ef3431f49846b2af86fc..b53a90dd8e0c3db455415b59319bddfaf71cf440 100644
+index 4bcd0977f34655f8b603ef3431f49846b2af86fc..49fddb9a1f4ba8e2e8e7003ce1d69b38ab80986d 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -209,7 +209,7 @@ index 4bcd0977f34655f8b603ef3431f49846b2af86fc..b53a90dd8e0c3db455415b59319bddfa
      }
  }
  
-@@ -276,7 +263,11 @@ mod tests {
+@@ -276,7 +261,11 @@ mod tests {
              ignored: vec![],
          };
  

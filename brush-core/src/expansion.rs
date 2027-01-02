@@ -9,7 +9,6 @@ use itertools::Itertools;
 
 use crate::ExecutionParameters;
 use crate::arithmetic;
-use crate::arithmetic::ExpandAndEvaluate;
 use crate::braceexpansion;
 use crate::commands;
 use crate::env;
@@ -913,6 +912,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             execute_command_substitutions: !self.disable_command_substitutions,
             pathname_expand: !self.disable_pathname_expansion,
         }
+    }
+
+    /// Expands and evaluates an arithmetic expression nested in the word, with the options of
+    /// this expander.
+    async fn eval_arithmetic(&mut self, expr: &str) -> Result<i64, arithmetic::EvalError> {
+        let options = self.options();
+        arithmetic::expand_and_eval_with_options(self.shell, self.params, expr, &options).await
     }
 
     /// The context of the word this expander was asked to expand.
@@ -1905,7 +1911,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 // A negative offset counts back from the end of the offset space: -1
                 // addresses the last character or position, or -- for an indexed array --
                 // the highest subscript.
-                let mut expanded_offset = offset.eval(self.shell, self.params, false).await?;
+                let mut expanded_offset = self.eval_arithmetic(&offset.value).await?;
                 if expanded_offset < 0 {
                     expanded_offset += expanded_parameter.kind.offset_space(expanded_parameter_len);
                 }
@@ -1925,7 +1931,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 let expanded_offset = expanded_parameter.kind.offset_to_position(expanded_offset);
 
                 let end_offset = if let Some(length) = length {
-                    let expanded_length = length.eval(self.shell, self.params, false).await?;
+                    let expanded_length = self.eval_arithmetic(&length.value).await?;
 
                     if expanded_length < 0 {
                         // For a string, a negative length says where the slice *ends*,
@@ -2744,13 +2750,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         let index_to_use = if for_set_associative_array {
             self.expand_own_word_to_str(index, context).await?
         } else {
-            let index = brush_parser::ast::UnexpandedArithmeticExpr {
-                value: index.to_owned(),
-            };
-            index
-                .eval(self.shell, self.params, false)
-                .await?
-                .to_string()
+            self.eval_arithmetic(index).await?.to_string()
         };
 
         Ok(index_to_use)
@@ -2797,8 +2797,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         &mut self,
         expr: brush_parser::ast::UnexpandedArithmeticExpr,
     ) -> Result<String, error::Error> {
-        let value = expr
-            .eval(self.shell, self.params, false)
+        let value = self
+            .eval_arithmetic(&expr.value)
             .await
             .map_err(|err| match err {
                 crate::arithmetic::EvalError::ExpandingUnsetVariable(_)

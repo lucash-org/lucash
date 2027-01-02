@@ -106,6 +106,27 @@ pub(crate) async fn expand_and_eval(
     expand_and_eval_as(shell, params, expr, trace_if_needed, kind).await
 }
 
+/// Like [`expand_and_eval`], but expands the expression with the given options, and never traces
+/// the evaluation. For an expression nested in a word, which is expanded as the word is.
+///
+/// # Arguments
+///
+/// * `shell` - The shell to use for evaluation.
+/// * `params` - The execution parameters to use during expansion.
+/// * `expr` - The unexpanded arithmetic expression to evaluate.
+/// * `options` - Options for expanding the expression. The kind of word is ignored.
+pub(crate) async fn expand_and_eval_with_options(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    options: &expansion::ExpanderOptions,
+) -> Result<i64, EvalError> {
+    let kind = expansion::WordKind::ArithmeticText;
+    expand_and_parse_as(shell, params, expr, options, kind)
+        .await?
+        .eval(shell)
+}
+
 /// As [`expand_and_eval`], expanding the expression as a word of the given kind.
 async fn expand_and_eval_as(
     shell: &mut Shell<impl extensions::ShellExtensions>,
@@ -127,7 +148,6 @@ async fn expand_and_eval_as(
     // Now evaluate.
     expr.eval(shell)
 }
-
 async fn expand_and_parse_as(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,

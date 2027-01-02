@@ -11,7 +11,7 @@ index c93cd3c28c9c419b277da021b88565a0574c7152..ca3f0cbad55205c13ccc3558d29cece1
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ae0ec04ece77f6121a7b7ef4e306c0c3a7cc8202..88ce3cde85582e7148e5db8272418d90fcc9dcd2 100644
+index 3e58bcad4d75f9dbb3a865e8e7dc9d4c377703ed..30fa922d318d159410620bd0e76e81fd936b3d2f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -491,8 +491,7 @@ impl Execute for ast::Pipeline {
@@ -295,7 +295,7 @@ index f3c3ef5f03bc61ffd23a1fb690cde1160e702a16..f0b9bd253ea90c028a833218e66b711f
                          crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
                  {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 1ea08c8a6c2e69b3df6e81470426695970b83a6a..1fd89bc1dfe48bbd64e60b0e047b9f2dcd816397 100644
+index 2472e435e8a06b873962e262f5f074559318b642..4248e4237f2c187d3dbf5e13b41586fbc0bd8b75 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,6 +434,7 @@ async fn instantiate_shell(

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index 36046365ffe2ffac339cba24866de1688b018836..d00a3af48c8973dd415f2cf252251ffa65a7944e 100644
+index 36046365ffe2ffac339cba24866de1688b018836..b5bc04b5cc0b1079b421b745f6f6f6ae1ceb7bdb 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
 @@ -82,6 +82,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

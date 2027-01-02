@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ebc3e3ff26a826fde64825de5fb500e0fa4eb139..bfb726e43867e7de4da7bbf8b4c55a43f811e3c7 100644
+index eef8656a27bc32893c336784b1d2c86ffede4af5..e720467141264692c24cf229d815230dbcb9d5e2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -192,7 +192,7 @@ index b12840da3d93f9cdcf504879799600763681cd56..6cc6ef81fba4b4254818799ff9e95b7e
  
      /// Parses the lines of `rest` before the line of its syntax error, if they hold only
 diff --git a/brush-core/src/shell/parsing.rs b/brush-core/src/shell/parsing.rs
-index 8f24ecc7e193928c969935fc3c3e0f7276fbfe87..ee2fcb1129699eb8f9f38617e2ac44af29bd87f5 100644
+index 8f24ecc7e193928c969935fc3c3e0f7276fbfe87..605d94fd72e6ecf90c09977d9cd761dfbf46298c 100644
 --- a/brush-core/src/shell/parsing.rs
 +++ b/brush-core/src/shell/parsing.rs
 @@ -1,6 +1,6 @@

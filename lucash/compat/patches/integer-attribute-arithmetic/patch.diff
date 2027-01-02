@@ -128,7 +128,7 @@ index 73a6c2adf0d1215b184937776103262ba1800990..2678a427b89b04f02dd010dfd554534e
      if !for_command {
          return shell.assign_env_var(
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
-index d7467f491db9022d3025dd3270ac102bbbced1e7..d02603e2bf97f2af00fcacbff6a21dd2515d9611 100644
+index d7467f491db9022d3025dd3270ac102bbbced1e7..3ad0f9baac5ea5c7245dbf0c72eb9a6065e3872f 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
 @@ -2,7 +2,11 @@

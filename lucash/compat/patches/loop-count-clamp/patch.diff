@@ -46,7 +46,7 @@ index 84e191e9491ce019121c9b04d80e9da8ce093edb..c93cd3c28c9c419b277da021b88565a0
  tempfile = "3.27.0"
  tokio = { version = "1.52.3", features = ["time"] }
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709efeb3e78 100644
+index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..2b464159b1c4ca09c9dcbdb2ca819fc238aa8a03 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -289,6 +289,8 @@ pub struct CallStack {
@@ -78,8 +78,7 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709
 @@ -669,6 +681,14 @@ mod tests {
      use crate::SourceInfo;
      use pretty_assertions::assert_matches;
--
-+
+ 
 +    #[cfg(feature = "serde")]
 +    #[test]
 +    fn call_stack_without_loop_depth_loads() -> anyhow::Result<()> {
@@ -92,7 +91,7 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709
      fn test_call_stack_new() {
          let stack = CallStack::new();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5fbb1fe0fab42cdf9a2f68920defd1e6c7165154..ba44efff96dffa6cd09d675eec4a7867d0baaa3e 100644
+index 2678a427b89b04f02dd010dfd554534edc7ef93f..d5256a4c72fe1eeef00a5edf7af7ee316e3416bb 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -854,6 +854,7 @@ impl Execute for ast::ForClauseCommand {

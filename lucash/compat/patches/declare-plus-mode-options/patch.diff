@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a26949e333b3a552faf9c8ab2149345ff83a2365..793b76a4c9167235347eea907591fd4066adc3d3 100644
+index 45cb5a471383c9b00d8820b9eefb4af1e19d6db2..9d86c2d0c0caf1d94a2a7f267f0ed2c88a026237 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -22,16 +22,16 @@ use brush_core::{

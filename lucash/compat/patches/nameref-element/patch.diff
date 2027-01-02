@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
-index 38862a8cdcd2ce81d88b4ea804f7e4f05547d330..e03d490bb8d9fdefbe3d155cb10c5dbf1faf8466 100644
+index 38862a8cdcd2ce81d88b4ea804f7e4f05547d330..cef79678d1c88949ad6b0aa3d6736d0349c97b20 100644
 --- a/brush-core/src/env.rs
 +++ b/brush-core/src/env.rs
 @@ -365,6 +365,10 @@ impl ShellEnvironment {

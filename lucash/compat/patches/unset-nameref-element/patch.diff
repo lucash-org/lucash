@@ -132,7 +132,7 @@ index a6ce718a05e8fa2e5775af3aa7c86c17bfad3ad5..87349bfb4f81f2482c8c196a57796c5c
          // First evaluate the index expression.
          let index_as_expr = brush_parser::arithmetic::parse(index)?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b0df4e670b39ee82f53ae2e6d1d8c16f09bf031f..4dfa31d3a9db210774796836f970d7895e1f3f5d 100644
+index 58395f4f4e6de22501ccf8ebdd757ae7173845ef..1e581192670bbb6db6eb176d79c1cbb1ea0ee9bc 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1742,6 +1742,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma

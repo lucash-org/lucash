@@ -12,7 +12,7 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 6fdd108b44bd45b405f5bef19c675a0fcf0b1a2c..77462ea3bf6021c0c24b7124527fc5af2256791d 100644
+index 6d9144c9f6d1fdd687032868b2a1bffe6b8575ca..037c716d87e1e6708b38efe8c00cee96ccb451a2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -871,9 +871,9 @@ async fn wait_for_pipeline_processes_and_update_status(
@@ -177,7 +177,7 @@ index f0b9bd253ea90c028a833218e66b711f69e223fe..d6d083fe5805293df8d49a347433673b
              Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
              Some(_) => sys::signal::catch(native),
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 1fd89bc1dfe48bbd64e60b0e047b9f2dcd816397..ebb4ae084a71668886b14c0249750f7ac55c9ad0 100644
+index 4248e4237f2c187d3dbf5e13b41586fbc0bd8b75..9ca76f1132121d02d8c9ae06acab910c9661e776 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,7 +434,7 @@ async fn instantiate_shell(

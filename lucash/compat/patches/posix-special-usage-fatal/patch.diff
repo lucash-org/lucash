@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 99d2810fa0faf02e5be5e83cc19529c8c00fe507..fc1fd1ccb74d5cb3b1864ade84a43f4797042f78 100644
+index 93de595c876a66e14e288687d5c9729aab101984..c4326dbb0d782724c961a361ab626c7e31585a5c 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -647,6 +647,12 @@ impl DeclareCommand {
@@ -16,7 +16,7 @@ index 99d2810fa0faf02e5be5e83cc19529c8c00fe507..fc1fd1ccb74d5cb3b1864ade84a43f47
                  context.stderr(),
                  "{}: `{name}': not a valid identifier",
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 603dd115c6e4f8ea732682f20f964d0719c1a8ef..dbfda9015e8d101fded558be92f5c5517f635803 100644
+index 794a00d2ea101fe89d20ea14ee494e66a57ae239..f592e144f4b2adfcce08993995762371ed1c5fc9 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -224,6 +224,9 @@ impl ExportCommand {

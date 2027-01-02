@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 7b6a5132737309da1bbfd83e84217ad168b1240d..a6cab74ccb4a788cf34cc63bb1774d97c3f56ddc 100644
+index 3220ac2bcc89030b19c02b6d52687b8bd0a43501..5dd4ce49dbfced86fabb42245008c4dc80a102c2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -403,6 +403,11 @@ impl Execute for ast::Pipeline {
@@ -240,7 +240,7 @@ index d0179175eda9e5749c78d9b8788c52cb69a4bd3d..3992810da55659c1328eb0a440e54e90
      /// lists the handlers that it doesn't inherit, but doesn't run them.
      pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 36c5abfe9352f7c6ea768de27fef0ea7611f598a..66b1aacd10f95c53bf3d6ad872c648ca721043c5 100644
+index 3b58a87868dca65b3e23d611d6fc373e04f0ef50..d599d66defa2292633011675cab87fb8cbf4173a 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -431,6 +431,8 @@ async fn instantiate_shell(

@@ -73,7 +73,7 @@ index 804080bc1b2c9ab5fc837e2412f9f63a1f5e4cba..59386619380afd2232ea3f9a5f9dbe93
 +    Ok(StatusOperand::Status((code & 0xFF) as u8))
 +}
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
-index 2a08feaa6b6e20724fd739ec245b632d228ab7d7..b8d785843463a050209f2177a7ea82a7042a63af 100644
+index 18079b31872c19cb2c3caec563ba7310daf2a0b5..042d963887ddaa70533f6dd784cf9e2b32c95d64 100644
 --- a/brush-builtins/src/loop_count.rs
 +++ b/brush-builtins/src/loop_count.rs
 @@ -86,7 +86,7 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(

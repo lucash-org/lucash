@@ -39,7 +39,7 @@ index fb4e1aaa9cc5d33bf2ca7e0629cc5a487249b225..dbce6f13fa130d69b4b8e460dda136d3
              Self::Assignment(a) => {
                  let op = if a.append { "+=" } else { "=" };
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b7c18a856ff4341152b82120414e02017bff4fae..ebc3e3ff26a826fde64825de5fb500e0fa4eb139 100644
+index b3095aab7d324a7ee0b32695d274d3baefd284ee..eef8656a27bc32893c336784b1d2c86ffede4af5 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1766,6 +1766,9 @@ async fn execute_command(

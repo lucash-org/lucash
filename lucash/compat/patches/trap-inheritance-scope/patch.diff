@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/functions.rs b/brush-core/src/functions.rs
-index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7abd3feb0d4 100644
+index 8e149c5cc98fcf863d83450718d29278604af800..87bd3d85c6e5a6113cc9c42d5fb3a564a3b454a7 100644
 --- a/brush-core/src/functions.rs
 +++ b/brush-core/src/functions.rs
 @@ -38,13 +38,17 @@ impl FunctionEnv {
@@ -23,7 +23,7 @@ index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7ab
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 09c9cccabe00554bbc94fd9fe023347eaeaad08d..96f8e558a8a715a91caade6e8260972a1b55e409 100644
+index 915a402dfc52286d7793a62bf667bbb26d27f253..314e4890ba5136eb578c1185ca8bd1675b230d5b 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -397,6 +397,8 @@ impl Execute for ast::Pipeline {

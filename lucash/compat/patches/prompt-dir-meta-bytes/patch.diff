@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
-index c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c..4cf86f12af54c4bee5117d5a13134d090917795f 100644
+index c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c..25db024c25ecefe1ff8ea76d4e2546011fd62c6c 100644
 --- a/brush-core/src/prompt.rs
 +++ b/brush-core/src/prompt.rs
 @@ -192,7 +192,30 @@ fn format_current_working_directory(

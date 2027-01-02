@@ -71,7 +71,7 @@ index bca4c33c72617f10183b7af905d91ba6ac38e10a..320eb52c282f02d46927388b864a0557
      pub fn kind(&self) -> &ErrorKind {
          &self.kind
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 6faa83b1c698d94f5acc8fe135d0bc849d30af35..94fd0a710fcf21ae533d3ee2d9981d414cb7e70a 100644
+index 8466e570434544df2c1572996f5ca448e95deba2..d6b1a1a98b849efdf120e0f984ac7be2ea8f4544 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1473,7 +1473,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
