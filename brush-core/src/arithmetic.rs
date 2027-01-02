@@ -503,11 +503,14 @@ fn assign(
             if let Ok(Some(target)) = shell
                 .env()
                 .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
-                && let Ok(ast::ArithmeticExpr::Reference(element)) =
-                    brush_parser::arithmetic::parse(&target)
-                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
             {
-                return assign(shell, &element, value, depth);
+                let target = lucash::encode_keys(shell, &target);
+                if let Ok(ast::ArithmeticExpr::Reference(element)) =
+                    brush_parser::arithmetic::parse(&target)
+                    && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
+                {
+                    return assign(shell, &element, value, depth);
+                }
             }
 
             // An indexed array's name stands for its first element. As in bash, an associative

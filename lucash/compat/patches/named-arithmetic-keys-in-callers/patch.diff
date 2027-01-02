@@ -27,7 +27,7 @@ index 87349bfb4f81f2482c8c196a57796c5c50529a42..c56602e4b0398aeb8a244725233c4293
          evaluated_index.to_string().into()
      };
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6f364c521c3dc4eec2333e26093ee5e524252027..ffb91733c4ff1b1833f2aacc9c0e76a73786d6a3 100644
+index b63d84240754959ec1a1eb891193f2f69b2c2446..837faaef9754057115fed2cb5e5f3a938785dcac 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -2,7 +2,7 @@
@@ -195,7 +195,7 @@ index 6f364c521c3dc4eec2333e26093ee5e524252027..ffb91733c4ff1b1833f2aacc9c0e76a7
  
      // Literals don't need depth tracking — they can't cause recursion.
      // Only increment depth when the parsed value requires further evaluation
-@@ -506,9 +517,9 @@ fn assign(
+@@ -509,9 +520,9 @@ fn assign(
                  .is_some_and(|var| var.value().is_indexed_array());
              (name, is_indexed_array.then(|| "0".to_owned()))
          }

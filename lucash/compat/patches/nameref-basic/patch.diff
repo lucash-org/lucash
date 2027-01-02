@@ -163,7 +163,7 @@ index 762f1d4599d7b9eb44c89ca3dd62770e1ae24204..03514f5c115ba2ab7fa4f306f2e5a4e1
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 99907269be314b7aca0beed771e1606964001cd7..1718699ede8bbc320fde3986c9b253dee43cc739 100644
+index 99907269be314b7aca0beed771e1606964001cd7..0c5b0a8d08595db82386c957b51b5a3a38428767 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -253,6 +253,15 @@ fn get_var_value<'a>(
@@ -217,7 +217,7 @@ index 99907269be314b7aca0beed771e1606964001cd7..1718699ede8bbc320fde3986c9b253de
  
              shell
                  .env()
-@@ -444,6 +472,17 @@ fn assign(
+@@ -444,6 +472,20 @@ fn assign(
  ) -> Result<i64, EvalError> {
      let (name, subscript) = match lvalue {
          ast::ArithmeticTarget::Variable(name) => {
@@ -225,17 +225,20 @@ index 99907269be314b7aca0beed771e1606964001cd7..1718699ede8bbc320fde3986c9b253de
 +            if let Ok(Some(target)) = shell
 +                .env()
 +                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
-+                && let Ok(ast::ArithmeticExpr::Reference(element)) =
-+                    brush_parser::arithmetic::parse(&target)
-+                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
 +            {
-+                return assign(shell, &element, value, depth);
++                let target = lucash::encode_keys(shell, &target);
++                if let Ok(ast::ArithmeticExpr::Reference(element)) =
++                    brush_parser::arithmetic::parse(&target)
++                    && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
++                {
++                    return assign(shell, &element, value, depth);
++                }
 +            }
 +
              // An indexed array's name stands for its first element. As in bash, an associative
              // array's doesn't.
              let is_indexed_array = shell
-@@ -453,8 +492,8 @@ fn assign(
+@@ -453,8 +495,8 @@ fn assign(
          }
          ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
              // It's evaluated here, to count towards the depth; a number is then its own value.
