@@ -67,10 +67,10 @@ index b504a861d2d4da6f13fa83325d2cbfac51416a3e..09bdbb5da75e96841916d8fb840bdeb6
              }
          }
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index e8d9a339bab94a5cc3943a69c59cec3fe57a7344..8fae801e55b0bc884133530482f0bfdcb35d3a76 100644
+index 42e9ef830d550054d28a7eee2459d72f0f8b19f5..68c6e6769d0838c5a94e0d44a3905c33b98bff1e 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-@@ -572,12 +572,10 @@ cases:
+@@ -644,12 +644,10 @@ cases:
        echo next
  
    - name: "compgen -A shopt lists names in order"
@@ -83,7 +83,7 @@ index e8d9a339bab94a5cc3943a69c59cec3fe57a7344..8fae801e55b0bc884133530482f0bfdc
      stdin: |
        compgen -A setopt | grep -E '^(allexport|braceexpand|emacs|errexit|errtrace|functrace|hashall|histexpand|history|ignoreeof)$'
  
-@@ -649,7 +647,6 @@ cases:
+@@ -721,7 +719,6 @@ cases:
        compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
  
    - name: "compgen -A variable lists names sorted"

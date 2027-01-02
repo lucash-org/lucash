@@ -1,8 +1,6 @@
 name: "CI"
 on:
   pull_request:
-    paths-ignore:
-      - "release-plz.toml"
   push:
     paths-ignore:
       - "docs/**"
@@ -45,8 +43,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: CI matrix scope
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Determine whether the full matrix applies
+        id: scope
+        run: python3 -B scripts/lucash/ci_gate.py scope
+
   # Build and upload release binaries for all relevant architectures.
   build:
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -75,13 +90,12 @@ jobs:
             arch: "x86_64"
             binary_name: "brush"
             extra_build_args: ""
-          # Build for aarch64/macos target on native host.
-          - host: "macos-latest"
+          - host: "macos-26-intel"
             target: ""
             cross_command: ""
             cross_tool_to_install: ""
             os: "macos"
-            arch: "aarch64"
+            arch: "x86_64"
             required_tools: ""
             binary_name: "brush"
             extra_build_args: ""
@@ -192,6 +206,7 @@ jobs:
 
     name: "${{ matrix.check_only && 'Check' || 'Build' }} (${{ matrix.arch }}/${{ matrix.os }})"
     runs-on: ${{ matrix.host }}
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -223,6 +238,7 @@ jobs:
           if [[ -n "${TARGET}" ]]; then rustup target add "${TARGET}"; fi
           if [[ -n "${COMPONENTS}" ]]; then rustup component add "${COMPONENTS}"; fi
 
+      - { name: Prefer rustup rustc, if: matrix.os == 'macos', run: scripts/ci/prefer-rustup-rustc.sh }
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -236,7 +252,7 @@ jobs:
 
       - name: Install cross-compilation toolchain
         if: ${{ matrix.cross_tool_to_install != '' }}
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: ${{ matrix.cross_tool_to_install }}
 
@@ -285,6 +301,8 @@ jobs:
 
   # Test functional correctness
   test:
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -305,9 +323,7 @@ jobs:
             coverage: true
             coverage_min_percent: 70
 
-          # Pin the current native ARM64 image explicitly. Keep the complete
-          # macOS integration and coverage gate on a standard hosted runner.
-          - host: "macos-26"
+          - host: "macos-26-intel"
             variant: "macos"
             artifact_suffix: "-macos"
             name_suffix: "(macOS)"
@@ -337,6 +353,7 @@ jobs:
 
     name: "Test ${{ matrix.name_suffix }}"
     runs-on: ${{ matrix.host }}
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
@@ -372,19 +389,19 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest
 
       - name: Install cargo-llvm-cov
         if: ${{ matrix.coverage }}
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-llvm-cov
 
       - name: Install WASI runtime
         if: ${{ matrix.wasi_runtime }}
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: ${{ matrix.wasi_runtime }}
 
@@ -393,7 +410,7 @@ jobs:
         id: set-up-homebrew
         # We ignore the stale-action-refs check because this action does not have any releases or tags.
         # We're forced to pick a specific commit.
-        uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # zizmor: ignore[stale-action-refs]
+        uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # zizmor: ignore[stale-action-refs]
         with:
           stable: true
 
@@ -424,6 +441,15 @@ jobs:
 
       - name: "Setup bash-completion"
         run: echo "BASH_COMPLETION_PATH=${GITHUB_WORKSPACE}/bash-completion/bash_completion">>$GITHUB_ENV
+
+      - { name: Prefer rustup rustc, if: "${{ matrix.homebrew_supported }}", run: scripts/ci/prefer-rustup-rustc.sh }
+      - name: Ensure llvm-cov tools
+        if: ${{ matrix.coverage }}
+        run: |
+          rustup component add llvm-tools
+          root="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/^host:/{print $2}')/bin"
+          echo "LLVM_COV=$root/llvm-cov" >> "$GITHUB_ENV"
+          echo "LLVM_PROFDATA=$root/llvm-profdata" >> "$GITHUB_ENV"
 
       - name: Test
         env:
@@ -466,8 +492,11 @@ jobs:
 
   # Static analysis of the code.
   check:
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true'
     name: "Source code checks"
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
 
     strategy:
       matrix:
@@ -476,7 +505,7 @@ jobs:
         # latest stable release; the label is kept so check names don't change.
         rust-version: ["stable", "1.88.0"]
         # Run checks on Linux, Windows, and macOS.
-        os: ["ubuntu-26.04", "windows-2025", "macos-latest"]
+        os: ["ubuntu-26.04", "windows-2025", "macos-26-intel"]
         # Extra args for the build check, per toolchain. Spelled out for both
         # legs so it's clear that stable compiles every crate in the workspace.
         include:
@@ -507,6 +536,7 @@ jobs:
             rustup toolchain install --profile minimal
           fi
 
+      - { name: Prefer rustup rustc, if: matrix.os == 'macos-26-intel', run: scripts/ci/prefer-rustup-rustc.sh }
       - name: Enable cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -525,8 +555,11 @@ jobs:
 
   # Check for unneeded dependencies.
   check-deps:
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true'
     name: "Check for unneeded dependencies"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -541,7 +574,7 @@ jobs:
           rustup override set "${NIGHTLY_TOOLCHAIN}"
 
       - name: Install cargo-udeps
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-udeps
 
@@ -551,8 +584,11 @@ jobs:
 
   # Check that generated schemas are up-to-date
   check-schemas:
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true'
     name: "Check generated schemas"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -570,9 +606,11 @@ jobs:
 
   # Analyze public API surface
   analyze-public-api:
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true' && github.event_name == 'pull_request'
     name: "Analyze public API"
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -590,7 +628,7 @@ jobs:
           rustup override set nightly
 
       - name: Install cargo-public-api
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-public-api
 
@@ -610,9 +648,11 @@ jobs:
 
   # Performance analysis of the code.
   benchmark:
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: needs.scope.outputs.matrix == 'true' && github.event_name == 'pull_request'
     name: "Benchmarks"
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -681,7 +721,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    needs: build
+    needs: [scope, build]
+    if: needs.scope.outputs.matrix == 'true'
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -780,6 +821,7 @@ jobs:
 
     name: "OS target tests (${{ matrix.description }})"
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -787,7 +829,8 @@ jobs:
     # this job is to catch breakage against *current* distro releases, so
     # digest-pinning these images would defeat it.
     container: ${{ matrix.container }} # zizmor: ignore[unpinned-images]
-    needs: build
+    needs: [scope, build]
+    if: needs.scope.outputs.matrix == 'true'
     env:
       # Reference: https://github.com/Azure/azure-cli/issues/29835
       GNUPGHOME: /root/.gnupg
@@ -876,3 +919,18 @@ jobs:
           done
 
           exit ${result}
+
+  merge-gate:
+    name: CI merge gate
+    if: always()
+    needs: [scope, build, test, check, check-deps, check-schemas, analyze-public-api, benchmark, e2e-tests, os-tests]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require all applicable matrix jobs to succeed
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: python3 -B scripts/lucash/ci_gate.py gate

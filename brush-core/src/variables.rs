@@ -264,6 +264,12 @@ impl ShellVariable {
 
     /// Assign the given value to the variable, conditionally appending to the preexisting value.
     ///
+    /// The subscripts of an array literal are taken as they are: keys, or for an indexed array,
+    /// numbers, with any other text counting as 0. To have them evaluated, as in an assignment in a
+    /// script, use [`Shell::assign_env_var`].
+    ///
+    /// Assigning text to a dynamic variable succeeds without storing anything.
+    ///
     /// # Arguments
     ///
     /// * `value` - The value to assign to the variable.
@@ -407,8 +413,24 @@ impl ShellVariable {
         }
     }
 
+    /// Returns the index that follows the largest one in use, if the variable is an indexed array;
+    /// 0 for any other. There's none if the largest index possible is in use.
+    pub(crate) fn next_index(&self) -> Option<i64> {
+        match &self.value {
+            ShellValue::IndexedArray(values) => {
+                values.last_key_value().map_or(Some(0), |(largest, _)| {
+                    i64::try_from(*largest).ok()?.checked_add(1)
+                })
+            }
+            _ => Some(0),
+        }
+    }
+
     /// Assign the given value to the variable at the given index, conditionally appending to the
     /// preexisting value present at that element within the value.
+    ///
+    /// The index is taken as it is, as in [`Self::assign`]. Assigning to an element of a dynamic
+    /// variable succeeds without storing anything.
     ///
     /// # Arguments
     ///
@@ -494,6 +516,9 @@ impl ShellVariable {
                 }
                 Ok(())
             }
+            // Handle updates to dynamic values; for now we just drop them, as `assign` does.
+            // TODO(dynamic): Allow updates to dynamic values
+            ShellValue::Dynamic { .. } => Ok(()),
             _ => {
                 tracing::error!("assigning to index {array_index} of {:?}", self.value);
                 error::unimp("assigning to index of non-array variable")
@@ -804,7 +829,8 @@ impl From<Vec<String>> for ShellValueLiteral {
     }
 }
 
-/// An array literal.
+/// An array literal: the elements of a list that's assigned to an array. Any subscripts are text
+/// that hasn't been evaluated.
 #[derive(Clone, Debug)]
 pub struct ArrayLiteral(pub(crate) Vec<(Option<String>, String)>);
 
@@ -906,7 +932,7 @@ impl ShellValue {
         literal_values: ArrayLiteral,
     ) {
         let mut new_key = if let Some((largest_index, _)) = existing_values.last_key_value() {
-            largest_index + 1
+            largest_index.wrapping_add(1)
         } else {
             0
         };
@@ -917,7 +943,7 @@ impl ShellValue {
             }
 
             existing_values.insert(new_key, value);
-            new_key += 1;
+            new_key = new_key.wrapping_add(1);
         }
     }
 
@@ -1159,26 +1185,18 @@ fn get_key_for_indexed_array(
     values: &BTreeMap<u64, String>,
     index_str: &str,
 ) -> Result<u64, error::Error> {
-    let mut index_value = index_str.parse::<i64>().unwrap_or(0);
-
-    // Handle negative indices, but check for out-of-range values. A negative index is
-    // relative to one greater than the maximum index (not the element count, which
-    // differs for sparse arrays).
-    #[expect(clippy::cast_possible_wrap)]
-    if index_value < 0 {
-        let end = values
-            .last_key_value()
-            .map_or(0, |(k, _)| (*k as i64).saturating_add(1));
-        index_value += end;
-        if index_value < 0 {
-            return Err(error::ErrorKind::ArrayIndexOutOfRange(index_str.to_owned()).into());
-        }
+    let index_value = index_str.parse::<i64>().unwrap_or(0);
+    if index_value >= 0 {
+        return Ok(index_value.unsigned_abs());
     }
 
-    // Now that we've confirmed that the index is non-negative, we can safely convert it
-    // to a u64 without any fuss.
-    #[expect(clippy::cast_sign_loss)]
-    Ok(index_value as u64)
+    // A negative index is relative to one greater than the maximum index (not the element
+    // count, which differs for sparse arrays), so -1 is the maximum index itself. Counting
+    // back from the maximum keeps a key at u64::MAX reachable.
+    values
+        .last_key_value()
+        .and_then(|(max, _)| max.checked_sub(index_value.unsigned_abs() - 1))
+        .ok_or_else(|| error::ErrorKind::ArrayIndexOutOfRange(index_str.to_owned()).into())
 }
 
 impl From<&str> for ShellValue {
@@ -1214,5 +1232,30 @@ impl From<Vec<String>> for ShellValue {
 impl From<Vec<&str>> for ShellValue {
     fn from(values: Vec<&str>) -> Self {
         Self::indexed_array_from_strs(values.as_slice())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_index_with_a_key_above_i64_max() {
+        // Such a key is out of bash's range, but array literals can still create one.
+        let values = BTreeMap::from([(1_u64 << 63, String::new())]);
+        assert_eq!(
+            get_key_for_indexed_array(&values, "-9223372036854775807").ok(),
+            Some(2)
+        );
+
+        let values = BTreeMap::from([(u64::MAX, String::new())]);
+        assert_eq!(
+            get_key_for_indexed_array(&values, "-1").ok(),
+            Some(u64::MAX)
+        );
+        assert_eq!(
+            get_key_for_indexed_array(&values, "-9223372036854775808").ok(),
+            Some(1_u64 << 63)
+        );
     }
 }

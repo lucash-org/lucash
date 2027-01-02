@@ -16,10 +16,10 @@ index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98
  
  // Detects a subshell command that consists solely of a single input redirection
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf73738897271495 100644
+index cbe3fcced384eb47ad2b0a21e43fff67589bffef..2d46b35bdf55f77ea6cc17902d12ac0117bd9a8e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
+@@ -288,6 +288,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
      shell.start_outside_loops();
      spawner.spawn_blocking(async move {
          let result = compound.execute(&mut shell, &params).await;
@@ -27,7 +27,7 @@ index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf737388
          Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
      })
  }
-@@ -317,6 +318,9 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -315,6 +316,9 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          let result = cloned_ao_list
              .execute(&mut cloned_shell, &cloned_params)
              .await;
@@ -37,7 +37,7 @@ index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf737388
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      });
  
-@@ -771,6 +775,7 @@ impl Execute for ast::CompoundCommand {
+@@ -769,6 +773,7 @@ impl Execute for ast::CompoundCommand {
                  // Handle errors within the subshell context to prevent fatal errors
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
@@ -45,7 +45,7 @@ index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf737388
                  Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
              }
              Self::ForClause(f) => f.execute(shell, params).await,
-@@ -2233,10 +2238,11 @@ fn setup_process_substitution(
+@@ -2206,10 +2211,11 @@ fn setup_process_substitution(
      let subshell_cmd = subshell_cmd.to_owned();
      shell.task_spawner().spawn(async move {
          // Intentionally ignore the result of the subshell command.
@@ -71,7 +71,7 @@ index db08ce621eead6bc3ca698a0cc3a718c8c9c9312..c830585cb3c9725c2502d7a704f931a7
              },
              open_files: self.open_files.clone(),
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 5c6efcc6e63c1f7216ee5a6ee47b07c740544e79..264903b6ea6dce480e8601f9859c00c5d2e48426 100644
+index d73acb2371e2347996951825388cbe30cf587356..16fb731a72fa283835cf364baa2d5fc11d56846f 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -106,7 +106,7 @@ index 5c6efcc6e63c1f7216ee5a6ee47b07c740544e79..264903b6ea6dce480e8601f9859c00c5
      /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
      /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 2a31cedb4628bdaffb9d23eb6c58ab2d9acddbd7..acb7108c527a3c094af49ea757c4612c63a0382a 100644
+index 486b5456a69b3de07e73ef67b5bd3df599430fac..1a3c0b13c481183cd94ede3e202cb6d9474b4853 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -329,7 +329,6 @@ cases:
@@ -133,7 +133,7 @@ index 2a31cedb4628bdaffb9d23eb6c58ab2d9acddbd7..acb7108c527a3c094af49ea757c4612c
      stdin: |
        trap 'echo "[parent exit]"' EXIT
        cat <(trap 'echo "[sub exit]"' EXIT; echo "inside")
-@@ -936,7 +933,6 @@ cases:
+@@ -984,7 +981,6 @@ cases:
        echo after
  
    - name: "EXIT trap - exit in the handler sets a subshell's status"

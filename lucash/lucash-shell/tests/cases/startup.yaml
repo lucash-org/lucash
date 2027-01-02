@@ -28,5 +28,5 @@ cases:
       - path: "home/.bashrc"
         contents: ""
     stdin: |
-      echo "${HISTFILE#"$HOME"/}"
+      env -u HISTFILE "$BASH" -c 'echo "${HISTFILE#"$HOME"/}"'
     expected_stdout: ".lucash_history\n"

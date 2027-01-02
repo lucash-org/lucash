@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 774878168d3ae63061ee5b43806943e8b4c4d460..b12e30b36c7365876fa4ef6ef57d5ee00651417d 100644
+index 03514f5c115ba2ab7fa4f306f2e5a4e146bac75c..189449581ebe12a298b5016bef53fdb1026fe8f1 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -104,6 +104,16 @@ fn change(options: &[bool]) -> Option<bool> {
@@ -19,7 +19,7 @@ index 774878168d3ae63061ee5b43806943e8b4c4d460..b12e30b36c7365876fa4ef6ef57d5ee0
  #[derive(Clone, Copy)]
  enum DeclareVerb {
      Declare,
-@@ -416,9 +426,33 @@ impl DeclareCommand {
+@@ -462,9 +472,33 @@ impl DeclareCommand {
              return Ok(None);
          }
  
@@ -54,7 +54,7 @@ index 774878168d3ae63061ee5b43806943e8b4c4d460..b12e30b36c7365876fa4ef6ef57d5ee0
              && !in_function
              && matches!(initial_value, Some(ShellValueLiteral::Scalar(target)) if *target == name)
          {
-@@ -438,6 +472,14 @@ impl DeclareCommand {
+@@ -484,6 +518,14 @@ impl DeclareCommand {
          Ok(Some(resolved.unwrap_or(name)))
      }
  
@@ -69,7 +69,7 @@ index 774878168d3ae63061ee5b43806943e8b4c4d460..b12e30b36c7365876fa4ef6ef57d5ee0
      #[expect(clippy::type_complexity)]
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
-@@ -702,8 +744,8 @@ impl DeclareCommand {
+@@ -741,8 +783,8 @@ impl DeclareCommand {
                  var.set_update_transform(ShellVariableUpdateTransform::None);
              }
          }

@@ -543,6 +543,7 @@ cases:
       #send:Ctrl+D
 
   # With job control, Ctrl+C reaches only the program; the shell acts on its dying of it.
+  # The program prints the marker, so that Ctrl+C can't arrive before the program runs.
   # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
   # loop fails at once rather than when the harness gives up waiting.
   - name: "Ctrl+C ends a loop running a program"
@@ -551,7 +552,7 @@ cases:
     ignore_whitespace: true
     stdin: |
       #expect-prompt
-      echo "L[$((1 + 1))]"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; done; exit 7
+      for i in 1 2 3; do sh -c 'echo "L[$((1 + 1))]"; exec sleep 1'; done; exit 7
       #send:Enter
       #expect:L[2]
       #send:Ctrl+C

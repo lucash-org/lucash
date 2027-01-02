@@ -338,7 +338,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..923312fae1abe732a5d516cbaa4784ef
              ]
              .into_iter()
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 7ff43eee13e534529afb69e50fc3399980c6c235..9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62 100644
+index 4a18fcd1f5e0d540ada7e9531e762da1574df6f2..9c6f113019911b28b2c523795618101e47735279 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -2,6 +2,7 @@

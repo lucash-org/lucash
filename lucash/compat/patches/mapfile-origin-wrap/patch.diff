@@ -1,21 +1,33 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 8ab0a7d2f44446e4d01082f1e2c4a90a19d152fe..7848ee37bd9a82e4b350af48c5e573ba158203eb 100644
+index e702300eab33968abc89d62615d11ed89caa8810..4bcd0977f34655f8b603ef3431f49846b2af86fc 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
-@@ -136,9 +136,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
-         if let Some(origin) = origin {
-             // -O: preserve existing array, assign at offset.
-             for (elem_idx, value) in lines.into_iter().enumerate() {
--                // If the user is getting to wraparounds in *bash*, they got bigger problems.
-+                // Like bash, the index wraps past 32 bits.
-                 #[allow(clippy::cast_possible_wrap)]
--                let elem_idx = elem_idx as u64 + u64::from(origin);
-+                let elem_idx = (elem_idx as u64 + u64::from(origin)) % (1 << 32);
-                 context.shell.env_mut().update_or_add_array_element(
-                     &self.array_var_name,
-                     elem_idx.to_string(),
+@@ -135,11 +135,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+ 
+         // With -O, keep the array's elements, and store the first line at the origin; the others
+         // follow it. Without, replace the whole variable.
+-        let mut subscript = origin.map(|origin| origin.to_string());
+-        let elements = lines
+-            .into_iter()
+-            .map(|line| (subscript.take(), line))
+-            .collect();
++        let elements = match origin {
++            Some(origin) => lines
++                .into_iter()
++                .enumerate()
++                .map(|(elem_idx, line)| {
++                    // Like bash, the index wraps past 32 bits.
++                    let elem_idx = (elem_idx as u64 + u64::from(origin)) % (1 << 32);
++                    (Some(elem_idx.to_string()), line)
++                })
++                .collect(),
++            None => lines.into_iter().map(|line| (None, line)).collect(),
++        };
+         context.shell.assign_env_var(
+             &self.array_var_name,
+             None,
 diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
-index f87e5ea0e877c21c2699776ef66e2dc4ecd294d1..9b50a794ca050a930ceda686403566968188fed4 100644
+index cb9c67f3d774016b8f37e17edcfb9d123fa6aa56..2b2bdcf9fab7120c2753c8679570a9e21847a748 100644
 --- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 @@ -58,7 +58,6 @@ cases:

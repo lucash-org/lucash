@@ -1,29 +1,8 @@
-diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index ffb39e6b1ede0071860ca99e912df17d6ba896d5..1ddce162f5257f497c1e3861e948c13032800e70 100644
---- a/brush-core/src/arithmetic.rs
-+++ b/brush-core/src/arithmetic.rs
-@@ -397,6 +397,16 @@ fn assign(
- ) -> Result<i64, EvalError> {
-     match lvalue {
-         ast::ArithmeticTarget::Variable(name) => {
-+            if let Ok(Some(target)) = shell
-+                .env()
-+                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
-+                && let Ok(ast::ArithmeticExpr::Reference(element)) =
-+                    brush_parser::arithmetic::parse(&target)
-+                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
-+            {
-+                return assign(shell, &element, value, depth);
-+            }
-+
-             shell
-                 .env_mut()
-                 .update_or_add(
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
-index 1f2eed89c69e44315b00713c8d1c3233093821e0..9e1da016ee32782bd6c2ccdf6802b33ddc025cd2 100644
+index 38862a8cdcd2ce81d88b4ea804f7e4f05547d330..e03d490bb8d9fdefbe3d155cb10c5dbf1faf8466 100644
 --- a/brush-core/src/env.rs
 +++ b/brush-core/src/env.rs
-@@ -342,6 +342,10 @@ impl ShellEnvironment {
+@@ -365,6 +365,10 @@ impl ShellEnvironment {
          let name = self
              .resolved_name(name, EnvironmentLookup::Anywhere)
              .unwrap_or(Cow::Borrowed(name));
@@ -34,34 +13,13 @@ index 1f2eed89c69e44315b00713c8d1c3233093821e0..9e1da016ee32782bd6c2ccdf6802b33d
          self.unset_unresolved(&name)
      }
  
-@@ -500,6 +504,20 @@ impl ShellEnvironment {
-         let name = name.into();
-         let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
- 
-+        if let Some((array, index)) = split_subscript(&name) {
-+            let variables::ShellValueLiteral::Scalar(value) = value else {
-+                return Err(error::ErrorKind::AssigningListToArrayMember.into());
-+            };
-+            return self.update_or_add_array_element(
-+                array,
-+                index.to_owned(),
-+                value,
-+                updater,
-+                lookup_policy,
-+                scope_if_creating,
-+            );
-+        }
-+
-         let auto_export = self.export_variables_on_modification;
-         if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
-             var.assign(value, false)?;
-@@ -678,6 +696,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
+@@ -618,6 +622,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
      }
  }
  
 +/// Splits the name of an array element, such as `arr[1]`, into the array name and the
 +/// subscript.
-+fn split_subscript(name: &str) -> Option<(&str, &str)> {
++pub(crate) fn split_subscript(name: &str) -> Option<(&str, &str)> {
 +    let (array, rest) = name.split_once('[')?;
 +    let index = rest.strip_suffix(']')?;
 +    valid_variable_name(array).then_some((array, index))
@@ -90,19 +48,19 @@ index 342ba66acdea4b337a31cd385601af6967013c27..7d19cbc58d2096a858504abd3c0e6889
      #[error("expansion error: {0}")]
      CheckedExpansionError(String),
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f1f4e75f10773f366e799cb6c4255ce3c231a3f6..9af92415efc60889945338e56fb9177da9a6edee 100644
+index 162921b5bec1b15c7145af4189f74e482437d12a..134fed42b170f23b3cae05de6f1033e557258188 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2006,6 +2006,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2031,6 +2031,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          value: T,
          context: WordContext,
      ) -> Result<(), error::Error> {
 +        let element = self.nameref_element(parameter);
 +        let parameter = element.as_ref().unwrap_or(parameter);
-         let (variable_name, index) = match parameter {
+         let (variable_name, subscript) = match parameter {
              brush_parser::word::Parameter::Named(name) => (name, None),
              brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-@@ -2159,6 +2161,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2169,6 +2171,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          allow_unset_vars: bool,
          context: WordContext,
      ) -> Result<Expansion, error::Error> {
@@ -111,7 +69,7 @@ index f1f4e75f10773f366e799cb6c4255ce3c231a3f6..9af92415efc60889945338e56fb9177d
          match parameter {
              brush_parser::word::Parameter::Positional(p) => {
                  if *p == 0 {
-@@ -2263,6 +2267,34 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2273,6 +2277,34 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  
@@ -147,37 +105,55 @@ index f1f4e75f10773f366e799cb6c4255ce3c231a3f6..9af92415efc60889945338e56fb9177d
          &mut self,
          index: &str,
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8a4ea72766ce45c1c4b5c6f7e87e1cd4126aadc2..602e0c5848eb66a481851f679ab4bd0bc2be0f92 100644
+index b8904b02e17252ed7f7244c6fae0806b4f328ea8..9e221e5d7b39a833affeb274fbb6fdfd210d1390 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1639,11 +1639,23 @@ async fn apply_assignment(
+@@ -1665,10 +1665,29 @@ async fn apply_assignment(
              .await;
      }
  
--    // An assignment to a name reference goes to the variable it refers to.
 +    // An assignment to a name reference goes to the variable it refers to, which can be
 +    // an array element.
-     let resolved_name = shell
-         .env()
-         .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
--    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
++    let resolved_name = shell
++        .env()
++        .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
 +    let element = match &resolved_name {
 +        Some(target) => nameref_element(shell, target, assignment)?,
 +        None => None,
 +    };
-+    if let Some((_, index)) = &element {
-+        array_index = Some(expansion::basic_expand_word(shell, params, index).await?);
-+    }
-+    let variable_name = element
-+        .as_ref()
-+        .map(|(array, _)| array)
-+        .or(resolved_name.as_ref())
-+        .unwrap_or(variable_name);
++    let (variable_name, expanded_subscript) = if let Some((array, index)) = element {
++        let expanded = expansion::basic_expand_word(shell, params, &index).await?;
++        (array, Some(expanded))
++    } else {
++        (
++            resolved_name.unwrap_or_else(|| variable_name.to_owned()),
++            expanded_subscript,
++        )
++    };
++
+     // A plain assignment.
+     if !for_command {
+         return shell.assign_env_var(
+-            variable_name,
++            &variable_name,
+             expanded_subscript.as_deref(),
+             new_value,
+             AssignmentOptions::builder()
+@@ -1677,12 +1696,6 @@ async fn apply_assignment(
+         );
+     }
  
-     // See if we need to eval an array index.
-     if let Some(idx) = &array_index {
-@@ -1767,6 +1779,32 @@ async fn apply_assignment(
-     shell.env_mut().add(variable_name, new_var, creation_scope)
+-    // An assignment to a name reference goes to the variable it refers to.
+-    let resolved_name = shell
+-        .env()
+-        .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
+-    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
+-
+     // What's left is a variable for one command (e.g. `FOO=1 cmd`). Like bash, that can't override
+     // a readonly variable: report that and skip this assignment. The command still runs.
+     if shell
+@@ -1736,6 +1749,32 @@ async fn apply_assignment(
+         .add(variable_name, new_var, EnvironmentScope::Command)
  }
  
 +/// Returns the array name and the subscript of the array element that a name reference
@@ -209,11 +185,49 @@ index 8a4ea72766ce45c1c4b5c6f7e87e1cd4126aadc2..602e0c5848eb66a481851f679ab4bd0b
  #[expect(clippy::too_many_lines)]
  pub(crate) async fn setup_redirect(
      shell: &mut Shell<impl extensions::ShellExtensions>,
+diff --git a/brush-core/src/shell/env.rs b/brush-core/src/shell/env.rs
+index dea219d929b3748bb2284bb3e9a6784c9db2a128..7df036e652569846c8531ae2ccfc9ef3cf56b73d 100644
+--- a/brush-core/src/shell/env.rs
++++ b/brush-core/src/shell/env.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::borrow::Cow;
+ 
+-use crate::env::{AssignmentOptions, EnvironmentScope};
++use crate::env::{self, AssignmentOptions, EnvironmentScope};
+ use crate::variables::{ArrayLiteral, ShellValue, ShellValueLiteral, ShellValueUnsetType};
+ use crate::{ShellVariable, arithmetic, error};
+ 
+@@ -72,14 +72,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         value: ShellValueLiteral,
+         options: AssignmentOptions,
+     ) -> Result<(), error::Error> {
++        let lookup_policy = options.lookup_policy;
++        // A name reference is assigned through to the variable it refers to.
++        let resolution = self.env.resolve_nameref(name, lookup_policy)?;
++        let name = resolution.as_deref().unwrap_or(name);
++        if let Some((array, index)) = env::split_subscript(name) {
++            if subscript.is_some() {
++                return Err(error::ErrorKind::BadArraySubscript(name.to_owned()).into());
++            }
++            return self.assign_env_var(array, Some(index), value, options);
++        }
+         let AssignmentOptions {
+             append,
+             lookup_policy,
+             ignore_allexport,
+         } = options;
+-        // A name reference is assigned through to the variable it refers to.
+-        let resolution = self.env.resolve_nameref(name, lookup_policy)?;
+-        let name = resolution.as_deref().unwrap_or(name);
+         let value = match value {
+             ShellValueLiteral::Scalar(value) => value,
+             ShellValueLiteral::Array(_) if subscript.is_some() => {
 diff --git a/brush-shell/tests/cases/compat/arrays.yaml b/brush-shell/tests/cases/compat/arrays.yaml
-index 419c05dd6ef062a2e04dbf08eda233538504f09b..7432de98e1a81f3330409817bdab73d8d0e6f780 100644
+index aca0bbb7b58fd26f951deff898fbc2d96caf66c7..27ea20bf689e8f1ae7819370a3a9c964ba590bcf 100644
 --- a/brush-shell/tests/cases/compat/arrays.yaml
 +++ b/brush-shell/tests/cases/compat/arrays.yaml
-@@ -535,7 +535,6 @@ cases:
+@@ -922,7 +922,6 @@ cases:
        for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
  
    - name: "read into an array element"

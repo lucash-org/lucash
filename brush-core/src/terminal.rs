@@ -1,6 +1,15 @@
 //! Terminal control utilities.
 
+use futures::FutureExt;
+
 use crate::{error, openfiles, sys};
+
+/// Keeps the shell alive when Ctrl+C reaches it. The first wait for a program
+/// does this too, but a program in the process group of the shell can get
+/// Ctrl+C, together with the shell, before that wait.
+pub(crate) fn survive_interrupts() {
+    let _ = sys::signal::await_ctrl_c().now_or_never();
+}
 
 /// Encapsulates the state of a controlled terminal.
 pub struct TerminalControl {

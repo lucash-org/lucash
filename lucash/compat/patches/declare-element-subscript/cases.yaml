@@ -75,6 +75,12 @@ cases:
       declare arr[index+1]=v
       declare -p arr
 
+  - name: "Subscript of a parsed indexed element assignment is expanded a second time"
+    stdin: |
+      key='$(echo 3)'
+      declare a[$key]=v
+      declare -p a
+
   - name: "A quoted declaration's subscript is expanded and evaluated"
     stdin: |
       i=3

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f9a71e76fcbb84efa685e8ef630efc0b82a3ad79..03f26d3ab28113225a27965dc1e511aa1dea7ab5 100644
+index 14234e6913f194e8e5bb26c31ecd8f1d81587aaa..3e11467179d974217e992a97039050d026c336f3 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2541,12 +2541,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2549,12 +2549,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      {
          if let Some(pattern) = pattern {
              if !pattern.is_empty() {
@@ -29,7 +29,7 @@ index f9a71e76fcbb84efa685e8ef630efc0b82a3ad79..03f26d3ab28113225a27965dc1e511aa
                  Ok(transform(s))
              }
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 03faab12f40fee6243140a40f386d6d4fec4758e..30d5f280fa98355efa44f60554129bd1e98e65f8 100644
+index ed78b164e8bed9928d42fdeafb82d6a6d13373c8..b6df4cb508d1e0162d721c8b04ec9fc941c0585a 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
 @@ -515,7 +515,6 @@ cases:

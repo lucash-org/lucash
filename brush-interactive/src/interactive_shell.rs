@@ -299,8 +299,9 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
         // Terminal integration brackets the command with a matched pair of markers, so both
         // are emitted here, around the one call that runs it: no failure between them can
         // leave a started command unclosed, and nothing below this writes to the terminal.
+        // Like history and hooks, the terminal gets the command without the newlines at its end.
         self.terminal_integration
-            .on_pre_exec_command(&read_result)?;
+            .on_pre_exec_command(read_result.trim_end_matches('\n'))?;
 
         // Execute the command.
         let params = shell.default_exec_params();
@@ -314,6 +315,10 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
             }
             Err(e) => Ok(InteractiveExecutionResult::Failed(e)),
         };
+        if matches!(&result, Ok(InteractiveExecutionResult::Executed(result)) if result.is_interrupted())
+        {
+            eprintln!();
+        }
 
         self.terminal_integration
             .on_post_exec_command(result.as_ref().map_or(1, i32::from))?;

@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index ff2eee1d98ef3ccf3dfd287c13ffb9a30a15d75a..f041c968261b4a94f4d9000e039062c09ae8650f 100644
+index 4c9d517a0a49f340556cf46ee78aac75609773fa..0bca4da7ee3a4f49477281d910fefac86059f492 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -2024,6 +2024,14 @@ pub fn unquote_str(s: &str) -> String {
+@@ -2034,6 +2034,14 @@ pub fn unquote_str(s: &str) -> String {
                  result.extend(chars.next());
              }
              (_, Some(q)) if c == q => quote = None,
@@ -17,7 +17,7 @@ index ff2eee1d98ef3ccf3dfd287c13ffb9a30a15d75a..f041c968261b4a94f4d9000e039062c0
              ('\'' | '"', None) => quote = Some(c),
              _ => result.push(c),
          }
-@@ -2032,6 +2040,68 @@ pub fn unquote_str(s: &str) -> String {
+@@ -2042,6 +2050,68 @@ pub fn unquote_str(s: &str) -> String {
      result
  }
  

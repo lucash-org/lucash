@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e211507605b 100644
+index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb92b4b2f5 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -92,8 +92,8 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      input_line: Option<&str>,
      ifs: &str,
      skip_ifs_splitting: bool,
-@@ -212,7 +231,15 @@ fn assign_input_to_variables(
-             env::EnvironmentScope::Global,
+@@ -211,7 +230,15 @@ fn assign_input_to_variables(
+             env::AssignmentOptions::default(),
          )?;
      } else if !variable_names.is_empty() {
 -        assign_to_named_variables(shell, input_line, ifs, skip_ifs_splitting, variable_names)?;
@@ -107,9 +107,9 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
 +        )
 +        .await?;
      } else {
-         shell.env_mut().update_or_add(
+         shell.assign_env_var(
              "REPLY",
-@@ -230,8 +257,9 @@ fn assign_input_to_variables(
+@@ -228,8 +255,9 @@ fn assign_input_to_variables(
  /// Fields are assigned one per variable, with any remaining fields joined by space
  /// and assigned to the last variable. If there are more variables than fields,
  /// the extra variables are set to empty strings.
@@ -120,52 +120,42 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      input_line: Option<&str>,
      ifs: &str,
      skip_ifs_splitting: bool,
-@@ -253,7 +281,7 @@ fn assign_to_named_variables(
+@@ -251,8 +279,9 @@ fn assign_to_named_variables(
              fields.pop_front().unwrap_or_default()
          };
  
--        let name = assigned_name(shell, name);
 +        let name = assigned_name(shell, params, name).await?;
-         shell.env_mut().update_or_add(
-             &name,
+         shell.assign_env_var(
+-            name,
++            &name,
+             None,
              variables::ShellValueLiteral::Scalar(value),
-@@ -269,29 +297,34 @@ fn assign_to_named_variables(
+             env::AssignmentOptions::default(),
+@@ -265,6 +294,36 @@ fn assign_to_named_variables(
      Ok(())
  }
  
--/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
--/// directly or by a name reference, that element with its subscript evaluated, as an
--/// assignment does.
--fn assigned_name(
 +/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
 +/// a name reference, that element with its subscript expanded, and evaluated for an indexed
 +/// array, as an assignment does, in the order of the assignments. A subscript that fails to
 +/// evaluate abandons the line, as in bash.
 +async fn assigned_name(
-     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
 +    params: &brush_core::ExecutionParameters,
-     name: &str,
--) -> String {
++    name: &str,
 +) -> Result<String, brush_core::Error> {
-     let lookup = env::EnvironmentLookup::Anywhere;
-     let target = match shell.env().resolve_nameref(name, lookup) {
-         Ok(Some(target)) => target,
-         _ => name.to_owned(),
-     };
-     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
--        return target;
++    let lookup = env::EnvironmentLookup::Anywhere;
++    let target = match shell.env().resolve_nameref(name, lookup) {
++        Ok(Some(target)) => target,
++        _ => name.to_owned(),
++    };
++    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
 +        return Ok(target);
-     };
++    };
 +    let index = shell.basic_expand_string(params, index).await?;
-     if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
--        return target;
--    }
--    let value = brush_parser::arithmetic::parse(index).ok();
--    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
--        Some(value) => format!("{array}[{value}]"),
--        None => target,
++    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
 +        return Ok(format!("{array}[{index}]"));
-     }
++    }
 +    let value = brush_parser::arithmetic::parse(&index)
 +        .map_err(brush_core::Error::from)
 +        .and_then(|expr| shell.eval_arithmetic(&expr));
@@ -173,10 +163,12 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
 +        "{array}[{}]",
 +        value.map_err(brush_core::Error::into_line_abandoning)?
 +    ))
- }
- 
++}
++
  /// Fails unless `name` is a variable name, or one with a subscript.
-@@ -350,6 +383,8 @@ enum ReadResult {
+ fn check_name(name: &str) -> Result<(), brush_core::Error> {
+     let array = name.strip_suffix(']').and_then(|n| n.split_once('['));
+@@ -321,6 +380,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -185,7 +177,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -381,6 +416,8 @@ enum InputEvent {
+@@ -352,6 +413,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -194,7 +186,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -394,6 +431,7 @@ impl InputReader {
+@@ -365,6 +428,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -202,7 +194,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -403,6 +441,8 @@ impl InputReader {
+@@ -374,6 +438,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -211,7 +203,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
                  },
              ),
              pending: VecDeque::new(),
-@@ -443,6 +483,9 @@ impl InputReader {
+@@ -414,6 +480,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -221,7 +213,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -474,6 +517,10 @@ struct PolledInput {
+@@ -445,6 +514,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -232,7 +224,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
  }
  
  impl Read for PolledInput {
-@@ -481,6 +528,26 @@ impl Read for PolledInput {
+@@ -452,6 +525,26 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -259,7 +251,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -551,6 +618,8 @@ async fn read_line_with_reader(
+@@ -522,6 +615,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -268,7 +260,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -635,6 +704,7 @@ impl ReadCommand {
+@@ -606,6 +701,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -276,7 +268,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -669,7 +739,7 @@ impl ReadCommand {
+@@ -640,7 +736,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -285,7 +277,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -841,7 +911,8 @@ mod tests {
+@@ -812,7 +908,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -295,7 +287,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -870,7 +941,7 @@ mod tests {
+@@ -841,7 +938,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);
@@ -305,7 +297,7 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e21
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index d58c44d3bdb07a28e500e7c7a7c4c483871fce60..43fd6d2583e48f3eb38680aa9f702208f28b744a 100644
+index ab3cf3cc2b042c8b0f5ac0cb60a51fcfe2f6da8c..7edb90f1d3129a998dbd2749c3e2966faf90e48e 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -98,6 +98,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -365,10 +357,10 @@ index 54506f98e2f5e4c5312dfd4a739421d44486b79c..5d715864e4ae006e6b910fe97c679ba9
              Err(nix::errno::Errno::EINTR) => (), // Retry on signal with recalculated timeout.
              Err(e) => return Err(std::io::Error::from_raw_os_error(e as i32)),
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 3a473c142a4aef0756bbc7f7b6f45eaddcbe7088..07160fc4a1b50316144e08dba472fdd35e780bcc 100644
+index 3a473c142a4aef0756bbc7f7b6f45eaddcbe7088..da8e63b77fc97b161ce22e980eb309d12eb23f0d 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -198,14 +198,21 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+@@ -198,14 +198,27 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
      )
  }
  
@@ -377,7 +369,13 @@ index 3a473c142a4aef0756bbc7f7b6f45eaddcbe7088..07160fc4a1b50316144e08dba472fdd3
 +    signals
 +        .iter()
 +        .find(
-+            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
++            |trap| {
++                matches!(
++                    trap,
++                    traps::TrapSignal::Signal(signal)
++                        if scoped::is_caught(*signal) || scoped::is_pending(*signal)
++                )
++            },
 +        )
 +        .copied()
 +}
@@ -395,6 +393,22 @@ index 3a473c142a4aef0756bbc7f7b6f45eaddcbe7088..07160fc4a1b50316144e08dba472fdd3
          }
          tokio::time::sleep(std::time::Duration::from_millis(10)).await;
      }
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+index 8c2b8ea93fb6a262c4316588b537565e90755cd4..ded6cc7bc2d2828a5c404ac826774be6004f0f64 100644
+--- a/brush-core/src/sys/unix/signal/scoped.rs
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -124,6 +124,11 @@ pub(crate) fn is_caught(signal: Signal) -> bool {
+     CAUGHT[index].load(Ordering::Acquire) && PENDING[index].load(Ordering::Acquire)
+ }
+ 
++/// Returns whether the signal waits for a scope that caught it to take it.
++pub(crate) fn is_pending(signal: Signal) -> bool {
++    PENDING[signal_index(signal)].load(Ordering::Acquire)
++}
++
+ /// Sets the action that the signal has outside each scope: `handler`, or for `None`, the
+ /// action from before the first one set here. A scope in progress gets it when it ends.
+ fn set_base(signal: Signal, handler: Option<SigHandler>) -> io::Result<()> {
 diff --git a/brush-core/src/sys/windows.rs b/brush-core/src/sys/windows.rs
 index d4e985f375da018371831d211fded986fcccb767..77fb5b9dd5a2358c4535e770dad347e68442265a 100644
 --- a/brush-core/src/sys/windows.rs

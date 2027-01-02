@@ -13,10 +13,10 @@ index 40f4fb29265f3df3bdc67609453f8ec34be10051..cecb79489a0ad1141a21a80331433eaf
  
  /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..dba8b2496f8e618a33939d432844ce6a383be4ed 100644
+index 916ea0e70454e7a9a437e46561e5387f4b875fdd..27617f5215960eaa88e9b17dd258ca4c37c243d1 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -171,11 +171,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -165,11 +165,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
              Some(cached_path)
          } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
@@ -31,7 +31,7 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..dba8b2496f8e618a33939d432844ce6a
              Some(found_path)
          } else {
              None
-@@ -229,14 +227,35 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -223,14 +221,35 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
  
          let found_path = self.resolve_command_in_path(&name)?;
@@ -72,7 +72,7 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..dba8b2496f8e618a33939d432844ce6a
      /// Returns the path that the hash table gives for the command `name`, as the shell runs
      /// it. A path that a search found through a relative PATH entry is given from the working
      /// directory, such as `./bin/prog`, and is left out once no file has it there.
-@@ -247,6 +266,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -241,6 +260,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
          let entry = self.program_location_cache.entry(name)?;
          let path = entry.path();

@@ -1,10 +1,10 @@
 diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
-index b1b016047e87cdeba0b2ad4ce049971a096b2200..12989dea2c0cde6a176e3a6da2552e7d2ebe6f38 100644
+index b9d1a27cf86af24ca3107509f4d4a26eaf20e753..8cccb936a035504cf1c0e2b0829d643957a7ad9c 100644
 --- a/brush-parser/src/arithmetic.rs
 +++ b/brush-parser/src/arithmetic.rs
-@@ -110,7 +110,7 @@ peg::parser! {
-         }
- 
+@@ -114,7 +114,7 @@ peg::parser! {
+         // would otherwise take time exponential in their depth.
+         #[cache]
          rule lvalue() -> ast::ArithmeticTarget =
 -            name:variable_name() "[" index:expression() "]" {
 +            name:variable_name() "[" _ index:expression() _ "]" {
@@ -12,7 +12,7 @@ index b1b016047e87cdeba0b2ad4ce049971a096b2200..12989dea2c0cde6a176e3a6da2552e7d
              } /
              name:variable_name() {
 diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
-index d2286bfe8c2fc776426acd22b66f9c0ca9cfc79d..37dfc53285d3ba7d37d98e2c5666274bff4f8828 100644
+index 3795dfb3c841a89aa504427dd69ba415fe9b412b..2dcacfaa62adef36cf75a53e4f6786bec4ed8f4f 100644
 --- a/brush-shell/tests/cases/compat/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/arithmetic.yaml
 @@ -377,7 +377,6 @@ cases:

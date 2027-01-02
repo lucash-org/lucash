@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 0ed7b77d120b3aac1aa37a8d27593ed577a98501..d077aba719704a9760fa7217e0c662079e5a64a5 100644
+index 8073f9f8d8871c128733eeb7eb1db7dc2293d262..a7860dd777d49c144e0b99e4ec78e36c286427d8 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -326,6 +326,13 @@ impl DeclareCommand {
+@@ -339,6 +339,13 @@ impl DeclareCommand {
              return Ok(false);
          };
  
@@ -17,10 +17,10 @@ index 0ed7b77d120b3aac1aa37a8d27593ed577a98501..d077aba719704a9760fa7217e0c66207
              Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
              None => None,
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 63f6131116061881d76bdf2c58df70597ea2b55c..54a78bfce74391bcb307f931f268b726a0fca279 100644
+index 25ac41218d4d3861ba64d115e9c666ba068a8a3d..b4574f3c1a8363c8eafc9919353b13980df65ee6 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -832,7 +832,6 @@ cases:
+@@ -878,7 +878,6 @@ cases:
        declare -p arr
  
    - name: "Quoted global assignment ignores local array type"

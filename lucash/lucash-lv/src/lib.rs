@@ -30,6 +30,7 @@ pub mod sha256;
 pub mod specifier;
 pub mod std_library;
 pub mod sumdb;
+mod tar;
 pub mod temporary;
 pub mod tool;
 pub mod tree;
@@ -97,6 +98,10 @@ mod sumdb_head_tests;
 mod sumdb_tests;
 #[cfg(test)]
 mod sync_tests;
+#[cfg(test)]
+mod tar_header_tests;
+#[cfg(test)]
+mod tar_tests;
 #[cfg(test)]
 mod temporary_tests;
 #[cfg(test)]

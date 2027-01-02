@@ -43,8 +43,8 @@ fn value_of(member: &Type, text: &str, json: Option<Value>) -> Value {
 
 /// Converts a value from the shell to the type. Text converts with
 /// [`from_text`]. Each element of a bash array and each value of an
-/// associative array converts as text. An empty bash array is `null`. A
-/// value of a lucash expression keeps its kind.
+/// associative array converts as text. A value of a lucash expression
+/// keeps its kind.
 pub fn from_shell(expected: &Type, value: &Value) -> Option<Value> {
     if let Value::Text(text) = value {
         return from_text(expected, text);
@@ -58,7 +58,6 @@ pub fn from_shell(expected: &Type, value: &Value) -> Option<Value> {
 fn member_value(member: &Type, value: &Value) -> Option<Value> {
     let converted = match (member, value) {
         (Type::Union(_), _) => return from_shell(member, value),
-        (Type::Null, Value::Array(elements)) if elements.is_empty() => Value::Null,
         (Type::Array(element), Value::Array(elements)) => Value::Array(
             elements
                 .iter()

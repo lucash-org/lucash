@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index d9c53affd639ee44afd93ce44c55f294328b592b..a84a29cb199617637ba7f9ff5a2e4dc8b2701424 100644
+index 3d8281d0d1c0db1f7226831ea6bf840787c223be..603dd115c6e4f8ea732682f20f964d0719c1a8ef 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -46,9 +46,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {

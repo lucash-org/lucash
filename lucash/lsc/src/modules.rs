@@ -113,6 +113,27 @@ impl Import<'_> {
         self.kind == "namespace" || !self.bindings.is_empty()
     }
 
+    /// Returns each name that the import binds in the program: the name
+    /// of a namespace, or the local name of each listed export.
+    pub fn local_names(&self) -> Vec<&str> {
+        if self.kind == "namespace" {
+            return self
+                .bindings
+                .first()
+                .map(String::as_str)
+                .into_iter()
+                .collect();
+        }
+        self.bindings
+            .iter()
+            .map(|binding| {
+                binding
+                    .split_once(':')
+                    .map_or(binding.as_str(), |(_name, local)| local)
+            })
+            .collect()
+    }
+
     fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
         let module = self.module_text(script);
         let aliases = crate::aliases::module_aliases(script, self);
@@ -258,6 +279,6 @@ impl Import<'_> {
                 .map(str::to_owned);
         }
         let path = module_path(script, &self.specifier).ok()?;
-        std::fs::read_to_string(path).ok()
+        crate::read_source::regular(path).ok()
     }
 }

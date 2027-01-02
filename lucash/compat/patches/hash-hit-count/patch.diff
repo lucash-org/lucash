@@ -63,10 +63,10 @@ index fb656cb95562225261f00ca751548b7a7e9a113d..9e19e96f02f96a5d0bc49176ac99ce82
  
      /// Returns the names and the paths of the cache, in the order they were added.
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index d58ed3caf01f9bf9dd03d82810720b0c1efbde93..4cc85624c9bc13effdd028ad65b47b7833267538 100644
+index ca7b5b7cfec818985e7cf76db42f41f90f4b75d9..fc182133e6b00e444f2464684f6c54e1e0609f8a 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -195,15 +195,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -190,15 +190,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      where
          String: From<S>,
      {

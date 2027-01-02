@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f85f137791ac005124cc7833cee434131f0a0a8a..a03212b0641b13ba7fe410dced5acd2970351b73 100644
+index a6cab74ccb4a788cf34cc63bb1774d97c3f56ddc..059b9a0eef98eeadd53c811345de3df35a01e431 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {
+@@ -391,6 +391,7 @@ impl Execute for ast::AndOrList {
  
  #[async_trait::async_trait]
  impl Execute for ast::Pipeline {
@@ -10,7 +10,7 @@ index f85f137791ac005124cc7833cee434131f0a0a8a..a03212b0641b13ba7fe410dced5acd29
      async fn execute(
          &self,
          shell: &mut Shell<impl extensions::ShellExtensions>,
-@@ -419,6 +420,15 @@ impl Execute for ast::Pipeline {
+@@ -417,6 +418,15 @@ impl Execute for ast::Pipeline {
              params.suppress_errexit = true;
          }
  
@@ -26,7 +26,7 @@ index f85f137791ac005124cc7833cee434131f0a0a8a..a03212b0641b13ba7fe410dced5acd29
          // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
          // as needed.
          let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
-@@ -448,6 +458,23 @@ impl Execute for ast::Pipeline {
+@@ -446,6 +456,23 @@ impl Execute for ast::Pipeline {
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
@@ -50,7 +50,7 @@ index f85f137791ac005124cc7833cee434131f0a0a8a..a03212b0641b13ba7fe410dced5acd29
          if result.is_normal_flow()
              && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
-@@ -551,6 +578,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -549,6 +576,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  
@@ -155,7 +155,7 @@ index 0406ce0dba33e750c31d99d984fdea2e4dcaec69..d4e985f375da018371831d211fded986
  
  pub use crate::sys::stubs::terminal;
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 07921cdc29fdae0046e344d5c0918e22b08bae1a..c85bbc71faf54742bdf0d6181ff1d8cd17938d67 100644
+index 57d9d40fc5b960767bfda45fd71000b7f52cbda5..45b3db815fb5cc9d260d4a8a8530e9d43cce82d6 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -352,7 +352,6 @@ cases:

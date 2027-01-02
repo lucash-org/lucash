@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f400c56c4f0e272ff4749f8f9512d6e9e567efb5..e5f90dc72b364d1d0ee5bb54090d5942f25efd8d 100644
+index 793b76a4c9167235347eea907591fd4066adc3d3..96b2e48d56ba9a856676f6ef36fc5f1691317210 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -217,12 +217,10 @@ impl DeclareCommand {
@@ -31,7 +31,7 @@ index f400c56c4f0e272ff4749f8f9512d6e9e567efb5..e5f90dc72b364d1d0ee5bb54090d5942
          true
      }
  
-@@ -932,16 +932,58 @@ impl DeclareCommand {
+@@ -987,16 +987,58 @@ impl DeclareCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
          for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
@@ -152,10 +152,10 @@ index 3815cc1a38e2eff96ac37e4bcb7e9a0dfe8130e2..8e149c5cc98fcf863d83450718d29278
 +    }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index f64e3f5efe240ad5a91252a6a80510ecb46609e1..fb83aff7ec65a2dcf82bec79ca235dccfd084daa 100644
+index 603da72b323378e7235754624cb48335d04a7929..1ff40c27cfbc7fd49202aaaafac5b0e90ee8e743 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1292,7 +1292,6 @@ cases:
+@@ -1338,7 +1338,6 @@ cases:
        count_exported
  
    - name: "declare -F -x lists only exported functions"
@@ -163,7 +163,7 @@ index f64e3f5efe240ad5a91252a6a80510ecb46609e1..fb83aff7ec65a2dcf82bec79ca235dcc
      stdin: |
        f() { :; }
        g() { :; }
-@@ -1311,7 +1310,6 @@ cases:
+@@ -1357,7 +1356,6 @@ cases:
        declare -fx nosuchfn 2>&1; echo "rc=$?"
  
    - name: "declare -ft records the trace attribute"
@@ -171,7 +171,7 @@ index f64e3f5efe240ad5a91252a6a80510ecb46609e1..fb83aff7ec65a2dcf82bec79ca235dcc
      stdin: |
        f() { :; }
        declare -ft f
-@@ -1481,7 +1479,6 @@ cases:
+@@ -1538,7 +1536,6 @@ cases:
        echo "status: $?"
  
    - name: "declare +ft combines a mode option and an attribute option"

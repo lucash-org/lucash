@@ -429,6 +429,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
             ErrorKind::IoError(io_err) => io_err.into(),
             ErrorKind::BuiltinError(inner, ..) => inner.as_exit_code(),
             ErrorKind::LucashTypeError(..) => Self::InvalidUsage,
+            ErrorKind::Interrupted => Self::Interrupted,
             _ => Self::GeneralError,
         }
     }
@@ -504,6 +505,13 @@ impl Error {
         self
     }
 
+    /// Clears the fatal flag, for an error whose failure a command reports itself.
+    #[must_use]
+    pub(crate) const fn into_nonfatal(mut self) -> Self {
+        self.fatal = false;
+        self
+    }
+
     /// Returns whether this error was shown already, so the shell does not show it again.
     pub const fn is_reported(&self) -> bool {
         self.reported
@@ -551,6 +559,8 @@ impl Error {
     ) -> results::ExecutionControlFlow {
         if self.is_fatal() && !shell.options().interactive {
             results::ExecutionControlFlow::ExitShell
+        } else if matches!(self.kind(), ErrorKind::Interrupted) {
+            results::ExecutionControlFlow::Interrupt
         } else {
             results::ExecutionControlFlow::Normal
         }

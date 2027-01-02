@@ -78,10 +78,10 @@ index f48b54b38efbef585329a061083eef97fee50a09..cc2cab3b532780213b094f4fb11ff0d8
                  }
              }
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 3e52d6c4b02d6dbfc430f38ca9149e416f4cf789..b9c765fed26309e6216ef846a2eceddcaeed5e88 100644
+index 1ab3368c2ab86f1a7663b1fa99134dcc62311acb..f8baa962b2d093eba37f895646250427ed641b1a 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -597,7 +597,6 @@ cases:
+@@ -607,7 +607,6 @@ cases:
        echo "survived: $?"
  
    - name: "Builtins attribute their diagnostics as bash does"

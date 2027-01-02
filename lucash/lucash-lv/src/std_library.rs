@@ -1,6 +1,6 @@
-//! The standard library: the lucash modules in `lucash/std`, which ship
-//! inside the binaries. A script imports one with `std:NAME`, for example
-//! `import { run-cli } from "std:cli"`.
+//! The standard library: the lucash modules in `lucash/std`, copied into
+//! this crate so a packaged build can embed them. A script imports one with
+//! `std:NAME`, for example `import { run-cli } from "std:cli"`.
 //!
 //! The runtime runs a module from a file, so that `BASH_SOURCE`, the place
 //! of an error, and the relative imports between the modules work. Thus it
@@ -18,12 +18,13 @@ use crate::{cache::Cache, sha256::Sha256};
 
 /// Each file of the standard library: its path in the folder, and its text.
 pub(crate) const FILES: &[(&str, &str)] = &[
-    ("cli.lsh", include_str!("../../std/cli.lsh")),
-    ("cli/help.lsh", include_str!("../../std/cli/help.lsh")),
-    ("cli/short.lsh", include_str!("../../std/cli/short.lsh")),
-    ("prof.lsh", include_str!("../../std/prof.lsh")),
-    ("terms.lsh", include_str!("../../std/terms.lsh")),
-    ("wasm.lsh", include_str!("../../std/wasm.lsh")),
+    ("cli.lsh", include_str!("../std/cli.lsh")),
+    ("cli/help.lsh", include_str!("../std/cli/help.lsh")),
+    ("cli/short.lsh", include_str!("../std/cli/short.lsh")),
+    ("cli/state.lsh", include_str!("../std/cli/state.lsh")),
+    ("prof.lsh", include_str!("../std/prof.lsh")),
+    ("terms.lsh", include_str!("../std/terms.lsh")),
+    ("wasm.lsh", include_str!("../std/wasm.lsh")),
 ];
 
 const SCHEME: &str = "std:";

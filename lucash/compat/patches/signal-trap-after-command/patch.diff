@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
-index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b38e83dbd 100644
+index f920008a12d58a0ba3f379a87d68e031ed70f243..70d8b9865d7a8ecf2789cdc80fc3775d4030e55c 100644
 --- a/brush-builtins/src/trap.rs
 +++ b/brush-builtins/src/trap.rs
-@@ -61,12 +61,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+@@ -62,12 +62,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
              let mut result = ExecutionResult::success();
              for signal in signals {
                  match signal.parse() {
@@ -24,10 +24,10 @@ index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b3b43cf0aea29a1855e9824763a304de46441bdd..668fda3603c0ffd62fb78853a998d383fa34b20e 100644
+index bfb726e43867e7de4da7bbf8b4c55a43f811e3c7..ae0ec04ece77f6121a7b7ef4e306c0c3a7cc8202 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -558,6 +558,12 @@ impl Execute for ast::Pipeline {
+@@ -556,6 +556,12 @@ impl Execute for ast::Pipeline {
              }
          }
  
@@ -41,7 +41,7 @@ index b3b43cf0aea29a1855e9824763a304de46441bdd..668fda3603c0ffd62fb78853a998d383
          // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
          // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 902d11e77d1653dfddcb973319bcbb89e0885f7c..ef3729c6d7844498a6f193a471c90e7cb2261952 100644
+index ecb286059c71ef8d3e920772e1e386d9d475db06..2485bb8a21154f0a590602b0b6112429d247e987 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -293,7 +293,7 @@ index 8e2f4e242a2d11965d67454f00a46c67b03247ba..f1170d9a5a7c7974432cfe9a3025a148
      /// lists the handlers that it doesn't inherit, but doesn't run them.
      pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301bd14d465 100644
+index 45b3db815fb5cc9d260d4a8a8530e9d43cce82d6..3a7a2ea8c6037fe5aca962fb48c05196bfd2c472 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -589,7 +589,6 @@ cases:

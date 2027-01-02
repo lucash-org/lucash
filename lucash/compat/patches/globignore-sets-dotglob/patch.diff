@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 371942d96ae46c3b0b2965358b4177b2a4b2b3d9..4af66edbbc34b8dfe48e9ecabb5b451fb4561762 100644
+index 93dac3a0876394c45695b95dc981524c25802114..7f9cc371f098e2cc902fa9e185c0a7879145f7ec 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -769,6 +769,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
+@@ -779,6 +779,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
          expander.basic_expand(prefix, context).await?,
          expander.basic_expand(value, value_context).await?,
      ]);
@@ -10,7 +10,7 @@ index 371942d96ae46c3b0b2965358b4177b2a4b2b3d9..4af66edbbc34b8dfe48e9ecabb5b451f
      expander.split_and_expand_pathnames(expansion)
  }
  
-@@ -1250,6 +1251,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1270,6 +1271,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;
@@ -18,7 +18,7 @@ index 371942d96ae46c3b0b2965358b4177b2a4b2b3d9..4af66edbbc34b8dfe48e9ecabb5b451f
          self.split_and_expand_pathnames(basic_expansion)
      }
  
-@@ -1284,8 +1286,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1304,8 +1306,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .env_str("GLOBIGNORE")
              .filter(|value| !value.is_empty());
          let options = patterns::FilenameExpansionOptions {
@@ -81,10 +81,10 @@ index b38be1827f636a2b8829392c9dacc66bdcf9ccde..3f1a7f6c4f10b4300bea1ca91b37c575
              key_bindings: None,
              history: None,
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index f3b99b13812f0fa2fd1e5f7b0963777a121d05ff..567255034b78aef7469de3e75ff48633f5d1e55d 100644
+index b749b3370fd1a988626fa1e6b42c326bceec1016..63d636867f66e83b992fdbb2044a7e0e64a65dbf 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -214,7 +214,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -208,7 +208,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  
      /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
@@ -94,7 +94,7 @@ index f3b99b13812f0fa2fd1e5f7b0963777a121d05ff..567255034b78aef7469de3e75ff48633
      ///
      /// # Arguments
      ///
-@@ -223,6 +224,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -217,6 +218,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if name == "PATH" {
              self.program_location_cache.reset();
          }
@@ -105,7 +105,7 @@ index f3b99b13812f0fa2fd1e5f7b0963777a121d05ff..567255034b78aef7469de3e75ff48633
  
      /// Resolves a command name by searching the shell's current PATH.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index cabb4f695c3d293a67644948f77cb963aac2f089..92905c1b8472c520c50e5d4a78408bf57f8716af 100644
+index f7bf5173dc1d37e30f5b56511f23d4f929f2dec4..8b22cb991db253542c29e7908f8974181a0494c5 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -413,6 +413,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

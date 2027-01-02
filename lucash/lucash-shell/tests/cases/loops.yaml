@@ -125,3 +125,11 @@ cases:
     expected_stdout: "web host web1\nweb host web2\nport 80\nport 443\n"
     expected_stderr: ""
     expected_exit_code: 0
+
+  - name: "A one-line each block with a comment after it runs each element"
+    stdin: |
+      const ports = [80, 443]
+      ports.each { |port| echo "port $port" } # each port
+      ports.map(port => port + 1).each { |port| echo "next $port" }   # a chain
+      echo after
+    expected_stdout: "port 80\nport 443\nnext 81\nnext 444\nafter\n"

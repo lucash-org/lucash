@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 46e8e48931efd947e737a88bf00667ce64b69cb0..873a66e39fa18dd6ad574c2ff07ba3f2cce343cc 100644
+index 94fd0a710fcf21ae533d3ee2d9981d414cb7e70a..0148a34e27d4230ca5891e6bccf1cbeb66d62962 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -424,6 +424,18 @@ impl Execute for ast::Pipeline {
+@@ -422,6 +422,18 @@ impl Execute for ast::Pipeline {
              result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
          }
  
@@ -21,7 +21,7 @@ index 46e8e48931efd947e737a88bf00667ce64b69cb0..873a66e39fa18dd6ad574c2ff07ba3f2
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
-@@ -434,8 +446,7 @@ impl Execute for ast::Pipeline {
+@@ -432,8 +444,7 @@ impl Execute for ast::Pipeline {
          // hasn't failed; its status is the one it leaves with. Only a stage run in this
          // shell can leave it: a stage in a shell of its own ended as a subshell, so
          // `: | exit 3` comes back here as a plain failed status.
@@ -31,7 +31,7 @@ index 46e8e48931efd947e737a88bf00667ce64b69cb0..873a66e39fa18dd6ad574c2ff07ba3f2
              let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
              let errexit = shell.options().exit_on_nonzero_command_exit;
              let runs = if errexit { runs.min(1) } else { runs };
-@@ -459,7 +470,7 @@ impl Execute for ast::Pipeline {
+@@ -457,7 +468,7 @@ impl Execute for ast::Pipeline {
          }
  
          // Apply errexit if not suppressed (and not negated)

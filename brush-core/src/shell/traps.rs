@@ -435,12 +435,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .any(|frame| frame.frame_type.is_trap_handler());
 
         if !in_trap_handler {
-            self.env_mut().update_or_add(
+            self.assign_env_var(
                 "BASH_COMMAND",
+                None,
                 crate::variables::ShellValueLiteral::Scalar(text),
-                |_| Ok(()),
-                crate::env::EnvironmentLookup::Anywhere,
-                crate::env::EnvironmentScope::Global,
+                crate::env::AssignmentOptions::builder()
+                    .ignore_allexport(true)
+                    .build(),
             )?;
         }
 

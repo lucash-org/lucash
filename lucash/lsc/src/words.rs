@@ -7,39 +7,38 @@ use brush_parser::ast::{
 
 use crate::calls::Found;
 
-/// Returns the command name and its arguments. After `builtin` or
-/// `command`, it is the first word that is not an option. `command -v` and
-/// `command -V` only print what a name is, so they run no command.
-pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
-    let mut words = command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
-        .filter_map(item_word);
-    let mut name = command.word_or_name.as_ref()?;
-    loop {
-        let wrapper = brush_parser::unquote_str(&name.value);
-        if !matches!(wrapper.as_str(), "builtin" | "command") {
-            return Some((name, words));
-        }
-        name = wrapped_command(&wrapper, &mut words)?;
-    }
+pub use crate::wrappers::{WRAPPERS, invocation, invocation_items, walk};
+
+/// Returns the text of a word after bash removes its quotes: `'eval'`,
+/// `\eval`, and `e"va"l` all give `eval`.
+pub fn literal(word: &Word) -> String {
+    brush_parser::unquote_str(&word.value)
 }
 
-fn wrapped_command<'program>(
-    wrapper: &str,
-    words: &mut impl Iterator<Item = &'program Word>,
-) -> Option<&'program Word> {
-    loop {
-        let word = words.next()?;
-        let literal = brush_parser::unquote_str(&word.value);
-        match literal.strip_prefix('-') {
-            Some("-") => return words.next(),
-            None | Some("") => return Some(word),
-            Some(flags) if wrapper == "command" && flags.chars().all(|flag| flag == 'p') => {}
-            Some(_) => return None,
-        }
+/// Returns `true` if a word is plain text, so bash runs it as it is:
+/// letters, digits, and `_ . / + : @ % , -`, a path that starts with `~/`,
+/// or `[` alone.
+pub fn is_plain(word: &Word) -> bool {
+    let text = word.value.as_str();
+    if text == "[" {
+        return true;
     }
+    let rest = text.strip_prefix("~/").unwrap_or(text);
+    !rest.is_empty()
+        && rest
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "_./+:@%,-".contains(letter))
+}
+
+/// Returns the name that a word of a declaration command declares after
+/// bash removes its quotes: `"count=0"` gives `count`. The name must be a
+/// part of the text of the word, so `c"ou"nt=0` gives `None`.
+pub fn declared_name(word: &Word) -> Option<&str> {
+    let text = literal(word);
+    let name = text.split('=').next()?;
+    let name = name.strip_suffix('+').unwrap_or(name);
+    let start = word.value.find(name)?;
+    word.value.get(start..start + name.len())
 }
 
 /// Returns each word of the commands, the loops, the tests, the `case`
@@ -103,7 +102,18 @@ const fn redirect_word(redirect: &IoRedirect) -> Option<&Word> {
     }
 }
 
-const fn item_word(item: &CommandPrefixOrSuffixItem) -> Option<&Word> {
+/// Returns the words of the suffix of a command, with the word of each
+/// assignment word, in order.
+pub fn suffix_words(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
+    command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(item_word)
+}
+
+/// Returns the word of an item, if it has one.
+pub const fn item_word(item: &CommandPrefixOrSuffixItem) -> Option<&Word> {
     match item {
         CommandPrefixOrSuffixItem::Word(word)
         | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => Some(word),

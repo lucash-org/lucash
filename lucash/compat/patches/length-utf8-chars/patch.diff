@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..d6f907037146b3b4040cbf631d5ce7d85f20d1c0 100644
+index 0743d559f0e4ea329455b34bdd05222c81667de0..799353463d2fe093947aacd6f0f7c87617ae154b 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1734,7 +1734,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1759,7 +1759,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  } else {
                      self.expand_parameter(&parameter, indirect, context).await?
                  };
@@ -21,7 +21,7 @@ index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..d6f907037146b3b4040cbf631d5ce7d8
              }
              brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
                  parameter,
-@@ -2661,6 +2671,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2669,6 +2679,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(value.to_string())
      }
  
@@ -41,10 +41,10 @@ index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..d6f907037146b3b4040cbf631d5ce7d8
          s: String,
          pattern: Option<&patterns::Pattern>,
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 9ae5494aef788a10cc62777ae56bbf33744024b4..c8d0f3b4b85ce3d484c8f2138b910e6240581cb3 100644
+index 4dac7d049d5c146a8d1e896716a59384cb177c5b..a050b8c6737b54aff53f5a2cb5ab5b4b7a36bc9e 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -833,7 +833,6 @@ cases:
+@@ -885,7 +885,6 @@ cases:
    - name: "String length counts characters, not bytes"
      # brush counts UTF-8 bytes. Under the suite's default LC_ALL=C bash agrees, so
      # the oracle needs a UTF-8 locale for the difference to show at all.

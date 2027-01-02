@@ -100,6 +100,23 @@ cases:
     expected_stderr: "bin/deploy.lsh:2:1: error: `port` has no declared type; declare it with var or const\nlucash: bin/deploy.lsh is strict and has 1 type error. No line ran.\n"
     expected_exit_code: 2
 
+  - name: "A project with allow-expect-error = false runs no line of a file with the comment"
+    args: ["bin/deploy.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: |
+          [types]
+          level = "strict"
+          allow-expect-error = false
+      - path: "bin/deploy.lsh"
+        contents: |
+          echo "first line ran"
+          # lsc-expect-error: an old port
+          port=8080
+    expected_stdout: ""
+    expected_stderr: "bin/deploy.lsh:2:1: error: `# lsc-expect-error` is not allowed in this project (`allow-expect-error = false`); fix the error on the next line\nbin/deploy.lsh:3:1: error: `port` has no declared type; declare it with var or const\nlucash: bin/deploy.lsh is strict and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
   - name: "An interactive shell checks a file of a strict project that it sources"
     args: ["-i"]
     ignore_stderr: true

@@ -77,10 +77,22 @@ index 75ab6f63898dfaace33ef293e9c1509308bfe3d3..a735c59b3e37168aeb478f8829881f39
  
      /// Borrows the open file as a `BorrowedFd`.
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 567255034b78aef7469de3e75ff48633f5d1e55d..ae2c2d5a07c34783086553a0a9a79d3ad6eab842 100644
+index 63d636867f66e83b992fdbb2044a7e0e64a65dbf..845f935f0e4586eadab3abb26ebc7b323255dd39 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -387,7 +387,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -5,9 +5,8 @@ use std::path::{Component, Path, PathBuf};
+ use normalize_path::NormalizePath as _;
+ 
+ use crate::{
+-    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles, pathcache::CachedOrigin,
+-    pathsearch, sys::users,
+-    variables,
++    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles,
++    pathcache::CachedOrigin, pathsearch, sys::users, variables,
+ };
+ 
+ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -381,7 +380,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              return Ok(open_file);
          }
  

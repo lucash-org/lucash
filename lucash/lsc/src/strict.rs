@@ -1,14 +1,14 @@
 //! The strict rules: each function and each new name needs a type.
 
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use brush_parser::{
     SourceSpan,
-    ast::{Assignment, AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand},
+    ast::{Assignment, AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand, Word},
 };
 use lucash_syntax::TypedFunction;
 
-use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES};
+use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES, words};
 
 /// The commands that declare names. Their assignment words do not split.
 pub const DECLARATION_COMMANDS: [&str; 7] = [
@@ -22,19 +22,26 @@ pub const DECLARATION_COMMANDS: [&str; 7] = [
 ];
 
 /// Returns the errors of the strict rules in a program.
+/// `imported` holds the names that the imports of the script give it, or
+/// `None` if lsc cannot see them, and `inherited` holds the names that
+/// the caller passes in the environment.
 pub fn check(
     script: &crate::Script<'_>,
     found: &Found<'_>,
     functions: &[TypedFunction],
+    (imported, inherited): (Option<&crate::unset_names::Imported>, &BTreeSet<String>),
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
-    diagnostics.extend(new_names(file, found));
+    let names = imported.map(|imported| &imported.names);
+    diagnostics.extend(new_names(file, found, names));
     diagnostics.extend(untyped_declarations(file, found, functions));
     diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
     ));
-    diagnostics.extend(crate::strict_reads::environment_errors(script, found));
+    diagnostics.extend(crate::strict_reads::environment_errors(
+        script, found, inherited,
+    ));
     diagnostics
 }
 
@@ -55,7 +62,7 @@ fn untyped_declarations(
     found: &Found<'_>,
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
-    let typed = crate::typed_names::typed_names(found);
+    let pairs = crate::pairs::pairs(found);
     let bindings = crate::numbers::parameter_bindings(found, functions);
     found
         .commands
@@ -66,16 +73,18 @@ fn untyped_declarations(
                 .any(|(binding, _types)| std::ptr::eq(*binding, **command))
         })
         .filter_map(|command| {
-            let keyword = command.word_or_name.as_ref()?;
-            let needs_type = TYPED_COMMANDS.contains(&keyword.value.as_str());
-            (needs_type && !has_type_flag(command)).then_some((keyword.value.as_str(), command))
+            let (name, items) = words::invocation_items(command)?;
+            let keyword = words::literal(name);
+            let needs_type = TYPED_COMMANDS.contains(&keyword.as_str());
+            (needs_type && !has_type_flag(&items)).then_some((keyword, *command, items))
         })
-        .flat_map(|(keyword, command)| {
-            declared_words(command)
+        .flat_map(|(keyword, command, items)| {
+            let pairs = &pairs;
+            declared_words(&items)
                 .into_iter()
-                .filter(|(name, span)| {
-                    !SHELL_VARIABLES.contains(name)
-                        && !crate::typed_names::is_typed_on(&typed, name, span.start.line)
+                .filter(move |(name, _span)| {
+                    !SHELL_VARIABLES.contains(&name.as_ref())
+                        && !crate::pairs::is_bash_half(pairs, command, name)
                 })
                 .map(move |(name, span)| {
                     let message = format!(
@@ -87,29 +96,34 @@ fn untyped_declarations(
         .collect()
 }
 
-fn has_type_flag(command: &SimpleCommand) -> bool {
-    command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
-        .any(|item| {
-            matches!(item, CommandPrefixOrSuffixItem::Word(word)
-            if word.value.starts_with('-') && word.value.contains(TYPE_FLAGS))
-        })
+fn has_type_flag(items: &[&CommandPrefixOrSuffixItem]) -> bool {
+    items.iter().any(|item| {
+        matches!(item, CommandPrefixOrSuffixItem::Word(word)
+            if is_flag(word) && words::literal(word).contains(TYPE_FLAGS))
+    })
+}
+
+fn is_flag(word: &Word) -> bool {
+    words::literal(word).starts_with('-')
 }
 
 /// Returns each name that a declaration command declares, with its place.
-fn declared_words(command: &SimpleCommand) -> Vec<(&str, &SourceSpan)> {
-    command
-        .suffix
+/// The name of a word is the text before `=` after bash removes the
+/// quotes, as in `local "PATH=/usr/bin"`.
+fn declared_words<'program>(
+    items: &[&'program CommandPrefixOrSuffixItem],
+) -> Vec<(Cow<'program, str>, &'program SourceSpan)> {
+    items
         .iter()
-        .flat_map(|suffix| suffix.0.iter())
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
-                Some((assigned_name(assignment), &assignment.loc))
+                Some((Cow::Borrowed(assigned_name(assignment)), &assignment.loc))
             }
-            CommandPrefixOrSuffixItem::Word(word) if !word.value.starts_with('-') => {
-                Some((word.value.as_str(), word.loc.as_ref()?))
+            CommandPrefixOrSuffixItem::Word(word) if !is_flag(word) => {
+                let text = words::literal(word);
+                let name = text.split('=').next()?;
+                let name = name.strip_suffix('+').unwrap_or(name).to_owned();
+                Some((Cow::Owned(name), word.loc.as_ref()?))
             }
             CommandPrefixOrSuffixItem::Word(_)
             | CommandPrefixOrSuffixItem::IoRedirect(_)
@@ -136,9 +150,19 @@ fn untyped_functions(
         .collect()
 }
 
-fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
+/// Returns an error for each assignment to a new name. A name that the
+/// file declares, a shell variable, and a name that an imported module sets
+/// are not new. If lsc cannot see the names of a module (`imported` is
+/// `None`), each name that the file does not declare is new, as for a file
+/// without imports.
+fn new_names(
+    file: &str,
+    found: &Found<'_>,
+    imported: Option<&BTreeSet<String>>,
+) -> Vec<Diagnostic> {
     let mut known = declared_names(found);
     known.extend(SHELL_VARIABLES);
+    known.extend(imported.into_iter().flatten().map(String::as_str));
     let statements = found
         .commands
         .iter()
@@ -154,12 +178,15 @@ fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// Returns each name that a declaration command or a call of
+/// `__lucash_type` declares. The command can be after `builtin` or
+/// `command`, and in quotes.
 pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
-    let declarations = found.commands.iter().filter(|command| {
-        command
-            .word_or_name
-            .as_ref()
-            .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()))
+    let declarations = found.commands.iter().filter_map(|command| {
+        let (name, items) = words::invocation_items(command)?;
+        DECLARATION_COMMANDS
+            .contains(&words::literal(name).as_str())
+            .then_some(items)
     });
     let typed = found
         .commands
@@ -168,12 +195,12 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
         .filter_map(|command| crate::arguments(command).nth(1))
         .map(|word| word.value.as_str());
     declarations
-        .flat_map(|command| command.suffix.iter().flat_map(|suffix| suffix.0.iter()))
+        .flatten()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))
             }
-            CommandPrefixOrSuffixItem::Word(word) => word.value.split('=').next(),
+            CommandPrefixOrSuffixItem::Word(word) => words::declared_name(word),
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
         })

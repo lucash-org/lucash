@@ -1,14 +1,10 @@
-//! Process-wide switches for the lucash shell. The `lucash` binary turns
-//! them on before it parses a program. The `brush` binary turns on none of
-//! them, so it stays pure bash.
+//! Process-wide switches for the lucash shell.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static JSON_TRANSFORM: AtomicBool = AtomicBool::new(false);
 
-/// Turns on the `J` transform, `${name@J}`, in this process. It gives the
-/// JSON text of a variable. The word parser keeps the result of each parse,
-/// so call this before the first parse.
+/// Turns on the `J` transform, `${name@J}`, in this process.
 pub fn enable_json_transform() {
     JSON_TRANSFORM.store(true, Ordering::Relaxed);
 }

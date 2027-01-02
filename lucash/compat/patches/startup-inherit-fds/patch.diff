@@ -1,5 +1,5 @@
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 5669d6d305d571133cd85861a215d4bb7c7edad9..f0501132893db98ae19592a87db1b430d73db256 100644
+index 635a123c9bd0e1d734a62c7f89e5117f955d891f..1293b147b593dcaab986d129ba46202a725c08d5 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -158,6 +158,9 @@ pub fn run() {

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
-index 6b482f6771cfa25e9ab73f8df8a5f930175b1ea2..c14440d6f45a536ebd7401d996603aa118a14fcf 100644
+index c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c..4cf86f12af54c4bee5117d5a13134d090917795f 100644
 --- a/brush-core/src/prompt.rs
 +++ b/brush-core/src/prompt.rs
-@@ -191,7 +191,31 @@ fn format_current_working_directory(
+@@ -192,7 +192,31 @@ fn format_current_working_directory(
          working_dir_str = working_dir_str.replace('\\', "/");
      }
  

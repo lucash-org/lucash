@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 91e3efe9880002ffab9d05eb3996734ded040393..7e9ebab7c71486c6bbc8e427c404661c8c9c4774 100644
+index 24f81d022cde33a5b5b0c8a25be4cc7c425a551d..688dcb2b12bffad72c5a74e5ca7e1b3f91d63c2f 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -7,11 +7,11 @@ use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, e
@@ -26,7 +26,7 @@ index 91e3efe9880002ffab9d05eb3996734ded040393..7e9ebab7c71486c6bbc8e427c404661c
  
      /// Whether or not to remove the delimiter from each read line.
 diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
-index 3e5aac16d1ff40ac2a3ccce60158f43b25933849..611ac4f147d88322b60351a9a278e3065514a5a1 100644
+index d4449b6e929ae90f85456c3c18e5214f0cd690fa..5121521e9c9b77e437d912ef6c39b531e53b0742 100644
 --- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 @@ -301,7 +301,6 @@ cases:

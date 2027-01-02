@@ -29,10 +29,10 @@ index 01a0051881ec1ec38c24f63bb6e408487a372a11..d878c78f6273956dfa1ce2c7d8dc34dc
  
          let mut result = ExecutionResult::success();
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-index 388cfb4f6414cf8a055d29f77fc44ddeed8086da..e003056bf4300df4d7ecb65761c97bbe67dfaefc 100644
+index 5445994feb8f5478cc50d64f22b76cc3b6970376..af0552e8d99091418c433e896a7d664c14118f8d 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
-@@ -201,14 +201,12 @@ cases:
+@@ -266,14 +266,12 @@ cases:
        echo "after loop: $?"
  
    - name: "break with a count of zero"

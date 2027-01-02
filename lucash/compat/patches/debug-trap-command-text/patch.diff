@@ -1,5 +1,25 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index e35f5e06f62c002e60a11c30ce8fdc6cedc1863e..e1a9a32ae8aacac1310db9a7f5b8d548deb01c4d 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -610,12 +610,11 @@ impl CompGenCommand {
+             return Ok(false);
+         }
+ 
+-        context.shell.env_mut().update_or_add(
++        context.shell.assign_env_var(
+             name,
++            None,
+             variables::ShellValueLiteral::from(candidates),
+-            |_| Ok(()),
+-            env::EnvironmentLookup::Anywhere,
+-            env::EnvironmentScope::Global,
++            env::AssignmentOptions::default(),
+         )?;
+         Ok(true)
+     }
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 0d1cfa4e2bb05e58fba471a1123f2cf9a054184d..a7530742a989b38cca9431f0c8079453d99eee5b 100644
+index 9ad0734d64a416670255e34934bbb7b5d6d9ce22..a7530742a989b38cca9431f0c8079453d99eee5b 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -2,7 +2,7 @@
@@ -48,7 +68,7 @@ index 0d1cfa4e2bb05e58fba471a1123f2cf9a054184d..a7530742a989b38cca9431f0c8079453
      pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
          match self {
              Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
-@@ -305,49 +302,6 @@ fn compose_env(
+@@ -305,50 +302,6 @@ fn compose_env(
      env
  }
  
@@ -56,14 +76,15 @@ index 0d1cfa4e2bb05e58fba471a1123f2cf9a054184d..a7530742a989b38cca9431f0c8079453
 -    cmd: &mut commands::SimpleCommand<'_, impl extensions::ShellExtensions>,
 -) -> Result<(), error::Error> {
 -    // Set BASH_COMMAND before invoking the DEBUG trap (and generally before
--    // executing commands).
+-    // executing commands). As in bash, `set -a` doesn't export it.
 -    let full_cmd = format_command_args(&cmd.args);
--    cmd.shell.env_mut().update_or_add(
+-    cmd.shell.assign_env_var(
 -        "BASH_COMMAND",
+-        None,
 -        variables::ShellValueLiteral::Scalar(full_cmd),
--        |_| Ok(()),
--        env::EnvironmentLookup::Anywhere,
--        env::EnvironmentScope::Global,
+-        env::AssignmentOptions::builder()
+-            .ignore_allexport(true)
+-            .build(),
 -    )?;
 -
 -    // Fire the DEBUG trap if one is registered.
@@ -214,10 +235,10 @@ index 0000000000000000000000000000000000000000..c2741d03c640fbba6493b3839b223aae
 +        .collect()
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 81343b6076db81c600bd37be9fab6aa2dfd2acfd..b8a84c2bfb8738d4daed97950f557414aebc9ccf 100644
+index 05c57703d8047d4b4f1c9fba796291e873042e6c..159f174dd2f4a3fddc96fa51ca6b204736392b0c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1211,6 +1211,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1208,6 +1208,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          mut context: PipelineExecutionContext<'_, SE>,
          mut params: ExecutionParameters,
      ) -> Result<ExecutionSpawnResult, error::Error> {
@@ -228,7 +249,7 @@ index 81343b6076db81c600bd37be9fab6aa2dfd2acfd..b8a84c2bfb8738d4daed97950f557414
          let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
          let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
          let cmd_name_items = self
-@@ -1462,14 +1466,27 @@ async fn execute_command(
+@@ -1443,14 +1447,27 @@ async fn execute_command(
      let mut cmd = commands::SimpleCommand::new(shell, params, cmd_name, args);
      cmd.process_group_id = context.process_group_id;
  
@@ -260,10 +281,10 @@ index 81343b6076db81c600bd37be9fab6aa2dfd2acfd..b8a84c2bfb8738d4daed97950f557414
  /// name.
  ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 54ee0a5a0d155a2b9d9d064bfdba48a195df8985..3a93eb62d64efd7cb5e13fd64ba4bbff3c3c982c 100644
+index 54ee0a5a0d155a2b9d9d064bfdba48a195df8985..c95ea30916835b40ac6c2c173444440366400fac 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -32,6 +32,36 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -32,6 +32,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
      }
  
@@ -281,12 +302,13 @@ index 54ee0a5a0d155a2b9d9d064bfdba48a195df8985..3a93eb62d64efd7cb5e13fd64ba4bbff
 +            .any(|frame| frame.frame_type.is_trap_handler());
 +
 +        if !in_trap_handler {
-+            self.env_mut().update_or_add(
++            self.assign_env_var(
 +                "BASH_COMMAND",
++                None,
 +                crate::variables::ShellValueLiteral::Scalar(text),
-+                |_| Ok(()),
-+                crate::env::EnvironmentLookup::Anywhere,
-+                crate::env::EnvironmentScope::Global,
++                crate::env::AssignmentOptions::builder()
++                    .ignore_allexport(true)
++                    .build(),
 +            )?;
 +        }
 +
@@ -301,7 +323,7 @@ index 54ee0a5a0d155a2b9d9d064bfdba48a195df8985..3a93eb62d64efd7cb5e13fd64ba4bbff
      ///
      /// Behavior varies by signal type:
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce190d1ab7 100644
+index bef3753140882c0c300446f0cd7ca9459424c044..0ecf34f2e520320f92b46861ee5d6333e648bb7c 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -270,7 +270,6 @@ cases:
@@ -312,7 +334,7 @@ index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce
      stdin: |
        trap 'echo "ERR for: $BASH_COMMAND"' ERR
        nonexistent_command_xyz 2>/dev/null
-@@ -723,7 +722,6 @@ cases:
+@@ -771,7 +770,6 @@ cases:
    # DEBUG trap - basic behavior
    #
    - name: "DEBUG trap - sees BASH_COMMAND"
@@ -320,7 +342,7 @@ index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce
      stdin: |
        trap 'echo "cmd: $BASH_COMMAND"' DEBUG
        x=1
-@@ -741,7 +739,6 @@ cases:
+@@ -789,7 +787,6 @@ cases:
        greet there
  
    - name: "DEBUG trap - output is not captured by the command's own redirection"
@@ -328,7 +350,7 @@ index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce
      stdin: |
        trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
        echo hidden >/dev/null
-@@ -755,7 +752,6 @@ cases:
+@@ -803,7 +800,6 @@ cases:
        echo second
  
    - name: "DEBUG trap - fires before each simple command"
@@ -336,7 +358,7 @@ index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce
      stdin: |
        count=0
        trap '((count++))' DEBUG
-@@ -875,7 +871,6 @@ cases:
+@@ -923,7 +919,6 @@ cases:
        echo "done"
  
    - name: "DEBUG trap - BASH_COMMAND reports commands before expansion"

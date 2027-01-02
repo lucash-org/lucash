@@ -69,10 +69,10 @@ index 97451c58d13f440a1feaf897babf260b59c846e3..5c87cf731be3435c579e636219b03330
        strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
        a=(1 2)
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 799181f65f728dc4c93b9d7215473b51f8fc94aa..8514f54bf441c0b93c8318884c8c29224b9d73fd 100644
+index f027725b0417c433364ad3a5861a9bb83dbb137f..92265c8285bef9fb3b5cba6e9d05460e70232809 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -507,7 +507,6 @@ cases:
+@@ -517,7 +517,6 @@ cases:
        echo "outside POSIX mode: $?"
  
    - name: "unset -v's invalid name is fatal in POSIX mode, and plain unset's isn't"

@@ -41,7 +41,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for LetCommand {
         }
 
         for expr in &self.exprs {
-            let parsed = brush_parser::arithmetic::parse(expr.as_str())?;
+            let expr = brush_core::encode_keys(context.shell, expr);
+            let parsed = brush_parser::arithmetic::parse(&expr)?;
             let evaluated = parsed.eval(context.shell).map_err(|e| match e {
                 EvalError::ExpandingUnsetVariable(_) => brush_core::Error::from(e).into_fatal(),
                 e => e.into(),

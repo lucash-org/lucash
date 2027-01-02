@@ -32,13 +32,61 @@ fn null_evaluates_to_the_null_value() {
 }
 
 #[test]
-fn null_gives_empty_text_and_an_empty_bash_array() {
+fn null_gives_empty_text_and_a_bash_variable_without_a_value() {
     assert_eq!(Value::Null.word_text(), "");
     assert_eq!(Value::Null.kind(), "null");
     assert!(matches!(
         Value::Null.to_shell_value(),
-        brush_core::ShellValue::IndexedArray(elements) if elements.is_empty()
+        brush_core::ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped)
     ));
+}
+
+#[test]
+fn a_tagged_variable_without_a_value_reads_as_null() {
+    let unset = brush_core::ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped);
+
+    assert_eq!(
+        crate::tags::read(Some("none:number[] | null"), &unset),
+        Some(Value::Null)
+    );
+    assert_eq!(crate::tags::read(None, &unset), None);
+}
+
+#[test]
+fn a_tagged_variable_without_a_value_reads_as_null_only_when_its_type_takes_null() {
+    let unset = brush_core::ShellValue::Unset(brush_core::variables::ShellValueUnsetType::Untyped);
+
+    assert_eq!(crate::tags::read(Some("name:string"), &unset), None);
+    assert_eq!(crate::tags::read(Some("ports:number[]"), &unset), None);
+    assert_eq!(
+        crate::tags::read(Some("port:number | null"), &unset),
+        Some(Value::Null)
+    );
+    assert_eq!(
+        crate::tags::read(Some("anything:any"), &unset),
+        Some(Value::Null)
+    );
+    assert_eq!(
+        crate::tags::read(Some("none=null"), &unset),
+        Some(Value::Null)
+    );
+}
+
+#[test]
+fn an_empty_array_stays_an_array_when_null_comes_first_in_the_union() {
+    let empty = Value::Array(Vec::new());
+    let null_first = lucash_syntax::types::parse("null | number[]").unwrap();
+    let only_null = lucash_syntax::types::parse("null").unwrap();
+
+    assert_eq!(
+        crate::conversion::from_shell(&null_first, &empty),
+        Some(empty.clone())
+    );
+    assert_eq!(crate::conversion::from_shell(&only_null, &empty), None);
+    assert_eq!(
+        crate::tags::read(Some("none:null"), &empty.to_shell_value()),
+        Some(empty)
+    );
 }
 
 #[test]

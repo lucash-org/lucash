@@ -47,14 +47,42 @@ fn a_script_without_imports_has_no_dependencies() {
 }
 
 #[test]
-fn a_package_import_depends_on_the_lockfile_of_the_project() {
+fn a_package_import_depends_on_the_lockfile_and_the_lucash_toml_of_the_project() {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join("lucash.toml"), "").unwrap();
     let real = fs::canonicalize(directory.path()).unwrap();
     let source = "import { retry } from \"gh:acme/retry@^1\"\n";
+    let mut expected = vec![
+        real.join("lucash.lock"),
+        directory.path().join("lucash.toml"),
+    ];
+    expected.sort();
+
+    assert_eq!(dependencies_of(directory.path(), source), expected);
+}
+
+#[test]
+fn a_module_that_a_module_imports_is_a_dependency_once() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strict\nimport \"./state.lsh\"\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("state.lsh"),
+        "# typed: strict\nimport \"./lib.lsh\"\n",
+    )
+    .unwrap();
+    let real = fs::canonicalize(directory.path()).unwrap();
 
     assert_eq!(
-        dependencies_of(directory.path(), source),
-        vec![real.join("lucash.lock")]
+        dependencies_of(directory.path(), "import \"./lib.lsh\"\n"),
+        vec![
+            real.join("./lib.d.lsh"),
+            real.join("./lib.lsh"),
+            real.join("./state.d.lsh"),
+            real.join("./state.lsh"),
+        ]
     );
 }

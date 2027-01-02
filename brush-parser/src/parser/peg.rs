@@ -109,13 +109,11 @@ peg::parser! {
             expected!("compound command")
 
         pub(crate) rule arithmetic_command() -> ast::ArithmeticCommand =
-            start:specific_operator("(") open:specific_operator("(") expr:arithmetic_expression() close:specific_operator(")") end:specific_operator(")") {?
+            start:arithmetic_open() expr:arithmetic_expression() close:specific_operator(")") end:specific_operator(")") {?
                 // As in bash, `((` and `))` only form an arithmetic command when each pair of
                 // parentheses touch. Otherwise (e.g., `( (cmd) )`) we decline, and the text is
                 // read as nested subshells instead.
-                if !locations_are_contiguous(start.location(), open.location())
-                    || !locations_are_contiguous(close.location(), end.location())
-                {
+                if !locations_are_contiguous(close.location(), end.location()) {
                     return Err("arithmetic command");
                 }
 
@@ -126,9 +124,24 @@ peg::parser! {
                 Ok(ast::ArithmeticCommand { expr, loc })
             }
 
+        // The `((` of an arithmetic command, yielding its first parenthesis. A pair that doesn't
+        // touch is declined here, before the expression is read; otherwise each of a run of nested
+        // subshells would be read as arithmetic to its end first.
+        rule arithmetic_open() -> &'input Token =
+            start:specific_operator("(") open:specific_operator("(") {?
+                if locations_are_contiguous(start.location(), open.location()) {
+                    Ok(start)
+                } else {
+                    Err("arithmetic command")
+                }
+            }
+
         pub(crate) rule arithmetic_expression() -> ast::UnexpandedArithmeticExpr =
             raw_expr:$(arithmetic_expression_piece()*) { ast::UnexpandedArithmeticExpr { value: raw_expr } }
 
+        // Cached: a `(` whose group isn't closed, or holds a `;`, is read again as an ordinary token.
+        // A run of them would otherwise take time exponential in its length.
+        #[cache]
         rule arithmetic_expression_piece() =
             // Allow a parenthesized expression (with matching opening and closing parens).
             specific_operator("(") (!specific_operator(")") arithmetic_expression_piece())* specific_operator(")") {} /
@@ -136,10 +149,6 @@ peg::parser! {
             // unexpected mismatched closing parenthesis. In the latter case, it may be that this really was never an
             // arithmetic expression in the first place and we need to backtrack and instead try parsing as a subshell
             // command instead.
-            //
-            // An opening parenthesis is never consumed here. If the parenthesized form above
-            // fails, treating `(` as an ordinary token would retry every unmatched prefix and
-            // take time exponential in the nesting depth.
             !arithmetic_end() !specific_operator(")") !specific_operator("(") [_] {}
 
         // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
@@ -178,13 +187,13 @@ peg::parser! {
             }
 
         rule for_clause() -> ast::ForClauseCommand =
-            s:specific_word("for") n:name() linebreak() _in() w:wordlist()? sequential_sep() d:do_group() {
+            s:specific_word("for") n:name() linebreak() _in() w:wordlist() sequential_sep() d:for_body() {
                 let start = s.location();
                 let end = &d.loc;
                 let loc = SourceSpan::within(start, end);
-                ast::ForClauseCommand { variable_name: n.to_owned(), values: w, body: d, loc }
+                ast::ForClauseCommand { variable_name: n.to_owned(), values: Some(w), body: d, loc }
             } /
-            s:specific_word("for") n:name() sequential_sep()? d:do_group() {
+            s:specific_word("for") n:name() d:(sequential_sep() d:for_body() { d } / d:do_group() { d }) {
                 let start = s.location();
                 let end = &d.loc;
                 let loc = SourceSpan::within(start, end);
@@ -199,7 +208,7 @@ peg::parser! {
                 condition:arithmetic_for_condition()
                 updater:arithmetic_for_expression()?
             specific_operator(")") specific_operator(")")
-            body:arithmetic_for_body() {
+            sequential_sep()? body:for_body() {
                 let start = s.location();
                 let end = &body.loc;
                 let loc = SourceSpan::within(start, end);
@@ -213,9 +222,11 @@ peg::parser! {
             specific_operator(";") condition:arithmetic_expression()? specific_operator(";") { condition } /
             specific_operator(";;") { Some(ast::UnexpandedArithmeticExpr { value: String::new() }) }
 
-        rule arithmetic_for_body() -> ast::DoGroupCommand =
-            sequential_sep()? body:do_group() { body } /
-            body:brace_group() { ast::DoGroupCommand { list: body.list, loc: body.loc } }
+        // N.B. Bash also takes the body of either kind of for loop in braces, instead of between
+        // `do` and `done`. That's a non-sh extension.
+        rule for_body() -> ast::DoGroupCommand =
+            do_group() /
+            non_posix_extensions_enabled() body:brace_group() { ast::DoGroupCommand { list: body.list, loc: body.loc } }
 
         rule extended_test_command() -> ast::ExtendedTestExprCommand =
             s:specific_word("[[") linebreak() expr:extended_test_expression() e:specific_word("]]") {
@@ -316,6 +327,9 @@ peg::parser! {
                 ast::Word::from(value)
             }
 
+        // Cached: in a parenthesized group, a `(` that isn't closed is read again as an ordinary
+        // token. A run of them would otherwise take time exponential in its length.
+        #[cache]
         rule regex_word_piece() =
             word() {} /
             specific_operator("|") {} /
@@ -332,50 +346,42 @@ peg::parser! {
             specific_word("in") { }
 
         rule wordlist() -> Vec<ast::Word> =
-            (w:word() { ast::Word::from(w) })+
+            (w:word() { ast::Word::from(w) })*
 
         pub(crate) rule case_clause() -> ast::CaseClauseCommand =
-            start:specific_word("case") w:word() linebreak() _in() linebreak() first_items:case_item()* last_item:case_item_ns()? end:specific_word("esac") {
-                let mut cases = first_items;
-
-                if let Some(last_item) = last_item {
-                    cases.push(last_item);
-                }
-
+            start:specific_word("case") w:word() linebreak() _in() linebreak() cases:case_item()* end:specific_word("esac") {
                 let loc = SourceSpan::within(start.location(), end.location());
                 ast::CaseClauseCommand { value: ast::Word::from(w), cases, loc }
             }
 
-        pub(crate) rule case_item_ns() -> ast::CaseItem =
-            s:specific_operator("(")? p:pattern() specific_operator(")") c:compound_list() {
+        // N.B. An item with and without a terminator share one alternative. If they were tried in
+        // turn, the commands of the last item would be parsed twice, and so twice as often for each `case`
+        // around them.
+        pub(crate) rule case_item() -> ast::CaseItem =
+            s:case_item_start() p:pattern() close:specific_operator(")") linebreak() cmd:compound_list()? terminator:case_item_terminator() {
                 let start = s.map(Token::location).or_else(|| p.first().and_then(|w| w.loc.as_ref()));
-                let end = c.location();
+                let (post_action, end) = match terminator {
+                    Some((post_action, loc)) => (post_action, Some(loc.clone())),
+                    None => (
+                        ast::CaseItemPostAction::ExitCase,
+                        cmd.as_ref().map_or_else(|| Some(close.location().clone()), SourceLocation::location),
+                    ),
+                };
 
                 let loc = maybe_location(start, end.as_ref());
-
-                ast::CaseItem { patterns: p, cmd: Some(c), post_action: ast::CaseItemPostAction::ExitCase, loc }
-            } /
-            s:specific_operator("(")? p:pattern() e:specific_operator(")") linebreak() {
-                let start = s.map(Token::location).or_else(|| p.first().and_then(|w| w.loc.as_ref()));
-                let end = Some(e.location());
-
-                let loc = maybe_location(start, end);
-                ast::CaseItem { patterns: p, cmd: None, post_action: ast::CaseItemPostAction::ExitCase, loc }
+                ast::CaseItem { patterns: p, cmd, post_action, loc }
             }
 
-        pub(crate) rule case_item() -> ast::CaseItem =
-            s:specific_operator("(")? p:pattern() specific_operator(")") linebreak() post_action:case_item_post_action() linebreak() {
-                let start = s.map(Token::location).or_else(|| p.first().and_then(|w| w.loc.as_ref()));
-                let end = Some(post_action.1);
-                let loc = maybe_location(start, end);
-                ast::CaseItem { patterns: p, cmd: None, post_action: post_action.0, loc }
-            } /
-            s:specific_operator("(")? p:pattern() specific_operator(")") c:compound_list() post_action:case_item_post_action() linebreak() {
-                let start = s.map(Token::location).or_else(|| p.first().and_then(|w| w.loc.as_ref()));
-                let end = Some(post_action.1);
-                let loc = maybe_location(start, end);
-                ast::CaseItem { patterns: p, cmd: Some(c), post_action: post_action.0, loc }
-            }
+        // Only the last item, right before `esac`, can go without a terminator.
+        rule case_item_terminator() -> Option<(ast::CaseItemPostAction, &'input SourceSpan)> =
+            post_action:case_item_post_action() linebreak() { Some(post_action) } /
+            &specific_word("esac") { None }
+
+        // The optional `(` of a case item. As in bash, where an item could start, the word `esac` ends
+        // the command instead; it's only a pattern after a `(` (or, further on, a `|`).
+        rule case_item_start() -> Option<&'input Token> =
+            s:specific_operator("(") { Some(s) } /
+            !specific_word("esac") { None }
 
         rule case_item_post_action() -> (ast::CaseItemPostAction, &'input SourceSpan)  =
             s:specific_operator(";;") {
@@ -523,8 +529,10 @@ peg::parser! {
         rule cmd_name() -> &'input Token =
             start:position!() w:non_reserved_word() mark_alias(start, false) { w }
 
+        // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
+        // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
         rule cmd_word() -> &'input Token =
-            !assignment_word() w:cmd_name() { w }
+            !assignment_word() start:position!() w:word() mark_alias(start, false) { w }
 
         rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
             if let Some(probe) = input.alias_probe {
@@ -693,22 +701,26 @@ peg::parser! {
             specific_operator("\n") {}
         }
 
+        // N.B. The guards decline other words before anything is consumed. Otherwise they'd only be
+        // declined after the word (or after the whole of a `(...)` that follows it), and a syntax
+        // error is reported at the furthest token reached: past where it is, or even at the end of
+        // the input, as though more input could mend it.
         pub(crate) rule assignment_word() -> (ast::Assignment, ast::Word) =
-            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
+            non_posix_extensions_enabled() [Token::Word(w, l) if may_join_after_paren(w, parser_options)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
                 let text = compound_assignment_text(w, &elements) + rest;
                 let mut parsed = word::parse_scalar_assignment(&text, parser_options).map_err(|_| "not assignment word")?;
                 let loc = SourceSpan::within(l, rest_loc);
                 parsed.loc = loc.clone();
                 Ok((parsed, ast::Word::with_location(&text, &loc)))
             } /
-            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") {?
+            non_posix_extensions_enabled() [Token::Word(w, l) if word::parse_array_assignment_name(w, parser_options).is_some()] specific_operator("(") elements:array_elements() end:specific_operator(")") {?
                 let mut parsed = word::parse_array_assignment(w.as_str(), elements.as_slice(), parser_options)?;
                 let all_as_word = compound_assignment_text(w, &elements);
                 let loc = SourceSpan::within(l, end.location());
                 parsed.loc = loc.clone();
                 Ok((parsed, ast::Word::with_location(&all_as_word, &loc)))
             } /
-            [Token::Word(w, l)] {?
+            [Token::Word(w, l) if w.contains('=')] {?
                 let mut parsed = word::parse_scalar_assignment(w.as_str(), parser_options).map_err(|_| "not assignment word")?;
                 parsed.loc = l.clone();
                 Ok((parsed, ast::Word::with_location(w, l)))
@@ -792,11 +804,18 @@ fn add_pipe_extension_redirection(c: &mut ast::Command) {
 }
 
 #[inline]
-/// Returns the text of a compound assignment: the name and `=`, then each
-/// element in parentheses, with one space between elements.
 fn compound_assignment_text(name: &str, elements: &[&String]) -> String {
     let elements: Vec<&str> = elements.iter().map(|element| element.as_str()).collect();
     format!("{name}({})", elements.join(" "))
+}
+
+fn may_join_after_paren(word: &str, options: &ParserOptions) -> bool {
+    word::parse_array_assignment_name(word, options).is_some()
+        || word.split_once('[').is_some_and(|(name, _)| {
+            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !word.starts_with("[[")
+        })
 }
 
 fn locations_are_contiguous(loc_left: &crate::SourceSpan, loc_right: &crate::SourceSpan) -> bool {

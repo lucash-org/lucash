@@ -13,7 +13,7 @@ index 418f9c280b354c6d73a8f7eb210076394eeed29d..be9ab07f6c4f3a3caad3bc0acccb6998
          .jobs()
          .jobs
 diff --git a/brush-core/src/lib.rs b/brush-core/src/lib.rs
-index 25e5c9af17e80fd75fd3ea09ab79a06d609ab562..a12439f0e0976ab729b2b0caa507f34abf8ec23c 100644
+index 7dc8e50e204cafa7276853ceb68de863bc168cb4..5351e50e5b2e4cdc7c3de32965c17b4363616fdc 100644
 --- a/brush-core/src/lib.rs
 +++ b/brush-core/src/lib.rs
 @@ -40,6 +40,7 @@ mod regex;
@@ -89,7 +89,7 @@ index fb5ee5c4c045ee5b6912295c1c67daf0a557e6a1..c20c5c0be3017c9f0790d7b08b89db93
 +    }
  }
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index f0ec45f17999b86c7908afb022f86c2bef37b574..a45a6a67a282f3a56c74dc6ed197d92ed69ced77 100644
+index 545c42d209d2cbead4f2796fc332850da2c88bbe..973fb9de23bce9ebfebe12d7e7a217bc71bc0689 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -36,6 +36,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -274,7 +274,7 @@ index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c5065
      false
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 357ea16f5ad356a16c335734f73a41e53550be95..bbd78040891b2711c2a657fb1823eb8c7190d075 100644
+index e25b49139b6c08c8a4791f76a164e3473f7ab2a4..eb3d0a4f71c2ae6e4fd6db909413815062d96574 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {

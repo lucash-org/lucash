@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8b4c4d460 100644
+index 762f1d4599d7b9eb44c89ca3dd62770e1ae24204..03514f5c115ba2ab7fa4f306f2e5a4e146bac75c 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -197,7 +197,11 @@ impl DeclareCommand {
@@ -15,7 +15,7 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
              let mut cs = variable.attribute_flags(context.shell);
              if cs.is_empty() {
                  cs.push('-');
-@@ -283,16 +287,6 @@ impl DeclareCommand {
+@@ -297,19 +301,14 @@ impl DeclareCommand {
              return Ok(true);
          }
  
@@ -30,11 +30,7 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
 -        }
 -
          // Figure out where we should look.
-         let lookup = if create_var_local {
-             EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
-@@ -300,6 +294,11 @@ impl DeclareCommand {
-             EnvironmentLookup::Anywhere
-         };
+         let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
  
 +        // Make sure it's a valid name, and find the variable it names.
 +        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
@@ -44,17 +40,81 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -339,7 +338,7 @@ impl DeclareCommand {
-         if let Some(var) = context
-             .shell
-             .env_mut()
--            .get_mut_using_policy(name.as_str(), lookup)
+@@ -336,7 +335,11 @@ impl DeclareCommand {
+                 return Err(ErrorKind::ReadonlyVariable.into());
+             }
+             context.shell.env_mut().add(&name, var, scope)?;
+-        } else if let Some(var) = context.shell.env_mut().get_mut_using_policy(&name, lookup) {
++        } else if let Some(var) = context
++            .shell
++            .env_mut()
 +            .get_mut_unresolved_using_policy(name.as_str(), lookup)
-         {
++        {
              // A bare `readonly -a name` doesn't retype an existing variable.
              if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
-@@ -397,6 +396,48 @@ impl DeclareCommand {
-         Ok(true)
+                 if change(&self.make_associative_array).is_some() {
+@@ -360,7 +363,11 @@ impl DeclareCommand {
+             context.shell.env_mut().add(&name, var, scope)?;
+         }
+ 
+-        let Some(var) = context.shell.env_mut().get_mut_using_policy(&name, lookup) else {
++        let Some(var) = context
++            .shell
++            .env_mut()
++            .get_mut_unresolved_using_policy(&name, lookup)
++        else {
+             return Ok(true);
+         };
+         self.apply_attributes_before_update(var)?;
+@@ -379,18 +386,36 @@ impl DeclareCommand {
+             .or_else(|| is_for_first_element.then_some("0"));
+ 
+         if let Some(value) = initial_value {
+-            context.shell.assign_env_var(
+-                &name,
+-                subscript,
+-                value,
+-                AssignmentOptions::builder()
+-                    .append(append)
+-                    .lookup_policy(lookup)
+-                    .build(),
+-            )?;
++            if change(&self.make_nameref) == Some(true) && subscript.is_none() {
++                // A name reference takes the name it points to as its own value.
++                let export = context.shell.options().export_variables_on_modification;
++                let var = context
++                    .shell
++                    .env_mut()
++                    .get_mut_unresolved_using_policy(&name, lookup)
++                    .ok_or(ErrorKind::MissingScopeForNewVariable)?;
++                var.assign(value, append)?;
++                if export && !var.value().is_array() {
++                    var.export();
++                }
++            } else {
++                context.shell.assign_env_var(
++                    &name,
++                    subscript,
++                    value,
++                    AssignmentOptions::builder()
++                        .append(append)
++                        .lookup_policy(lookup)
++                        .build(),
++                )?;
++            }
+         }
+ 
+-        if let Some(var) = context.shell.env_mut().get_mut_using_policy(&name, lookup) {
++        if let Some(var) = context
++            .shell
++            .env_mut()
++            .get_mut_unresolved_using_policy(&name, lookup)
++        {
+             self.apply_attributes_after_update(var, verb)?;
+         }
+ 
+@@ -417,6 +442,48 @@ impl DeclareCommand {
+         }
      }
  
 +    /// Checks the name of a declaration, and returns the name of the variable that the
@@ -103,10 +163,10 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6b03b8e450de3069a248f92798c7839c19ede419..ffb39e6b1ede0071860ca99e912df17d6ba896d5 100644
+index 99907269be314b7aca0beed771e1606964001cd7..eeb68481068e4df554b0841c7a9dead84c2282be 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
-@@ -177,6 +177,15 @@ fn get_var_value<'a>(
+@@ -253,6 +253,15 @@ fn get_var_value<'a>(
      shell: &'a Shell<impl extensions::ShellExtensions>,
      name: &str,
  ) -> Result<Cow<'a, str>, EvalError> {
@@ -122,7 +182,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..ffb39e6b1ede0071860ca99e912df17d
      let value = shell.env_var(name).map(|var| var.resolve_value(shell));
  
      if let Some(value) = value
-@@ -192,6 +201,25 @@ fn get_var_value<'a>(
+@@ -268,6 +277,25 @@ fn get_var_value<'a>(
      Ok("".into())
  }
  
@@ -148,7 +208,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..ffb39e6b1ede0071860ca99e912df17d
  fn deref_lvalue(
      shell: &mut Shell<impl extensions::ShellExtensions>,
      lvalue: &ast::ArithmeticTarget,
-@@ -200,7 +228,7 @@ fn deref_lvalue(
+@@ -276,7 +304,7 @@ fn deref_lvalue(
      let value_str: Cow<'_, str> = match lvalue {
          ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
          ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
@@ -157,20 +217,40 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..ffb39e6b1ede0071860ca99e912df17d
  
              shell
                  .env()
-@@ -381,7 +409,7 @@ fn assign(
-                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+@@ -444,6 +472,17 @@ fn assign(
+ ) -> Result<i64, EvalError> {
+     let (name, subscript) = match lvalue {
+         ast::ArithmeticTarget::Variable(name) => {
++            // A name reference to an array element assigns the element.
++            if let Ok(Some(target)) = shell
++                .env()
++                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
++                && let Ok(ast::ArithmeticExpr::Reference(element)) =
++                    brush_parser::arithmetic::parse(lucash::encode_keys(shell, &target).as_ref())
++                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
++            {
++                return assign(shell, &element, value, depth);
++            }
++
+             // An indexed array's name stands for its first element. As in bash, an associative
+             // array's doesn't.
+             let is_indexed_array = shell
+@@ -453,8 +492,8 @@ fn assign(
          }
          ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
--            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+             // It's evaluated here, to count towards the depth; a number is then its own value.
+-            let index = eval_expr_impl(index_expr, shell, depth)?;
+-            (name, Some(index.to_string()))
 +            let index_str = subscript(shell, name, index_expr, depth)?;
++            (name, Some(index_str))
+         }
+     };
  
-             shell
-                 .env_mut()
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
-index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412d223aa2b 100644
+index 6769923c491de5c4bc1484f80bae38467ba68f17..d707b8c659e883cfce93b648042186faa6cb0324 100644
 --- a/brush-core/src/env.rs
 +++ b/brush-core/src/env.rs
-@@ -184,12 +184,28 @@ impl ShellEnvironment {
+@@ -207,12 +207,28 @@ impl ShellEnvironment {
      }
  
      /// Tries to retrieve an immutable reference to the variable with the given name
@@ -200,7 +280,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
          // Look through scopes, from the top of the stack on down.
          for (scope_type, map) in self.scopes.iter().rev() {
              if let Some(var) = map.get(name.as_ref()) {
-@@ -200,8 +216,66 @@ impl ShellEnvironment {
+@@ -223,8 +239,66 @@ impl ShellEnvironment {
          None
      }
  
@@ -268,7 +348,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
      ///
      /// # Arguments
      ///
-@@ -210,6 +284,10 @@ impl ShellEnvironment {
+@@ -233,6 +307,10 @@ impl ShellEnvironment {
          &mut self,
          name: S,
      ) -> Option<(EnvironmentScope, &mut ShellVariable)> {
@@ -279,7 +359,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
          // Look through scopes, from the top of the stack on down.
          for (scope_type, map) in self.scopes.iter_mut().rev() {
              if let Some(var) = map.get_mut(name.as_ref()) {
-@@ -315,7 +393,8 @@ impl ShellEnvironment {
+@@ -338,7 +416,8 @@ impl ShellEnvironment {
      }
  
      /// Tries to retrieve an immutable reference to a variable from the environment,
@@ -289,7 +369,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
      ///
      /// # Arguments
      ///
-@@ -325,6 +404,22 @@ impl ShellEnvironment {
+@@ -348,6 +427,22 @@ impl ShellEnvironment {
          &self,
          name: N,
          lookup_policy: EnvironmentLookup,
@@ -312,7 +392,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
      ) -> Option<&ShellVariable> {
          let mut looks_in = lookup_policy.scope_filter();
          self.scopes
-@@ -335,7 +430,8 @@ impl ShellEnvironment {
+@@ -358,7 +453,8 @@ impl ShellEnvironment {
      }
  
      /// Tries to retrieve a mutable reference to a variable from the environment,
@@ -322,7 +402,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
      ///
      /// # Arguments
      ///
-@@ -345,6 +441,22 @@ impl ShellEnvironment {
+@@ -368,6 +464,22 @@ impl ShellEnvironment {
          &mut self,
          name: N,
          lookup_policy: EnvironmentLookup,
@@ -345,30 +425,7 @@ index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412
      ) -> Option<&mut ShellVariable> {
          let mut looks_in = lookup_policy.scope_filter();
          self.scopes
-@@ -372,9 +484,10 @@ impl ShellEnvironment {
-         scope_if_creating: EnvironmentScope,
-     ) -> Result<(), error::Error> {
-         let name = name.into();
-+        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
- 
-         let auto_export = self.export_variables_on_modification;
--        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
-+        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
-             var.assign(value, false)?;
-             if auto_export {
-                 var.export();
-@@ -412,8 +525,9 @@ impl ShellEnvironment {
-         scope_if_creating: EnvironmentScope,
-     ) -> Result<(), error::Error> {
-         let name = name.into();
-+        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
- 
--        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
-+        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
-             var.assign_at_index(index, value, false)?;
-             updater(var)
-         } else {
-@@ -537,6 +651,19 @@ impl ShellVariableMap {
+@@ -479,6 +591,19 @@ impl ShellVariableMap {
      }
  }
  
@@ -408,7 +465,7 @@ index bb0690e17666376c7c0f61c3e51ed96e600da499..342ba66acdea4b337a31cd385601af69
      #[error("expansion error: {0}")]
      CheckedExpansionError(String),
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 4ca6d8edd07806b48cfab372a21e1785f210efbe..73a967395dcc5da8ce920dbfda91fee8f0494785 100644
+index c9efa1f9330110e5ea67111aa3a20a2194e262fc..c4c0d030df2948d6b79ba97b701965f896f8983e 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -195,10 +195,12 @@ pub(crate) fn apply_unary_predicate_to_str(
@@ -429,20 +486,19 @@ index 4ca6d8edd07806b48cfab372a21e1785f210efbe..73a967395dcc5da8ce920dbfda91fee8
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 58e639758f11600c447a2a56049e762d67ecc115..8a4ea72766ce45c1c4b5c6f7e87e1cd4126aadc2 100644
+index deefb6edbbe3af6f82bafb3ae091de2f7dd625fa..b8904b02e17252ed7f7244c6fae0806b4f328ea8 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -876,14 +876,22 @@ impl Execute for ast::ForClauseCommand {
+@@ -874,13 +874,21 @@ impl Execute for ast::ForClauseCommand {
                  }
              }
  
 -            // Update the variable.
--            shell.env_mut().update_or_add(
+-            shell.assign_env_var(
 -                &self.variable_name,
+-                None,
 -                ShellValueLiteral::Scalar(value),
--                |_| Ok(()),
--                EnvironmentLookup::Anywhere,
--                EnvironmentScope::Global,
+-                AssignmentOptions::default(),
 -            )?;
 +            // Update the variable. A name reference refers to each word in turn.
 +            if let Some(nameref) = shell
@@ -452,19 +508,18 @@ index 58e639758f11600c447a2a56049e762d67ecc115..8a4ea72766ce45c1c4b5c6f7e87e1cd4
 +            {
 +                nameref.assign(ShellValueLiteral::Scalar(value), false)?;
 +            } else {
-+                shell.env_mut().update_or_add(
++                shell.assign_env_var(
 +                    &self.variable_name,
++                    None,
 +                    ShellValueLiteral::Scalar(value),
-+                    |_| Ok(()),
-+                    EnvironmentLookup::Anywhere,
-+                    EnvironmentScope::Global,
++                    AssignmentOptions::default(),
 +                )?;
 +            }
  
              result = self.body.list.execute(shell, params).await?;
              if result.is_return_or_exit() {
-@@ -1631,6 +1639,12 @@ async fn apply_assignment(
-             .await;
+@@ -1669,6 +1677,12 @@ async fn apply_assignment(
+         );
      }
  
 +    // An assignment to a name reference goes to the variable it refers to.
@@ -473,11 +528,25 @@ index 58e639758f11600c447a2a56049e762d67ecc115..8a4ea72766ce45c1c4b5c6f7e87e1cd4
 +        .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
 +    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
 +
-     // See if we need to eval an array index.
-     if let Some(idx) = &array_index {
-         // An array subscript is arithmetically evaluated unless the target is an
+     // What's left is a variable for one command (e.g. `FOO=1 cmd`). Like bash, that can't override
+     // a readonly variable: report that and skip this assignment. The command still runs.
+     if shell
+diff --git a/brush-core/src/shell/env.rs b/brush-core/src/shell/env.rs
+index 98f63abae67768629a001ba478af033317ec3288..dea219d929b3748bb2284bb3e9a6784c9db2a128 100644
+--- a/brush-core/src/shell/env.rs
++++ b/brush-core/src/shell/env.rs
+@@ -77,6 +77,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             lookup_policy,
+             ignore_allexport,
+         } = options;
++        // A name reference is assigned through to the variable it refers to.
++        let resolution = self.env.resolve_nameref(name, lookup_policy)?;
++        let name = resolution.as_deref().unwrap_or(name);
+         let value = match value {
+             ShellValueLiteral::Scalar(value) => value,
+             ShellValueLiteral::Array(_) if subscript.is_some() => {
 diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
-index 41b36e7cc6e3f41fe7675f900d02b2d4594510c0..1f125b268b681dce64462a46ec3221e20f6c3f0a 100644
+index 3a7a396dff531f842473dce0c4bd3cf7ca0f316d..f45aa0c86895539eaef5f8ab59355ce52f89e661 100644
 --- a/brush-shell/tests/cases/compat/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/arithmetic.yaml
 @@ -350,7 +350,6 @@ cases:
@@ -489,10 +558,10 @@ index 41b36e7cc6e3f41fe7675f900d02b2d4594510c0..1f125b268b681dce64462a46ec3221e2
        counter=10
        declare -n ref=counter
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f787d17396 100644
+index 010e94c348f203af54ff4454aff0a5b4b3ae8f02..e51b24d51b560f0da11a3908db52d7eb0e6ea81c 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -603,7 +603,6 @@ cases:
+@@ -649,7 +649,6 @@ cases:
        declare -p target
  
    - name: "Nameref declare -n with initial value"
@@ -500,7 +569,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        target="original"
        declare -n ref=target
-@@ -611,7 +610,6 @@ cases:
+@@ -657,7 +656,6 @@ cases:
        echo "target: $target"
  
    - name: "Nameref remove attribute with +n"
@@ -508,7 +577,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        target="value"
        declare -n ref=target
-@@ -621,7 +619,6 @@ cases:
+@@ -667,7 +665,6 @@ cases:
        declare -p ref
  
    - name: "Nameref to array via declare"
@@ -516,7 +585,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        arr=(one two three)
        declare -n ref=arr
-@@ -631,7 +628,6 @@ cases:
+@@ -677,7 +674,6 @@ cases:
        echo "ref[*]: ${ref[*]}"
  
    - name: "Nameref array modification via declare"
@@ -524,7 +593,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        arr=(a b c)
        declare -n ref=arr
-@@ -640,7 +636,6 @@ cases:
+@@ -686,7 +682,6 @@ cases:
        echo "ref[1]: ${ref[1]}"
  
    - name: "Nameref to associative array via declare"
@@ -532,7 +601,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        declare -A assoc=(["key1"]="val1" ["key2"]="val2")
        declare -n ref=assoc
-@@ -648,7 +643,6 @@ cases:
+@@ -694,7 +689,6 @@ cases:
        echo "ref[key2]: ${ref[key2]}"
  
    - name: "Nameref array iteration in function via local -n"
@@ -540,7 +609,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        print_array() {
            local -n arr=$1
-@@ -662,7 +656,6 @@ cases:
+@@ -708,7 +702,6 @@ cases:
        print_array myarr
  
    - name: "Nameref get keys via declare"
@@ -548,7 +617,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        declare -A assoc=(["a"]=1 ["b"]=2 ["c"]=3)
        declare -n ref=assoc
-@@ -670,7 +663,6 @@ cases:
+@@ -716,7 +709,6 @@ cases:
        echo "count: ${#ref[@]}"
  
    - name: "Nameref array length via declare"
@@ -556,7 +625,7 @@ index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f7
      stdin: |
        arr=(one two three four five)
        declare -n ref=arr
-@@ -1487,7 +1479,6 @@ cases:
+@@ -1542,7 +1534,6 @@ cases:
    # A declaration naming a nameref acts on the variable it references.
    #
    - name: "declare assigns through a nameref"
@@ -589,7 +658,7 @@ index aefafccc09dc0372a70b7fd111b2ad8e319d4225..fa36f193371d668a28b4544a4179b3d9
        target=0
        declare -n ref=target
 diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
-index cc9333287dfa309e185baa2c6f7f765829551b9a..3e5aac16d1ff40ac2a3ccce60158f43b25933849 100644
+index c23e7bb01f65c1add245dba52ba3d7c3fee89bda..d4449b6e929ae90f85456c3c18e5214f0cd690fa 100644
 --- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
 @@ -202,7 +202,6 @@ cases:
@@ -673,11 +742,11 @@ index 50317922946b662480cdb8a1fe71cda7d21fbff9..2e945f4eb7181365a1f714236e64964a
        target=(a b c d e)
        declare -n ref=target
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
-index ea4867a082766a8ccfc1c5e63c7cfb24397dabbd..60a2c9bc976ac12e95b0cebc242571b49c395e57 100644
+index e8e90bc24e65d77fedd0b9277fe831e74a633cc5..1bb201ddf210dc130517130bef05f87f8f459bce 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
-@@ -194,7 +194,6 @@ cases:
-       for ((i = 0; i < 5; i++)) { echo "Iteration $i"; }
+@@ -202,7 +202,6 @@ cases:
+       }
  
    - name: "Arithmetic for loop with nameref"
 -    known_failure: true
@@ -685,7 +754,7 @@ index ea4867a082766a8ccfc1c5e63c7cfb24397dabbd..60a2c9bc976ac12e95b0cebc242571b4
        target=0
        declare -n ref=target
 diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
-index 5d1fcaa26de74bed216673bbf4a891688c6242b6..b9515ccc185cd9c921246a0bff69bbbcddee131f 100644
+index adc258f3178b99c068f10f5b30406dacab680f75..a046a81a1775380047c28b6218728de76e43b20c 100644
 --- a/brush-shell/tests/cases/compat/extended_tests.yaml
 +++ b/brush-shell/tests/cases/compat/extended_tests.yaml
 @@ -465,7 +465,6 @@ cases:
@@ -1858,7 +1927,7 @@ index ed675f83c1c66cfc1f117479f3e8f8311468ba83..22dceb409f9ea8e45a215765394c9d1c
      stdin: |
        set -u
 diff --git a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
-index 8b227f8d817e1b3b598210eaa27d8db97135b881..e129e91ef59acd71211c164493c1e705dab8d896 100644
+index eb31f8e53174f242d12455251c3c0b5f03538f0e..fa9fe8963b262cc89686bce6224fe6f3e9a9f846 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
 @@ -116,7 +116,6 @@ cases:

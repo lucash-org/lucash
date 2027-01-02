@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 43fd6d2583e48f3eb38680aa9f702208f28b744a..2e9b51f7eb3e401a067cc3b0e7cd94e2e4a94deb 100644
+index 7edb90f1d3129a998dbd2749c3e2966faf90e48e..01bde98d342c30b2394b46cdfb34203ee5a1ff46 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -334,8 +334,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -335,8 +335,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
  
          // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
@@ -18,7 +18,7 @@ index 43fd6d2583e48f3eb38680aa9f702208f28b744a..2e9b51f7eb3e401a067cc3b0e7cd94e2
      }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 54184e5510eaeb30fd158b7594b3e301bd14d465..938a7a6b550aae92e6b78db65bfd6a946c50753f 100644
+index 3a7a2ea8c6037fe5aca962fb48c05196bfd2c472..c5d39a77ce3f7be5fee9f691cfbb3aff82a15028 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -155,7 +155,6 @@ cases:

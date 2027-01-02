@@ -1,0 +1,32 @@
+name: "Compat patch named-arithmetic-keys-in-callers"
+cases:
+  - name: "Assignments to associative array elements in arithmetic"
+    stdin: |
+      declare -A t=([red]=4)
+      name=red
+      (( t[$name] += 1 ))
+      echo "${t[red]}"
+  - name: "Unset of an element at a named key"
+    stdin: |
+      declare -A m=([" x "]=5)
+      unset 'm[ x ]'
+      echo "${m[ x ]-gone}"
+
+  - name: "A failed expansion in an associative key ends the shell"
+    ignore_stderr: true
+    stdin: |
+      declare -A m=([key]=1)
+      (set -u; (( m[$u] + 1 )) || echo "or-ran"; echo "not reached"); echo "subshell: $?"
+      echo '(( m[${u:?gone}] + 1 )) || echo "or-ran"' > script.sh
+      echo 'echo "not reached"' >> script.sh
+      "$0" script.sh; echo "rc=$?"
+      rm script.sh
+
+  - name: "A failed expansion in an associative assignment target ends the shell"
+    ignore_stderr: true
+    stdin: |
+      declare -A t=([key]=1)
+      (set -u; (( t[$u] = 1 )); echo "not reached"); echo "subshell: $?"
+      ( (( t[${missing:?msg}] = 1 )); echo "not reached"); echo "subshell2: $?"
+      echo "value ${t[key]} keys ${#t[@]}"
+    expected_stdout: "subshell: 1\nsubshell2: 1\nvalue 1 keys 1\n"

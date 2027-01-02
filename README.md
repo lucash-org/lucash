@@ -27,7 +27,7 @@ Without Homebrew, run the install script:
 curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
 ```
 
-Each [GitHub release](https://github.com/lucash-org/lucash/releases) also publishes checksummed archives. Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. Cargo and Vim are on [Get started](https://lucash.org/docs/getting-started/).
+Each [GitHub release](https://github.com/lucash-org/lucash/releases) also publishes checksummed archives. Homebrew installs `lucash`, `lsc`, `lv`, and `lvx`. With a Rust toolchain, `cargo install lucash` installs the shell, and `cargo install lsc` installs the type checker. Cargo and Vim are on [Get started](https://lucash.org/docs/getting-started/).
 
 ## Check a script you already have
 
@@ -173,30 +173,20 @@ web.each { |h| ./deploy.sh "$h" }
 
 ## CI
 
-Install Lucash in the job, then run `lsc`. A finding exits with status 1, which fails the job:
+Use the [Lucash audit GitHub Action](lucash/github-action/README.md) to
+automatically discover tracked Bash and Lucash scripts, audit hazards and
+check types without running scripts. ShellCheck and Z3 are optional. The
+preview builds the pinned action checkout; a published checker that supports
+CI mode can instead be selected by exact release tag.
 
-```yaml
-name: Check shell scripts
-on:
-  pull_request:
-jobs:
-  lsc:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Lucash
-        run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Audit Bash and type-check Lucash files
-        run: |
-          sh_files=$(git ls-files '*.sh')
-          lsh_files=$(git ls-files '*.lsh')
-          status=0
-          if [ -n "$sh_files" ]; then lsc --audit $sh_files || status=1; fi
-          if [ -n "$lsh_files" ]; then lsc $lsh_files || status=1; fi
-          exit "$status"
-```
+For other CI systems, install a compatible checker and run:
+
+~~~sh
+lsc --ci scripts/deploy.sh scripts/check.lsh
+~~~
+
+For older releases, run `lsc --audit` on ordinary Bash files and `lsc` on
+Lucash files separately. A finding exits with status 1, which fails the job.
 
 ## Learn more
 
@@ -216,7 +206,22 @@ jobs:
 
 ## How lucash is different
 
-Lucash is a shell, not a compiler. Plain bash is valid lucash: syntax starts only after a lucash keyword, so you add types to one function at a time. `lsc` finds type errors before a script runs. `lsc --verify` can prove contracts with Z3, or show a counterexample. The runtime also checks each declared type where outside data comes in.
+Lucash is a shell first. Plain bash is valid lucash: syntax starts only after a lucash keyword, so you add types to one function at a time. `lsc` finds type errors before a script runs. `lsc --verify` can prove contracts with Z3, or show a counterexample. The runtime also checks each declared type where outside data comes in.
+
+For machines where only Bash is installed, the experimental portable target emits
+standalone Bash for a supported subset of Lucash:
+
+```sh
+lsc --target bash script.lsh > script.sh && bash script.sh
+```
+
+The compiler checks the original source, preserves supported preconditions as
+Bash guards, and refuses unsupported runtime features instead of silently
+removing their checks. No Lucash runtime is needed by the emitted script.
+Explicitly opt in to `--erase-types` to omit runtime type and contract
+validation after checking the original source; keep production-critical guards
+in ordinary Bash. See the [portable Bash target](docs/lucash/language.md#247-compiling-to-standalone-bash)
+for the supported forms and limits.
 
 Typed projects such as [Amber](https://github.com/amber-lang/Amber) and [Lash](https://github.com/crainsaw/lash) compile a new language to bash. [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) keeps types in a separate language mode. Lucash keeps the types on the Bash you already have.
 
@@ -234,7 +239,7 @@ Lucash ships a fix of bash behavior as a small compat patch on top of upstream b
 just setup                      # git hooks and cargo tools
 just check                      # the fast gate: format, lint, tests, guardrails
 just compat-score               # the bash compatibility score, from real behavior
-cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashrc
+cargo run -p lucash             # the shell; it reads ~/.bashrc, then ~/.lucashrc
 cargo run -p lsc -- check-hosts # the type checker
 ```
 
