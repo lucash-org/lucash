@@ -257,3 +257,5 @@ named-arithmetic-keys-in-callers
 interrupt-line-at-prompt
 compound-assignment-after-paren
 main-ci-packaging-support
+printf-time-format
+printf-time-unknown-directives

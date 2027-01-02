@@ -105,6 +105,17 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
     timestamp.to_zoned_datetime(zone)
 }
 
+/// Formats a time in seconds since the epoch, as `printf '%(format)T'` does.
+///
+/// The format is a `strftime`-style format string, and `tz` names the zone as the shell's
+/// `TZ` does; an empty format is `%X` and a time outside the range of dates gives `None`.
+pub fn format_epoch(seconds: i64, tz: Option<&str>, format: &str) -> Option<String> {
+    let timestamp = jiff::Timestamp::from_second(seconds).ok()?;
+    let format = if format.is_empty() { "%X" } else { format };
+    let format = with_posix_directives(format);
+    Some(strftime(&to_local(timestamp, tz), format.as_ref()))
+}
+
 /// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
 /// has a version 1 part and a version 2 part, each with one local time type, and no rule after
 /// them.
@@ -169,6 +180,142 @@ fn with_zone_abbreviation<'a>(
     }
     replaced.push_str(rest);
     std::borrow::Cow::Owned(replaced)
+}
+
+/// Returns `format` with the directives jiff extends strftime with written as the C library writes an unknown directive.
+fn with_posix_directives(format: &str) -> std::borrow::Cow<'_, str> {
+    rewrite_posix_directives(format, std::env::consts::OS == "macos")
+}
+
+/// Rewrites `format` as `with_posix_directives` does for macOS or for the other C libraries.
+/// Those directives are `%f`, `%N`, `%Q`, `%q`, the colon forms of `%z`, and on macOS `%P`:
+/// macOS drops the `%` and one leading `-`, `_`, or `0` flag, while other systems keep the
+/// directive and pad it to its width, not counting any precision digits.
+fn rewrite_posix_directives(format: &str, macos: bool) -> std::borrow::Cow<'_, str> {
+    let bytes = format.as_bytes();
+    let mut out: Option<String> = None;
+    let mut copied = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            i += 1;
+            continue;
+        }
+        if bytes.get(i + 1) == Some(&b'%') {
+            i += 2;
+            continue;
+        }
+        let spec = i + 1;
+        let mut end = spec;
+        while end < bytes.len()
+            && matches!(
+                bytes[end],
+                b'-' | b'_' | b'0' | b'1'..=b'9' | b'.' | b'#' | b'^' | b':'
+            )
+        {
+            end += 1;
+        }
+        let extension = end < bytes.len()
+            && match bytes[end] {
+                b'N' | b'f' | b'Q' | b'q' => true,
+                b'P' => macos,
+                b'z' => bytes
+                    .get(spec..end)
+                    .is_some_and(|modifiers| modifiers.contains(&b':')),
+                _ => false,
+            };
+        if !extension {
+            i = end.max(spec);
+            continue;
+        }
+        let text = out.get_or_insert_with(String::new);
+        if let Some(part) = format.get(copied..i) {
+            text.push_str(part);
+        }
+        append_posix_directive(text, format, i, spec, end, macos);
+        i = end + 1;
+        copied = i;
+    }
+    out.map_or(std::borrow::Cow::Borrowed(format), |mut text| {
+        if let Some(part) = format.get(copied..) {
+            text.push_str(part);
+        }
+        std::borrow::Cow::Owned(text)
+    })
+}
+
+/// Appends the replacement for the non-POSIX directive that starts at `start`, with its modifiers between `spec` and `end`.
+fn append_posix_directive(
+    text: &mut String,
+    format: &str,
+    start: usize,
+    spec: usize,
+    end: usize,
+    macos: bool,
+) {
+    let bytes = format.as_bytes();
+    if macos {
+        let strip = bytes
+            .get(spec)
+            .is_some_and(|byte| matches!(byte, b'-' | b'_' | b'0'));
+        let kept = if strip { spec + 1 } else { spec };
+        if let Some(part) = format.get(kept..=end) {
+            text.push_str(part);
+        }
+        return;
+    }
+    let modifiers = bytes.get(spec..end).unwrap_or_default();
+    let mut at = 0;
+    let mut zero_flag = false;
+    while let Some(&byte) = modifiers.get(at) {
+        match byte {
+            b'0' if modifiers
+                .get(at + 1)
+                .is_some_and(|next| next.is_ascii_digit()) =>
+            {
+                zero_flag = true;
+                at += 1;
+            }
+            b'-' | b'_' | b'0' | b'#' | b'^' => at += 1,
+            _ => break,
+        }
+    }
+    let mut width = 0usize;
+    let mut digits = 0usize;
+    while let Some(&byte) = modifiers.get(at + digits) {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        width = width
+            .saturating_mul(10)
+            .saturating_add(usize::from(byte - b'0'));
+        digits += 1;
+    }
+    if digits > 0 {
+        let precision_len = modifiers
+            .iter()
+            .position(|&byte| byte == b'.')
+            .and_then(|dot| {
+                let precision_digits = modifiers
+                    .get(dot + 1..)
+                    .unwrap_or_default()
+                    .iter()
+                    .take_while(|byte| byte.is_ascii_digit())
+                    .count();
+                (precision_digits > 0).then_some(1 + precision_digits)
+            })
+            .unwrap_or(0);
+        let literal_len = (end - start + 1).saturating_sub(precision_len);
+        let pad = width.saturating_sub(literal_len);
+        let pad_char = if zero_flag { '0' } else { ' ' };
+        for _ in 0..pad {
+            text.push(pad_char);
+        }
+    }
+    text.push_str("%%");
+    if let Some(part) = format.get(spec..=end) {
+        text.push_str(part);
+    }
 }
 
 #[cfg(test)]
