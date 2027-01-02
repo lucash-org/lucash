@@ -16,7 +16,7 @@ index 99d2810fa0faf02e5be5e83cc19529c8c00fe507..fc1fd1ccb74d5cb3b1864ade84a43f47
                  context.stderr(),
                  "{}: `{name}': not a valid identifier",
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index e7606b39bfc1aed76d388391d2e2d78d296882c7..6922ed8437d2773c3d3982db7554f37f5f390051 100644
+index 603dd115c6e4f8ea732682f20f964d0719c1a8ef..dbfda9015e8d101fded558be92f5c5517f635803 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -224,6 +224,9 @@ impl ExportCommand {
@@ -29,7 +29,7 @@ index e7606b39bfc1aed76d388391d2e2d78d296882c7..6922ed8437d2773c3d3982db7554f37f
          writeln!(
              context.stderr(),
              "{}: `{word}': not a valid identifier",
-@@ -330,7 +333,9 @@ impl ExportCommand {
+@@ -331,7 +334,9 @@ impl ExportCommand {
              return Ok(ExecutionResult::success());
          };
          let message = match error.kind() {

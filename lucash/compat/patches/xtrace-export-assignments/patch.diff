@@ -13,10 +13,10 @@ index a71a39cdff352551587ffd010f107aa83137369b..f3acbb9b211f6d1b90d0ff9639eb8bda
          // `-g` names the global, but an element operand still finds a local of the same name.
          let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index f22dcaef0a32654c872c6e2204f59f42504b3610..11a763e183b0c1cf25e871f59907750a6b4da0cb 100644
+index 22dc60688235a45204100349ffebf3cf9b3ba421..3d8281d0d1c0db1f7226831ea6bf840787c223be 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -242,6 +242,7 @@ impl ExportCommand {
+@@ -243,6 +243,7 @@ impl ExportCommand {
          if !env::valid_variable_name(name) {
              return Self::element(context, (written, name), &value, append).await;
          }

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 79907f50fe84f5f1dd777c9c1584cf5b830a37c1..88d6bd11414c20cc5d5d9b2bd962ad35e697c873 100644
+index 97bf905557426b5220462eaeffdecf67191010cf..8a8bb09063aee0a75daad112b1320f5e4fe94d86 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -234,6 +234,27 @@ impl ExportCommand {
+@@ -235,6 +235,27 @@ impl ExportCommand {
          if !env::valid_variable_name(name) {
              return Self::element(context, (written, name), &value, append).await;
          }

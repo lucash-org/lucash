@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 08e83c20..3a565e21 100644
+index 08e83c20c06f7ff2866b211aba73c28440eef058..3a565e2197b1d7ec7541e2b9f667886d50f7e3ae 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -311,6 +311,8 @@ fn compose_env(
@@ -55,10 +55,10 @@ index 08e83c20..3a565e21 100644
      // shell to run the substitution.
 diff --git a/brush-core/src/lucash/interrupts.rs b/brush-core/src/lucash/interrupts.rs
 new file mode 100644
-index 00000000..ac201d83
+index 0000000000000000000000000000000000000000..9e4629d8bc9d0f2c96ecae476ef4fbf6e762527b
 --- /dev/null
 +++ b/brush-core/src/lucash/interrupts.rs
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,53 @@
 +//! The end of a line at the prompt when Ctrl+C ends a program of the line.
 +
 +use crate::{
@@ -89,9 +89,12 @@ index 00000000..ac201d83
 +/// on, and so does a shell with a trap for the signal.
 +pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
 +    let signal = "INT".parse::<TrapSignal>();
-+    let trapped = signal.is_ok_and(|signal| shell.traps().handles(signal));
++    let trapped = signal.as_ref().is_ok_and(|signal| shell.traps().handles(*signal));
 +    if trapped || !shell.options().interactive {
 +        return;
++    }
++    if let Ok(TrapSignal::Signal(native)) = signal {
++        let _ = crate::sys::signal::take_caught(native);
 +    }
 +    *shell.last_pipeline_statuses_mut() = vec![130];
 +    *result = ended_by_signal(130);
@@ -110,7 +113,7 @@ index 00000000..ac201d83
 +    }
 +}
 diff --git a/brush-core/src/results.rs b/brush-core/src/results.rs
-index b2df3b6c..e8cdff9b 100644
+index b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745..e8cdff9bc0dca5b586eac86f44f36d1b505af2a8 100644
 --- a/brush-core/src/results.rs
 +++ b/brush-core/src/results.rs
 @@ -86,10 +86,17 @@ impl ExecutionResult {
@@ -151,7 +154,7 @@ index b2df3b6c..e8cdff9b 100644
  
  impl ExecutionControlFlow {
 diff --git a/brush-core/src/terminal.rs b/brush-core/src/terminal.rs
-index 55c1da52..30b1ddb8 100644
+index 55c1da524593ef4a310c08cb7af9ed363e2efef4..30b1ddb88152f1053fd4956b9387c6ebec4e8178 100644
 --- a/brush-core/src/terminal.rs
 +++ b/brush-core/src/terminal.rs
 @@ -1,7 +1,16 @@
@@ -172,7 +175,7 @@ index 55c1da52..30b1ddb8 100644
  pub struct TerminalControl {
      prev_fg_pid: Option<sys::process::ProcessId>,
 diff --git a/brush-interactive/src/interactive_shell.rs b/brush-interactive/src/interactive_shell.rs
-index 0f1f34ac..d2502ae8 100644
+index 0f1f34acddf93765052718f292555215c930fbf3..d2502ae8cc91c3c2979ed672eb96344141bf7fc4 100644
 --- a/brush-interactive/src/interactive_shell.rs
 +++ b/brush-interactive/src/interactive_shell.rs
 @@ -315,6 +315,10 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
@@ -187,7 +190,7 @@ index 0f1f34ac..d2502ae8 100644
          self.terminal_integration
              .on_post_exec_command(result.as_ref().map_or(1, i32::from))?;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 08a370c4..38f39914 100644
+index 08a370c4a636de8a3c3295cdd6ee7a2987912de9..38f39914acb30d28e9ba86f9fc38fc6e8355beed 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -39,8 +39,8 @@ cases:

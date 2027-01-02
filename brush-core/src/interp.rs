@@ -1558,7 +1558,7 @@ fn arithmetic_command_failure(
 ) -> Result<ExecutionResult, error::Error> {
     if matches!(
         err,
-        arithmetic::EvalError::FailedToExpandExpression(_)
+        arithmetic::EvalError::FailedToExpandFatalExpression(_)
             | arithmetic::EvalError::ExpandingUnsetVariable(_)
     ) {
         return Err(error::Error::from(err).into_fatal());
@@ -1866,7 +1866,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                 // error) drops the rest of the line, as one in the command's words does.
                 Err(err)
                     if commands::holds_fatal_error(&err)
-                        || commands::holds_line_abandoning_error(&err) =>
+                        || commands::holds_line_abandoning_error(&err)
+                        || err.is_input_aborted_by_interrupt() =>
                 {
                     Err(err)
                 }
@@ -2681,6 +2682,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) 
             matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
         });
     let names_an_element = word
+        .trim_matches(|c| c == '\'' || c == '"')
         .split_once('[')
         .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
     if !is_unset || !names_an_element {

@@ -1,5 +1,5 @@
 diff --git a/.config/nextest.toml b/.config/nextest.toml
-index 34500a2a..25eb5162 100644
+index 34500a2aef9794d0d6b7e702ac0dab08cf84ee90..25eb5162286763c67ceb73d99fc84b88eaf2d4e2 100644
 --- a/.config/nextest.toml
 +++ b/.config/nextest.toml
 @@ -4,5 +4,11 @@ status-level = "slow"
@@ -15,7 +15,7 @@ index 34500a2a..25eb5162 100644
  [profile.default.junit]
  path = "test-results.xml"
 diff --git a/brush-builtins/Cargo.toml b/brush-builtins/Cargo.toml
-index 545fe49b..2ab8d4bd 100644
+index 545fe49b71ea1274b5afc034f40f11937ac02481..2ab8d4bd4efb778b5e0cac31c95ef0943078ad48 100644
 --- a/brush-builtins/Cargo.toml
 +++ b/brush-builtins/Cargo.toml
 @@ -1,5 +1,5 @@
@@ -47,7 +47,7 @@ index 545fe49b..2ab8d4bd 100644
  fancy-regex = "0.21.0"
  itertools = "0.16.0"
 diff --git a/brush-bundled-tests/Cargo.toml b/brush-bundled-tests/Cargo.toml
-index ccf9d35f..0be41c78 100644
+index ccf9d35f04902942477973cdae58950c050ce5d7..0be41c78b293b0e34933f0458a87472632341b5d 100644
 --- a/brush-bundled-tests/Cargo.toml
 +++ b/brush-bundled-tests/Cargo.toml
 @@ -23,7 +23,7 @@ bench = false
@@ -60,7 +60,7 @@ index ccf9d35f..0be41c78 100644
  [dev-dependencies]
  assert_cmd = "2.2.0"
 diff --git a/brush-clap-adapter/Cargo.toml b/brush-clap-adapter/Cargo.toml
-index eedce7d2..289147a4 100644
+index eedce7d23fa1c08a346cd31c9edbd0f201112c49..289147a405dec2f6cb3019fa47e398abf4576351 100644
 --- a/brush-clap-adapter/Cargo.toml
 +++ b/brush-clap-adapter/Cargo.toml
 @@ -9,6 +9,7 @@ license.workspace = true
@@ -81,7 +81,7 @@ index eedce7d2..289147a4 100644
  
  [dev-dependencies]
 diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
-index ca3f0cba..70f95846 100644
+index ca3f0cbad55205c13ccc3558d29cece16ab02297..70f95846bf0694d57e44f039922dcb4a209a7774 100644
 --- a/brush-core/Cargo.toml
 +++ b/brush-core/Cargo.toml
 @@ -1,5 +1,5 @@
@@ -109,7 +109,7 @@ index ca3f0cba..70f95846 100644
  cached = "2.0.2"
  cfg-if = "1.0.4"
 diff --git a/brush-coreutils-builtins/Cargo.toml b/brush-coreutils-builtins/Cargo.toml
-index b994dbcf..0abdad4b 100644
+index b994dbcfdf757964fe6f8aa90cfa39ca82ac44eb..0abdad4b3c08375b16127774c290f0387d1012b3 100644
 --- a/brush-coreutils-builtins/Cargo.toml
 +++ b/brush-coreutils-builtins/Cargo.toml
 @@ -9,6 +9,7 @@ license.workspace = true
@@ -121,7 +121,7 @@ index b994dbcf..0abdad4b 100644
  [lib]
  bench = false
 diff --git a/brush-experimental-builtins/Cargo.toml b/brush-experimental-builtins/Cargo.toml
-index 6d3da2db..cb7addfc 100644
+index 6d3da2dbf1dde57f1a3dc0d3ac826af4b1de20e4..cb7addfc0cdad6539be2d58119ae5977acde491b 100644
 --- a/brush-experimental-builtins/Cargo.toml
 +++ b/brush-experimental-builtins/Cargo.toml
 @@ -9,6 +9,7 @@ license.workspace = true
@@ -143,7 +143,7 @@ index 6d3da2db..cb7addfc 100644
  winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text"] }
  serde_json = { version = "1.0.149", optional = true }
 diff --git a/brush-interactive/Cargo.toml b/brush-interactive/Cargo.toml
-index 2d631dac..e01e5fc5 100644
+index 2d631dac6a9fdea7801a99598e851dab521a4461..e01e5fc583ac5e69b1f0836b469b7ff0952c718f 100644
 --- a/brush-interactive/Cargo.toml
 +++ b/brush-interactive/Cargo.toml
 @@ -1,5 +1,5 @@
@@ -173,7 +173,7 @@ index 2d631dac..e01e5fc5 100644
  nu-ansi-term = { version = "0.50.3", optional = true }
  radix_trie = "0.3.0"
 diff --git a/brush-parser/Cargo.toml b/brush-parser/Cargo.toml
-index 9c9ca580..2703b4e4 100644
+index 9c9ca5803e3ffbc38d51129773d6cc4a27f16f27..2703b4e41b940d4035491d994e91b55b70e88b2e 100644
 --- a/brush-parser/Cargo.toml
 +++ b/brush-parser/Cargo.toml
 @@ -1,5 +1,5 @@
@@ -192,7 +192,7 @@ index 9c9ca580..2703b4e4 100644
  
  [features]
 diff --git a/brush-winnow-args-adapter/Cargo.toml b/brush-winnow-args-adapter/Cargo.toml
-index 8e5da9ce..c9529561 100644
+index 8e5da9ce9de6b083c1b54ec2723ec0043acd613a..c9529561c818f3ee1fae8f01374ac034fc1a29ff 100644
 --- a/brush-winnow-args-adapter/Cargo.toml
 +++ b/brush-winnow-args-adapter/Cargo.toml
 @@ -1,5 +1,5 @@
@@ -217,7 +217,7 @@ index 8e5da9ce..c9529561 100644
 +brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
  winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text", "terminal-size"] }
 diff --git a/brush/Cargo.toml b/brush/Cargo.toml
-index d572f9c2..684792db 100644
+index d572f9c24718f259c8a35e0df14a84600a4e6cde..684792db825e34e1d4890883894212eb0b370580 100644
 --- a/brush/Cargo.toml
 +++ b/brush/Cargo.toml
 @@ -11,6 +11,7 @@ readme.workspace = true
@@ -236,7 +236,7 @@ index d572f9c2..684792db 100644
 +brush-shell = { package = "lucash-brush-shell", version = "^0.5.0", path = "../brush-shell", default-features = false }
 diff --git a/scripts/ci/prefer-rustup-rustc.sh b/scripts/ci/prefer-rustup-rustc.sh
 new file mode 100755
-index 00000000..f6adc89c
+index 0000000000000000000000000000000000000000..f6adc89ce9935ecf3dce7ea34cc3efee59fcddf2
 --- /dev/null
 +++ b/scripts/ci/prefer-rustup-rustc.sh
 @@ -0,0 +1,26 @@
@@ -267,7 +267,7 @@ index 00000000..f6adc89c
 +
 +dirname "${rustc_path}" >> "${GITHUB_PATH}"
 diff --git a/xtask/src/generate.rs b/xtask/src/generate.rs
-index 0c786940..ef677a74 100644
+index 0c78694067977177bad6ac27b594522cc4cbaaac..ef677a746009e2b6cefe6e3953a64b2ce34a28bc 100644
 --- a/xtask/src/generate.rs
 +++ b/xtask/src/generate.rs
 @@ -167,7 +167,7 @@ fn write_man(spec: &Path, output_dir: &Path) -> Result<()> {
@@ -310,7 +310,7 @@ index 0c786940..ef677a74 100644
          assert_eq!(manual.manual, "General Commands Manual");
      }
 diff --git a/xtask/src/test.rs b/xtask/src/test.rs
-index 2fcd2346..647482a1 100644
+index 2fcd23468aa59f24cc565b0707775744f0b5c7c5..647482a1b099e85208ad8cfa7fac261cbbf48430 100644
 --- a/xtask/src/test.rs
 +++ b/xtask/src/test.rs
 @@ -373,7 +373,7 @@ fn run_integration_tests_wasi(

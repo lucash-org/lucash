@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/parser/peg.rs b/brush-parser/src/parser/peg.rs
-index 3597be5b..3ef754a5 100644
+index 3597be5bf84dccf149503c6d2b335fb575bd4ab4..3ef754a5dd0bf66c5f4ad360f845b28b68055c1b 100644
 --- a/brush-parser/src/parser/peg.rs
 +++ b/brush-parser/src/parser/peg.rs
 @@ -149,7 +149,7 @@ peg::parser! {
@@ -44,7 +44,7 @@ index 3597be5b..3ef754a5 100644
      loc_left.end.byte_offset == loc_right.start.byte_offset
  }
 diff --git a/brush-parser/src/parser/tests/compound_commands.rs b/brush-parser/src/parser/tests/compound_commands.rs
-index 7e9f8fdc..4e399082 100644
+index 7e9f8fdcbfec12535a6cc29578b19261e2ff7cdf..4e399082d6dcaaf8feccb81711b77759c1770acd 100644
 --- a/brush-parser/src/parser/tests/compound_commands.rs
 +++ b/brush-parser/src/parser/tests/compound_commands.rs
 @@ -1,8 +1,9 @@
@@ -98,7 +98,7 @@ index 7e9f8fdc..4e399082 100644
      // Line continuations are removed, so the parentheses still touch.
 diff --git a/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap b/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap
 new file mode 100644
-index 00000000..d07cca2f
+index 0000000000000000000000000000000000000000..d07cca2feeee980cf782cb7c5116c5ca61bbbe80
 --- /dev/null
 +++ b/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap
 @@ -0,0 +1,25 @@
@@ -128,7 +128,7 @@ index 00000000..d07cca2f
 +  ),
 +)
 diff --git a/brush-shell/tests/cases/compat/arrays.yaml b/brush-shell/tests/cases/compat/arrays.yaml
-index 27ea20bf..e909f00d 100644
+index 27ea20bf689e8f1ae7819370a3a9c964ba590bcf..e909f00d64024bc0dcf11b84f62ed358f05e61bf 100644
 --- a/brush-shell/tests/cases/compat/arrays.yaml
 +++ b/brush-shell/tests/cases/compat/arrays.yaml
 @@ -956,3 +956,30 @@ cases:

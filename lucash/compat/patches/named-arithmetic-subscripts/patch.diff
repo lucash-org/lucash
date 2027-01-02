@@ -1,6 +1,6 @@
 diff --git a/brush-core/src/lucash/subscripts.rs b/brush-core/src/lucash/subscripts.rs
 new file mode 100644
-index 00000000..7acac7ae
+index 0000000000000000000000000000000000000000..7acac7ae21c1cb9593224cb6532f8c39214e6764
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts.rs
 @@ -0,0 +1,16 @@
@@ -22,7 +22,7 @@ index 00000000..7acac7ae
 +pub(crate) use plain::plain_text;
 diff --git a/brush-core/src/lucash/subscripts/brackets.rs b/brush-core/src/lucash/subscripts/brackets.rs
 new file mode 100644
-index 00000000..b36fd8a4
+index 0000000000000000000000000000000000000000..b36fd8a4108342ab18dd4f6c5614537d205e1b36
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/brackets.rs
 @@ -0,0 +1,41 @@
@@ -69,7 +69,7 @@ index 00000000..b36fd8a4
 +}
 diff --git a/brush-core/src/lucash/subscripts/encode.rs b/brush-core/src/lucash/subscripts/encode.rs
 new file mode 100644
-index 00000000..9ebd04a6
+index 0000000000000000000000000000000000000000..9ebd04a664b9e1563777cb2c7d22a3cf8ae5989f
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/encode.rs
 @@ -0,0 +1,36 @@
@@ -111,7 +111,7 @@ index 00000000..9ebd04a6
 +}
 diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/subscripts/expand.rs
 new file mode 100644
-index 00000000..30afc4a3
+index 0000000000000000000000000000000000000000..30afc4a35df9005328f49db30b9f700f120bc07a
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/expand.rs
 @@ -0,0 +1,41 @@
@@ -158,7 +158,7 @@ index 00000000..30afc4a3
 +}
 diff --git a/brush-core/src/lucash/subscripts/key.rs b/brush-core/src/lucash/subscripts/key.rs
 new file mode 100644
-index 00000000..f2e56cfd
+index 0000000000000000000000000000000000000000..f2e56cfd220ecfe28d431aa3b6569e8f12fb50e5
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/key.rs
 @@ -0,0 +1,40 @@
@@ -204,7 +204,7 @@ index 00000000..f2e56cfd
 +}
 diff --git a/brush-core/src/lucash/subscripts/names.rs b/brush-core/src/lucash/subscripts/names.rs
 new file mode 100644
-index 00000000..978c192c
+index 0000000000000000000000000000000000000000..978c192c72ce810f5218d0300315fe44a75e10c4
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/names.rs
 @@ -0,0 +1,28 @@
@@ -238,7 +238,7 @@ index 00000000..978c192c
 +}
 diff --git a/brush-core/src/lucash/subscripts/plain.rs b/brush-core/src/lucash/subscripts/plain.rs
 new file mode 100644
-index 00000000..3db57d28
+index 0000000000000000000000000000000000000000..3db57d2822e7a1894fdea297d1961db536aee137
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/plain.rs
 @@ -0,0 +1,21 @@
@@ -265,7 +265,7 @@ index 00000000..3db57d28
 +}
 diff --git a/brush-core/src/lucash/subscripts/split.rs b/brush-core/src/lucash/subscripts/split.rs
 new file mode 100644
-index 00000000..ba70ca7d
+index 0000000000000000000000000000000000000000..ba70ca7d3eb01306775cca8fbe20f2a39a4a9b54
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/split.rs
 @@ -0,0 +1,23 @@
@@ -294,7 +294,7 @@ index 00000000..ba70ca7d
 +}
 diff --git a/brush-core/src/lucash/subscripts/text.rs b/brush-core/src/lucash/subscripts/text.rs
 new file mode 100644
-index 00000000..342bdefc
+index 0000000000000000000000000000000000000000..342bdefca965106bcfb685eb1b457dd4b96c1a37
 --- /dev/null
 +++ b/brush-core/src/lucash/subscripts/text.rs
 @@ -0,0 +1,17 @@
@@ -316,7 +316,7 @@ index 00000000..342bdefc
 +    after(text, head.len())
 +}
 diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
-index 2dcacfaa..7db0738c 100644
+index 2dcacfaa62adef36cf75a53e4f6786bec4ed8f4f..7db0738cd6a7b2ffbe656d0ff1f93c14f4bcec78 100644
 --- a/brush-shell/tests/cases/compat/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/arithmetic.yaml
 @@ -552,7 +552,6 @@ cases:
@@ -329,7 +329,7 @@ index 2dcacfaa..7db0738c 100644
        echo $((m[x] + m[y]))
 diff --git a/brush-shell/tests/cases/compat/arithmetic_key_text.yaml b/brush-shell/tests/cases/compat/arithmetic_key_text.yaml
 new file mode 100644
-index 00000000..09b514db
+index 0000000000000000000000000000000000000000..09b514db332448729533841e75e60b8d7df5af68
 --- /dev/null
 +++ b/brush-shell/tests/cases/compat/arithmetic_key_text.yaml
 @@ -0,0 +1,44 @@
@@ -379,7 +379,7 @@ index 00000000..09b514db
 +      (( t[$name] == 5 ))
 diff --git a/brush-shell/tests/cases/compat/arithmetic_keys.yaml b/brush-shell/tests/cases/compat/arithmetic_keys.yaml
 new file mode 100644
-index 00000000..5f38f060
+index 0000000000000000000000000000000000000000..5f38f060507870d1703e70626709e6300044c6c7
 --- /dev/null
 +++ b/brush-shell/tests/cases/compat/arithmetic_keys.yaml
 @@ -0,0 +1,43 @@
@@ -428,7 +428,7 @@ index 00000000..5f38f060
 +      text=abcdefgh; echo "${text:t[red]:2}"
 diff --git a/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml b/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml
 new file mode 100644
-index 00000000..0375db73
+index 0000000000000000000000000000000000000000..0375db738b704a98e4e2d5a179f82bd0280435f4
 --- /dev/null
 +++ b/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml
 @@ -0,0 +1,37 @@
@@ -471,7 +471,7 @@ index 00000000..0375db73
 +      alias red=5; echo "$(( BASH_ALIASES[red] ))"
 diff --git a/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml b/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml
 new file mode 100644
-index 00000000..c8711fb8
+index 0000000000000000000000000000000000000000..c8711fb84bfb3115b4fcf2a35348900dd87ec6b0
 --- /dev/null
 +++ b/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml
 @@ -0,0 +1,41 @@

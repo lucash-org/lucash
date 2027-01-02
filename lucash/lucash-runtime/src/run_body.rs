@@ -79,12 +79,19 @@ impl<SE: ShellExtensions> Builtin<SE> for RunBody {
                 .await
                 .map(|result| (result, Ok(None)))
         };
-        let (result, output) = body.unwrap_or_else(|error| {
-            (
+        let (result, output) = match body {
+            Ok(pair) => pair,
+            Err(error) if error.is_input_aborted_by_interrupt() => {
+                return Ok(ExecutionResult {
+                    next_control_flow: ExecutionControlFlow::Interrupt,
+                    exit_code: brush_core::ExecutionExitCode::Interrupted,
+                });
+            }
+            Err(error) => (
                 ExecutionResult::new(2),
                 Err(format!("cannot run body: {error}")),
-            )
-        });
+            ),
+        };
         if result.is_interrupted() {
             return Ok(result);
         }

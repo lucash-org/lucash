@@ -13,10 +13,10 @@ index af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f..a313eb268e60141f931b1643c2de4bb1
          // Special-case: `local -`
          if name == "-" && matches!(verb, DeclareVerb::Local) {
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 9d93c1482d14c03505b94db30dc1d4a4e57df6b4..f22dcaef0a32654c872c6e2204f59f42504b3610 100644
+index 67293876ba9351e2f54a2d1ba26cf8a4d504b322..22dc60688235a45204100349ffebf3cf9b3ba421 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -285,6 +285,7 @@ impl ExportCommand {
+@@ -286,6 +286,7 @@ impl ExportCommand {
          {
              context.shell.evaluate_integer_values(&mut value)?;
          }

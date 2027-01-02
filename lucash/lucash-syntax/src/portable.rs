@@ -220,8 +220,7 @@ impl LowerState<'_> {
         let supported = if self.checks.erased() {
             signature.to_bash() == lowered.trim_end_matches('\n')
         } else {
-            lowered.matches("__lucash_").count()
-                == 1 + lowered.matches("__lucash_local ").count()
+            lowered.matches("__lucash_").count() == 1 + lowered.matches("__lucash_local ").count()
         };
         if !supported {
             return None;

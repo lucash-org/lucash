@@ -505,6 +505,13 @@ impl Error {
         self
     }
 
+    /// Clears the fatal flag, for an error whose failure a command reports itself.
+    #[must_use]
+    pub(crate) const fn into_nonfatal(mut self) -> Self {
+        self.fatal = false;
+        self
+    }
+
     /// Returns whether this error was shown already, so the shell does not show it again.
     pub const fn is_reported(&self) -> bool {
         self.reported

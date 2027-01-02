@@ -2801,7 +2801,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .eval(self.shell, self.params, false)
             .await
             .map_err(|err| match err {
-                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
+                crate::arithmetic::EvalError::ExpandingUnsetVariable(_)
+                | crate::arithmetic::EvalError::FailedToExpandFatalExpression(_) => {
                     error::Error::from(err).into_fatal()
                 }
                 err => err.into(),

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 454177faea020fe399ca435b5279adb039781c47..d86359582a99204103d813fbb04a30b0f21d1d16 100644
+index bc91e00c30e555f013be6ba4afc3b96775a375a3..4e41d38f995ba13280a12ba8244e746f2bedfa4e 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -2,7 +2,7 @@ use itertools::Itertools;

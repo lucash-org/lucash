@@ -33,6 +33,10 @@ pub enum EvalError {
     #[error("failed to expand expression: {0}")]
     FailedToExpandExpression(String),
 
+    /// Failed to expand an arithmetic expression, with a fatal expansion error.
+    #[error("failed to expand expression: {0}")]
+    FailedToExpandFatalExpression(String),
+
     /// Failed to access an element of an array.
     #[error("failed to access array")]
     FailedToAccessArray,
@@ -169,19 +173,25 @@ async fn expand_with_options_as(
         ..*options
     };
     if lucash::can_hold_key(shell, expr) {
-        return Box::pin(lucash::expand(shell, params, expr, &options))
+        return Box::pin(lucash::expand_with_keys_nonfatal(shell, params, expr, &options))
             .await
-            .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()));
+            .map_err(|e| expand_error(expr, &e));
     }
     let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await
-        .map_err(|e| match *e.kind() {
-            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
-                EvalError::SubstitutionFlow(flow, exit_code)
-            }
-            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
-        })?;
+        .map_err(|e| expand_error(expr, &e))?;
     Ok(lucash::encode_keys(shell, &text).into_owned())
+}
+
+/// Maps an error from expanding an arithmetic expression to an evaluator error.
+fn expand_error(expr: &str, err: &crate::error::Error) -> EvalError {
+    if let crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) = *err.kind() {
+        return EvalError::SubstitutionFlow(flow, exit_code);
+    }
+    if err.is_fatal() {
+        return EvalError::FailedToExpandFatalExpression(expr.to_owned());
+    }
+    EvalError::FailedToExpandExpression(expr.to_owned())
 }
 
 /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
