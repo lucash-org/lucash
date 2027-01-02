@@ -130,22 +130,9 @@ jobs:
           event_name: ${{ github.event.workflow_run.event }}
           files: reports/test-results-*.xml
 
-      - name: Check for markdown reports
-        id: markdown-reports
-        if: steps.get-pr.outputs.pr_number != ''
-        run: |
-          shopt -s nullglob
-          reports=(reports/*.md)
-          if ((${#reports[@]} > 0)); then
-            echo "found=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "found=false" >> "${GITHUB_OUTPUT}"
-            echo "No reports/*.md files found; skipping pull request comment."
-          fi
-
       - name: "Publish available .md reports to PR"
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
-        if: steps.get-pr.outputs.pr_number != '' && steps.markdown-reports.outputs.found == 'true'
+        if: steps.get-pr.outputs.pr_number != ''
         with:
           path: reports/*.md
           number: ${{ steps.get-pr.outputs.pr_number }}

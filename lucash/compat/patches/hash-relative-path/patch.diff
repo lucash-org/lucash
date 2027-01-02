@@ -182,21 +182,20 @@ index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec3
 +    }
 +}
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c814413aaa53b6 100644
+index 30ed1ae636175ac79fb945828c1f50eeb2bf6a3b..916ea0e70454e7a9a437e46561e5387f4b875fdd 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -7,7 +7,9 @@ use normalize_path::NormalizePath as _;
+@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
+ use normalize_path::NormalizePath as _;
+ 
  use crate::{
-     ExecutionParameters, ShellFd,
-     env::{EnvironmentLookup, EnvironmentScope},
--    error, openfiles, pathsearch,
-+    error, openfiles,
-+    pathcache::CachedOrigin,
-+    pathsearch,
-     sys::users,
+-    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles, pathsearch, sys::users,
++    ExecutionParameters, ShellFd, env::AssignmentOptions, error, openfiles, pathcache::CachedOrigin,
++    pathsearch, sys::users,
      variables,
  };
-@@ -169,8 +171,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+ 
+@@ -164,8 +165,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
              Some(cached_path)
          } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
@@ -210,7 +209,7 @@ index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c81441
              Some(found_path)
          } else {
              None
-@@ -217,16 +222,43 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -212,16 +216,43 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      where
          String: From<S>,
      {

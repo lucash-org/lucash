@@ -32,10 +32,10 @@ index cb0877dbcf5cb1a896b1ff443876e5f73d3e4d9a..4a81d037c8c1527a2f4826881229494e
      stdin: |
        set -- a
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 393d7530edc8a2529db3788856a8213b25c4b41b..a35979f6eacac3c4bfd8cf3b1c1016743a933ec8 100644
+index b1633f5af87294d816d8a3828adbb03b21e35203..1ab3368c2ab86f1a7663b1fa99134dcc62311acb 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -571,7 +571,6 @@ cases:
+@@ -580,7 +580,6 @@ cases:
        echo "status $?: for i in 1; do break abc; done"
  
    - name: "A special builtin's ordinary failures are not fatal in POSIX mode"

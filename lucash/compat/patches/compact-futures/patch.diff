@@ -12,10 +12,10 @@ index 0920fd0944c0c38a541055a642ea7de1bca2c11f..7ee20a44e53706a1f751388d0d1a4453
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 031d2de976054e1beba5e01e0787d4402a2cf441..e99392349d0a4475d9a4120a5c48b0fc56c9c20b 100644
+index 2969edb4a56f480e7f4b730a417d5248751bfe05..b0df4e670b39ee82f53ae2e6d1d8c16f09bf031f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -44,22 +44,27 @@ pub struct ExecutionParameters {
+@@ -42,22 +42,27 @@ pub struct ExecutionParameters {
      pub suppress_errexit: bool,
      /// The running programs of the job in the background that this context belongs to.
      pub(crate) job_processes: Option<jobs::JobProcesses>,
@@ -52,7 +52,7 @@ index 031d2de976054e1beba5e01e0787d4402a2cf441..e99392349d0a4475d9a4120a5c48b0fc
      }
  
      /// Uses the given process-group policy even when the shell changes its monitor option.
-@@ -511,11 +516,11 @@ impl Execute for ast::Pipeline {
+@@ -509,11 +514,11 @@ impl Execute for ast::Pipeline {
  
          // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
          // as needed.
@@ -66,7 +66,7 @@ index 031d2de976054e1beba5e01e0787d4402a2cf441..e99392349d0a4475d9a4120a5c48b0fc
  
          if self.bang
              && matches!(
-@@ -546,13 +551,13 @@ impl Execute for ast::Pipeline {
+@@ -544,13 +549,13 @@ impl Execute for ast::Pipeline {
          if result.is_normal_flow()
              && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
@@ -82,7 +82,7 @@ index 031d2de976054e1beba5e01e0787d4402a2cf441..e99392349d0a4475d9a4120a5c48b0fc
              .await?;
              if !trap.is_normal_flow() {
                  return Ok(trap);
-@@ -580,7 +585,7 @@ impl Execute for ast::Pipeline {
+@@ -578,7 +583,7 @@ impl Execute for ast::Pipeline {
          }
  
          if result.is_normal_flow()
@@ -91,7 +91,7 @@ index 031d2de976054e1beba5e01e0787d4402a2cf441..e99392349d0a4475d9a4120a5c48b0fc
          {
              return Ok(trap);
          }
-@@ -1771,7 +1776,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1768,7 +1773,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  

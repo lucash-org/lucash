@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index d5e4f03a7e98eb8fc9b1f14901adfa0333a2c45a..c8439d89cf7ab291fdc9c44aacfedcfcd1b8fb0e 100644
+index 70f5287f0a092336e084e6ab863d8bb10c6aec0b..337b3b36341b568f5fb38d712f5fe54ac6416060 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -1284,7 +1284,7 @@ peg::parser! {
+@@ -1302,7 +1302,7 @@ peg::parser! {
              }
  
          rule parameter_indirection() -> bool =

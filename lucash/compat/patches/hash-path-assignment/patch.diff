@@ -1,8 +1,20 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 8cff751a7f871634123e045f96189f1dea7147cd..60709ece431d38d2588d9ff4960879013fa172f3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -457,6 +457,7 @@ dependencies = [
+  "rpds",
+  "rustix",
+  "serde",
++ "serde_json",
+  "strum",
+  "strum_macros",
+  "tempfile",
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 34dc2e1cc434a1e83ec976b82393bb641a79bdd1..8a0c16f275bc43a2ae9e49d31307aab21f6685a0 100644
+index af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f..a313eb268e60141f931b1643c2de4bb12680555a 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -345,6 +345,9 @@ impl DeclareCommand {
+@@ -355,6 +355,9 @@ impl DeclareCommand {
          // Extract the variable name and the initial value being assigned (if any).
          let (name, assigned_index, mut initial_value, name_is_array, append) =
              Self::declaration_to_name_and_value(&declaration)?;
@@ -13,17 +25,17 @@ index 34dc2e1cc434a1e83ec976b82393bb641a79bdd1..8a0c16f275bc43a2ae9e49d31307aab2
          // Special-case: `local -`
          if name == "-" && matches!(verb, DeclareVerb::Local) {
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 6d5e2f40577395730eba7c6592b7813731158a8f..31b13c17f21779e8bc54537e80d52fa3102aaf1b 100644
+index 9d93c1482d14c03505b94db30dc1d4a4e57df6b4..f22dcaef0a32654c872c6e2204f59f42504b3610 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -294,6 +294,7 @@ impl ExportCommand {
-         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
-             variables::ShellValueUnsetType::Untyped,
-         ));
+@@ -285,6 +285,7 @@ impl ExportCommand {
+         {
+             context.shell.evaluate_integer_values(&mut value)?;
+         }
 +        context.shell.note_variable_assignment(name);
-         let existing = context.shell.env_mut().get_mut(name).map(|(_, v)| v);
-         let is_new = existing.is_none();
-         let var = existing.unwrap_or(&mut fresh);
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
 index 29c9f7cf1034d0bb77dbeae7a54a074be022b4b1..647df8812b6601edf3c90452b3ef4867db44f23c 100644
 --- a/brush-builtins/src/unset.rs
@@ -49,22 +61,39 @@ index 29c9f7cf1034d0bb77dbeae7a54a074be022b4b1..647df8812b6601edf3c90452b3ef4867
                              unset_array_index(context.shell, name.as_str(), index.as_str())
                          }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 929f8063c426cac5c7ed3697a48fd7df40db52b2..06bc335cf382550e0cb9f63473114a2d61772d21 100644
+index 848cd3b1fbc17d6a1e586b3a14b2876df8651626..61f62f0f3fdc4d3eef6727b868bcdb1e8a571cf4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1736,6 +1736,7 @@ async fn apply_assignment(
-         EnvironmentLookup::Anywhere,
-         EnvironmentLookup::OnlyInCurrent,
-     );
-+    shell.note_variable_assignment(variable_name);
-     let existing_value = shell
-         .env_mut()
-         .get_mut_using_policy(variable_name.as_str(), lookup);
+@@ -1714,6 +1714,8 @@ async fn apply_assignment(
+         shell.evaluate_integer_values(&mut new_value)?;
+     }
+ 
++    shell.note_variable_assignment(variable_name.as_str());
++
+     // A plain assignment.
+     if !for_command {
+         return shell.assign_env_var(
+@@ -1741,6 +1743,7 @@ async fn apply_assignment(
+     // See if we can find an existing value associated with the variable. It can only be one already
+     // set for that same command, in its own scope -- not one set for a command it was called from.
+     // (A list isn't an array here in bash, and its subscripts aren't evaluated.)
++    shell.note_variable_assignment(variable_name.as_str());
+     if let Some(existing_value) = shell.env_mut().get_mut_using_policy(
+         variable_name.as_str(),
+         EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Command),
+@@ -1748,6 +1751,7 @@ async fn apply_assignment(
+         existing_value.assign(new_value, assignment.append)?;
+         existing_value.export();
+ 
++
+         // That's it!
+         return Ok(());
+     }
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index fd49b3920b08afe111f3fd32561d33dee8f9086f..d58ed3caf01f9bf9dd03d82810720b0c1efbde93 100644
+index 4820d1f8f4af75cdaf4a1072caf8c35c7a16b2ab..ca7b5b7cfec818985e7cf76db42f41f90f4b75d9 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -155,6 +155,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -150,6 +150,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
      }
  

@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
-index 7048f600f9db981ecbea9c01b57077190101ab7a..e5d5acd67e866718d9b901fbce57c65d2188c35e 100644
+index 841721021884966567c5a3608ba6efaf76bfcb65..0268736621bba80747b64b969bf55c6dfe53dfe6 100644
 --- a/brush-parser/src/ast.rs
 +++ b/brush-parser/src/ast.rs
 @@ -350,7 +350,7 @@ impl Display for Pipeline {
@@ -22,7 +22,7 @@ index 7048f600f9db981ecbea9c01b57077190101ab7a..e5d5acd67e866718d9b901fbce57c65d
                  }
                  Ok(())
              }
-@@ -1564,7 +1564,11 @@ impl Display for IoRedirect {
+@@ -1571,7 +1571,11 @@ impl Display for IoRedirect {
                      write!(f, "{fd_num}")?;
                  }
  
@@ -36,11 +36,11 @@ index 7048f600f9db981ecbea9c01b57077190101ab7a..e5d5acd67e866718d9b901fbce57c65d
              Self::OutputAndError(target, append) => {
                  write!(f, "&>")?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index dd064817d955814bba92ed80687024365b1f12b9..142f88b91b1594769da7817d48e657814e349ae3 100644
+index 89dc4954472f9f4e96bfd279dfe07cd64ef0cac7..26f6b329d9bf3bb9f98d6c3b36a799ec673e8f83 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -398,9 +398,6 @@ cases:
-       declare -f i
+@@ -429,9 +429,6 @@ cases:
+       declare -f f
  
    - name: "Displaying a function whose compound commands have redirections"
 -    known_failure: true # brush-parser's Display puts no space between a compound command and its

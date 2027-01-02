@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 4c4b0ca2951a344716f4b75dc72f743643f790de..3644300c5b3340ee235416ad366a11627211f656 100644
+index 2ad0ab5705a05431db7adfec2a901294650c966e..6f364c521c3dc4eec2333e26093ee5e524252027 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
-@@ -225,12 +225,12 @@ fn get_var_value<'a>(
+@@ -294,12 +294,12 @@ fn get_var_value<'a>(
  }
  
  /// Returns the subscript of an element of the array `name`: for an associative array, also
@@ -18,7 +18,7 @@ index 4c4b0ca2951a344716f4b75dc72f743643f790de..3644300c5b3340ee235416ad366a1162
      depth: u32,
  ) -> Result<String, EvalError> {
      if shell
-@@ -238,7 +238,7 @@ fn subscript(
+@@ -307,7 +307,7 @@ fn subscript(
          .get(name)
          .is_some_and(|(_, var)| var.value().is_associative_array())
      {
@@ -27,7 +27,7 @@ index 4c4b0ca2951a344716f4b75dc72f743643f790de..3644300c5b3340ee235416ad366a1162
      }
      Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
  }
-@@ -250,8 +250,8 @@ fn deref_lvalue(
+@@ -319,8 +319,8 @@ fn deref_lvalue(
  ) -> Result<i64, EvalError> {
      let value_str: Cow<'_, str> = match lvalue {
          ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
@@ -38,42 +38,46 @@ index 4c4b0ca2951a344716f4b75dc72f743643f790de..3644300c5b3340ee235416ad366a1162
  
              shell
                  .env()
-@@ -441,8 +441,8 @@ fn assign(
-                 )
-                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+@@ -506,9 +506,9 @@ fn assign(
+                 .is_some_and(|var| var.value().is_indexed_array());
+             (name, is_indexed_array.then(|| "0".to_owned()))
          }
 -        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
--            let index_str = subscript(shell, name, index_expr, depth)?;
 +        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+             // It's evaluated here, to count towards the depth; a number is then its own value.
+-            let index_str = subscript(shell, name, index_expr, depth)?;
 +            let index_str = subscript(shell, name, (index_expr, text), depth)?;
- 
-             shell
-                 .env_mut()
+             (name, Some(index_str))
+         }
+     };
 diff --git a/brush-parser/MIGRATIONS.md b/brush-parser/MIGRATIONS.md
-index fc80e4f4efd742463be34f1baf9720850cab23f6..205bf10024de709d42a59d51c4500259512eeffb 100644
+index 42cdf27111c94ddc33fbb4bc4868c5cdd25a754d..0a76979c9dad396453d98ecf4841fa1080304b9d 100644
 --- a/brush-parser/MIGRATIONS.md
 +++ b/brush-parser/MIGRATIONS.md
-@@ -8,6 +8,7 @@ changes.
- | From | To | Guide |
+@@ -9,6 +9,7 @@ changes.
  |---|---|---|
+ | 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
  | 0.4.0 | 0.5.0 | [Migration details](migrations/0.5.0.md) |
 +| 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
  
  Transition files ship in the crate package. The current transition is also
  rendered in crate-level rustdoc, with runnable examples where practical.
 diff --git a/brush-parser/migrations/unreleased.md b/brush-parser/migrations/unreleased.md
-new file mode 100644
-index 0000000000000000000000000000000000000000..8a8f0e6a262376a2b0957524afa390b9849155c1
---- /dev/null
+index ca35ddb8b6790f077079663393c6a8a47f4626c8..94ed6264739396c26a178af15d373172b6543d42 100644
+--- a/brush-parser/migrations/unreleased.md
 +++ b/brush-parser/migrations/unreleased.md
-@@ -0,0 +1,30 @@
-+# API migration: 0.5.0 to unreleased
-+
-+This transition covers required public API migrations for `brush-parser`.
-+For other transitions and version-selection guidance, see the
-+[crate migration index](https://github.com/reubeno/brush/blob/main/brush-parser/MIGRATIONS.md).
-+
-+The baseline is [published 0.5.0](https://docs.rs/brush-parser/0.5.0/brush_parser/).
+@@ -10,6 +10,7 @@ The baseline is [published 0.5.0](https://docs.rs/brush-parser/0.5.0/brush_parse
+ |---|---|
+ | [Empty `for` lists](#an-empty-for-list-is-distinct-from-no-list) | Interpreters, visitors, AST construction, serialized ASTs |
+ | [Listings](#listings-of-for-and-case-commands-read-back) | Consumers that compare or store the text of displayed ASTs |
++| [Arithmetic array elements keep their subscript text](#arithmetic-array-elements-keep-their-subscript-text) | Consumers that match or construct `ArithmeticTarget` |
+ 
+ ### An empty `for` list is distinct from no list
+ 
+@@ -71,3 +72,26 @@ same command:
+ Update expected output and snapshots that hold this text. Regenerate stored
+ listings from the original source: the current parser reads a stored
+ `for x in ;` as a loop over nothing, and rejects a stored `esac)`.
 +
 +### Arithmetic array elements keep their subscript text
 +
@@ -98,14 +102,12 @@ index 0000000000000000000000000000000000000000..8a8f0e6a262376a2b0957524afa390b9
 +To verify, build the code that matches or constructs the variant, and parse
 +`m[ x ]` to see that the third field is `" x "`.
 diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
-index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..9bf2baabab53311c6a80d6bea2163718fedec21d 100644
+index 8cccb936a035504cf1c0e2b0829d643957a7ad9c..383ced20b6fccd36cf6fbca8b9a9e93dae30059e 100644
 --- a/brush-parser/src/arithmetic.rs
 +++ b/brush-parser/src/arithmetic.rs
-@@ -109,14 +109,21 @@ peg::parser! {
-             "(" _ expr:expression() _ ")" { expr }
-         }
- 
-+        #[cache]
+@@ -114,13 +114,19 @@ peg::parser! {
+         // would otherwise take time exponential in their depth.
+         #[cache]
          rule lvalue() -> ast::ArithmeticTarget =
 -            name:variable_name() "[" _ index:expression() _ "]" {
 -                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
@@ -126,10 +128,10 @@ index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..9bf2baabab53311c6a80d6bea2163718
              $(['a'..='z' | 'A'..='Z' | '_'](['a'..='z' | 'A'..='Z' | '_' | '0'..='9']*))
  
 diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
-index e5d5acd67e866718d9b901fbce57c65d2188c35e..79faf14c69a66db8424e76b72d09fd4840f0eb82 100644
+index 0268736621bba80747b64b969bf55c6dfe53dfe6..e2bcceafba1be6371638e2551f7a9450e150fd6c 100644
 --- a/brush-parser/src/ast.rs
 +++ b/brush-parser/src/ast.rs
-@@ -2359,8 +2359,8 @@ impl Display for UnaryAssignmentOperator {
+@@ -2366,8 +2366,8 @@ impl Display for UnaryAssignmentOperator {
  pub enum ArithmeticTarget {
      /// A named variable.
      Variable(String),
@@ -140,7 +142,7 @@ index e5d5acd67e866718d9b901fbce57c65d2188c35e..79faf14c69a66db8424e76b72d09fd48
  }
  
  impl Node for ArithmeticTarget {}
-@@ -2376,7 +2376,7 @@ impl Display for ArithmeticTarget {
+@@ -2383,7 +2383,7 @@ impl Display for ArithmeticTarget {
      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
          match self {
              Self::Variable(name) => write!(f, "{name}"),

@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index f765202a12185183f26679135e958c4f0bfc1a5c..04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad 100644
+index cb2f65f90fa0dd64fd28208fda8013a4b1a2dc86..203517b55b4fbd487bbeca02456d04862961829f 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -1273,6 +1273,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1280,6 +1280,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
              // Handle being in a here document.
              //
              } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
@@ -21,7 +21,7 @@ index f765202a12185183f26679135e958c4f0bfc1a5c..04ec97b6e49ae7ceaef46fe4ac8a5906
                  //
                  // For now, just include the character in the current token. We also check
                  // if there are leading tabs to be removed.
-@@ -1607,6 +1619,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1617,6 +1629,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
          Ok(result)
      }
  
@@ -72,7 +72,7 @@ index f765202a12185183f26679135e958c4f0bfc1a5c..04ec97b6e49ae7ceaef46fe4ac8a5906
      fn remove_here_end_tag(
          &mut self,
          state: &mut TokenParseState,
-@@ -1765,6 +1821,32 @@ const fn is_quoting_char(c: char) -> bool {
+@@ -1775,6 +1831,32 @@ const fn is_quoting_char(c: char) -> bool {
      matches!(c, '\\' | '\'' | '\"')
  }
  

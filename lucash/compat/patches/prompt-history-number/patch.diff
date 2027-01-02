@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
-index f0e20930744f300666e94fd92988db78ddf65438..b36190831180a3c75c947e043d0e2b4209b5c6ff 100644
+index fe0cb36bceb040603776e943e7a9f8b6c76c6e38..235689ac490e216ff06aa2af513e32afa6f655bd 100644
 --- a/brush-core/src/prompt.rs
 +++ b/brush-core/src/prompt.rs
-@@ -84,9 +84,11 @@ fn format_prompt_piece(
+@@ -85,9 +85,11 @@ fn format_prompt_piece(
          brush_parser::prompt::PromptPiece::CurrentCommandNumber => {
              shell.command_number().to_string()
          }

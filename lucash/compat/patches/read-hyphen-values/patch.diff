@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index c1aab38299471d617e47cffdf2ae769063184ced..a9ee545d71a939a5a66de4a1f04e3050d3d30acc 100644
+index 91c7159b3840f9bc35235fcf0367b40ee6c5a2dc..5d4932ab8af5955da678891cb6102777f87b6cfc 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -40,15 +40,15 @@ pub(crate) struct ReadCommand {

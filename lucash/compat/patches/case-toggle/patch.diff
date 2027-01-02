@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 4f8521df8907a01aac6cf421badfcbebdf92a45f..bb0b8e3d1cf87a92ea5968ddfd4fb1989b891ce1 100644
+index 7a89ca539e33803f754bcbb52d991ffafa4a5b50..3b06263927b72eb0311108e61fcfa0f1fba20db3 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1910,6 +1910,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1935,6 +1935,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  })
                  .await
              }
@@ -45,7 +45,7 @@ index 4f8521df8907a01aac6cf421badfcbebdf92a45f..bb0b8e3d1cf87a92ea5968ddfd4fb198
              brush_parser::word::ParameterExpr::ReplaceSubstring {
                  parameter,
                  indirect,
-@@ -2622,6 +2658,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
+@@ -2631,6 +2667,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
          })
  }
  
@@ -62,7 +62,7 @@ index 4f8521df8907a01aac6cf421badfcbebdf92a45f..bb0b8e3d1cf87a92ea5968ddfd4fb198
      let mut result = String::new();
      let mut capitalize_next = true;
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index c8439d89cf7ab291fdc9c44aacfedcfcd1b8fb0e..e273b807f07295d369bd1ccb3a80d00a0a1e13cf 100644
+index 337b3b36341b568f5fb38d712f5fe54ac6416060..afb2426024f957f6ae80555d438c983d869cffde 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -395,6 +395,28 @@ pub enum ParameterExpr {
@@ -94,7 +94,7 @@ index c8439d89cf7ab291fdc9c44aacfedcfcd1b8fb0e..e273b807f07295d369bd1ccb3a80d00a
      /// Replace occurrences of the given pattern in the given parameter.
      ReplaceSubstring {
          /// The parameter.
-@@ -1281,6 +1303,12 @@ peg::parser! {
+@@ -1299,6 +1321,12 @@ peg::parser! {
              } /
              indirect:parameter_indirection() parameter:parameter() "," pattern:parameter_expression_word()? {
                  ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }
@@ -108,10 +108,10 @@ index c8439d89cf7ab291fdc9c44aacfedcfcd1b8fb0e..e273b807f07295d369bd1ccb3a80d00a
  
          rule parameter_indirection() -> bool =
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 88bde5e78b2090d0cd1405781586b9f205a1d73f..03faab12f40fee6243140a40f386d6d4fec4758e 100644
+index 5d2dee0ffbf2247cb43e6c1321c2fabe433107e9..ed78b164e8bed9928d42fdeafb82d6a6d13373c8 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -964,7 +964,6 @@ cases:
+@@ -1016,7 +1016,6 @@ cases:
        echo "${!b}"
  
    - name: "Case-toggling parameter expansion"

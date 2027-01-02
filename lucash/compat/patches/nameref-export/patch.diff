@@ -1,8 +1,25 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..4a35f50baa1e48f27766644c5e3e5c31e23afb6d 100644
+index 7b0fb30cb8d72a597658e19f1e42e8e7b469387e..79907f50fe84f5f1dd777c9c1584cf5b830a37c1 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -73,6 +73,20 @@ impl ExportCommand {
+@@ -55,7 +55,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
+ 
+         let mut result = ExecutionResult::success();
+         for decl in &self.declarations {
+-            let current_result = self.process_decl(&mut context, decl)?;
++            let current_result = self.process_decl(&mut context, decl).await?;
+             if !current_result.is_success() {
+                 result = current_result;
+             }
+@@ -66,13 +66,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
+ }
+ 
+ impl ExportCommand {
+-    fn process_decl(
++    async fn process_decl(
+         &self,
+         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         decl: &brush_core::CommandArg,
      ) -> Result<ExecutionResult, brush_core::Error> {
          match decl {
              brush_core::CommandArg::String(s) => {
@@ -23,7 +40,24 @@ index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..4a35f50baa1e48f27766644c5e3e5c31
                  // See if this is supposed to be a function name.
                  if self.names_are_functions {
                      // Try to find the function already present; if we find it, then mark it
-@@ -152,6 +166,50 @@ impl ExportCommand {
+@@ -99,7 +113,7 @@ impl ExportCommand {
+                     }
+ 
+                     let value = variables::ShellValueLiteral::Scalar(value.to_owned());
+-                    return self.assign_and_mark(context, name, value, append);
++                    return self.assign_and_mark(context, name, value, append).await;
+                 } else if !env::valid_variable_name(s) {
+                     return Self::invalid_identifier(context, s);
+                 }
+@@ -145,13 +159,52 @@ impl ExportCommand {
+                     }
+                 };
+ 
+-                return self.assign_and_mark(context, name, value, assignment.append);
++                return self.assign_and_mark(context, name, value, assignment.append).await;
+             }
+         }
+ 
          Ok(ExecutionResult::success())
      }
  
@@ -56,17 +90,12 @@ index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..4a35f50baa1e48f27766644c5e3e5c31
 +                .map(std::borrow::Cow::into_owned)
 +        });
 +        let text = old.filter(|_| append).unwrap_or_default() + text;
-+        let (lookup, scope) = (
-+            env::EnvironmentLookup::Anywhere,
-+            env::EnvironmentScope::Global,
-+        );
-+        shell.env_mut().update_or_add_array_element(
++        let options = AssignmentOptions::builder().ignore_allexport(true).build();
++        shell.assign_env_var(
 +            array,
-+            index,
-+            text,
-+            |_| Ok(()),
-+            lookup,
-+            scope,
++            Some(&index),
++            variables::ShellValueLiteral::Scalar(text),
++            options,
 +        )?;
 +        Ok(ExecutionResult::success())
 +    }
@@ -74,7 +103,15 @@ index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..4a35f50baa1e48f27766644c5e3e5c31
      /// Reports `word` as an invalid name, as bash does, and returns the failure.
      fn invalid_identifier(
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -175,6 +233,13 @@ impl ExportCommand {
+@@ -168,13 +221,19 @@ impl ExportCommand {
+     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
+     /// the variable exported (or not, for `-n`). With `-a`, the variable is first
+     /// converted to an indexed array, as `declare -a` does.
+-    fn assign_and_mark(
++    async fn assign_and_mark(
+         &self,
+         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         name: &str,
          value: variables::ShellValueLiteral,
          append: bool,
      ) -> Result<ExecutionResult, brush_core::Error> {
@@ -84,15 +121,47 @@ index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..4a35f50baa1e48f27766644c5e3e5c31
 +        if !env::valid_variable_name(name) {
 +            return Self::element(context, (written, name), &value, append).await;
 +        }
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
+@@ -256,3 +315,19 @@ fn display_all_exported_vars(
+ 
+     Ok(())
+ }
 +
-         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
-             variables::ShellValueUnsetType::Untyped,
-         ));
++/// Like bash, traces an assignment of `export` or `readonly` on its own line under `set -x`.
++pub(crate) async fn trace_assignment(
++    context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    name: &str,
++    value: &variables::ShellValueLiteral,
++    append: bool,
++) {
++    if context.shell.options().print_commands_and_arguments
++        && matches!(value, variables::ShellValueLiteral::Scalar(_))
++    {
++        let op = if append { "+=" } else { "=" };
++        let line = format!("{name}{op}{value}");
++        context.shell.trace_command(&context.params, line).await;
++    }
++}
+diff --git a/brush-core/src/shell/io.rs b/brush-core/src/shell/io.rs
+index fff7496f1f8b0b921e2e1d84814bc6a8c4ca2ccb..ef3d4aba57b457433508f12ac006d6e46c94aaa2 100644
+--- a/brush-core/src/shell/io.rs
++++ b/brush-core/src/shell/io.rs
+@@ -29,7 +29,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+     /// # Arguments
+     ///
+     /// * `command` - The command to trace.
+-    pub(crate) async fn trace_command<S: AsRef<str>>(
++    pub async fn trace_command<S: AsRef<str>>(
+         &mut self,
+         params: &crate::interp::ExecutionParameters,
+         command: S,
 diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
-index d96a512867f2ac255f52c7cc8f95406a46efa562..69f21624793696ba37631af02f3b171d64a1e630 100644
+index b9f7d3c3f45811d39d4a966086fd23e4c5be1c80..9200cc05b3c05268a988b83d2741d8387a5d5c39 100644
 --- a/brush-shell/tests/cases/compat/builtins/export.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/export.yaml
-@@ -295,7 +295,6 @@ cases:
+@@ -294,7 +294,6 @@ cases:
        env | grep MY_TEST_VAR
  
    - name: "Export with assignment through nameref"

@@ -87,10 +87,10 @@ index 8adfb24f8056c40d41dc4e5a64849b5de64d00db..d43c9f71780a78338e152570de9f2162
        "$0" -c 'exec ./no-such-program' 2> err.txt
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index b9c765fed26309e6216ef846a2eceddcaeed5e88..8b1caa954c191c0d54beeb86aa158a4d6fa7c1d5 100644
+index f8baa962b2d093eba37f895646250427ed641b1a..559d1d8d9c8975bff6d29c87d7df5cf2af3faaf4 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -579,7 +579,6 @@ cases:
+@@ -589,7 +589,6 @@ cases:
        done
  
    - name: "A failed exec ends a non-interactive shell unless execfail is set"

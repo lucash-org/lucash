@@ -78,7 +78,7 @@ index 3fe01545fad7dd1aca4be69b47af10075cd52e83..74ff63c41ad505b7e6d3eba4b5c3048d
          // other control flow is preserved.
          if matches!(
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 264903b6ea6dce480e8601f9859c00c5d2e48426..869643f3996112521327396b022c7d5a4ce10746 100644
+index 16fb731a72fa283835cf364baa2d5fc11d56846f..c345d53b9b13aa6b5a9fc5227e8337c1569003cf 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -56,6 +56,34 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -148,7 +148,7 @@ index 6ad3e7bc28530c0dd96455541341f72dfe02af35..15f2f059b4be697495a99e8d329f40b7
      pub(crate) fn restore(&mut self, hidden: HiddenHandler) {
          if self.handles(hidden.signal) {
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index af832e7e28fe2dfc4d86af991898d0c0a4b978a8..5415a6bc58d5ecba70ebd39ca2907a244a19d7ec 100644
+index 05dc183cecf011ca083ec966fae96a2d12332960..3fa6c9fb18eba6983df46c802e62eea15b5ab4bd 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -528,7 +528,6 @@ cases:

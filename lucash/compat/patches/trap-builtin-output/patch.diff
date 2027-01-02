@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
-index 747d303cd2dea00332181820638565044a00fe46..c96673602d950846ea6fe140520e20117fd2a38b 100644
+index bf094c8a5c47758b7d36cc7aafc327b3e777f6dc..f920008a12d58a0ba3f379a87d68e031ed70f243 100644
 --- a/brush-builtins/src/trap.rs
 +++ b/brush-builtins/src/trap.rs
-@@ -15,6 +15,10 @@ pub(crate) struct TrapCommand {
+@@ -16,6 +16,10 @@ pub(crate) struct TrapCommand {
      #[arg(short = 'p')]
      print_trap_commands: bool,
  
@@ -13,7 +13,7 @@ index 747d303cd2dea00332181820638565044a00fe46..c96673602d950846ea6fe140520e2011
      #[arg(positional, double_dash = "automatic")]
      args: Vec<String>,
  }
-@@ -29,13 +33,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+@@ -30,13 +34,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
          mut context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<ExecutionResult, Self::Error> {
          if self.list_signals {
@@ -33,7 +33,7 @@ index 747d303cd2dea00332181820638565044a00fe46..c96673602d950846ea6fe140520e2011
              } else {
                  Self::display_all_handlers(&context)?;
              }
-@@ -74,6 +79,70 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+@@ -75,6 +80,70 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
  }
  
  impl TrapCommand {
@@ -104,33 +104,11 @@ index 747d303cd2dea00332181820638565044a00fe46..c96673602d950846ea6fe140520e2011
      fn display_all_handlers(
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
-@@ -88,11 +157,8 @@ impl TrapCommand {
-         signal_type: TrapSignal,
-     ) -> Result<(), brush_core::Error> {
-         if let Some(handler) = context.shell.traps().get_handler(signal_type) {
--            writeln!(
--                context.stdout(),
--                "trap -- '{}' {signal_type}",
--                handler.command
--            )?;
-+            let quoted = handler.command.replace('\'', r"'\''");
-+            writeln!(context.stdout(), "trap -- '{quoted}' {signal_type}")?;
-         }
-         Ok(())
-     }
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index acb7108c527a3c094af49ea757c4612c63a0382a..1632028881e6249da7a66b6787320d036a716e14 100644
+index 1a3c0b13c481183cd94ede3e202cb6d9474b4853..8baf95a25de4caeb327f12fd0c36b56b5b0bb070 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -692,7 +692,6 @@ cases:
-   # Trap handler quoting
-   #
-   - name: "trap handler - single quotes preserved"
--    known_failure: true # TODO(traps): quote escaping in trap -p output differs
-     stdin: |
-       trap 'echo '\''quoted'\''' INT
-       trap -p INT
-@@ -971,12 +970,10 @@ cases:
+@@ -1019,12 +1019,10 @@ cases:
        echo "done"
  
    - name: "trap -l lists the signals in columns"

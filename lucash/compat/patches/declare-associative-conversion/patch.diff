@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index fe1e4f0b37d0258278d13d111be812964ca8204f..aa896a7035a4d24a16180d2b6d65f6d83d852299 100644
+index 05ef93efddf2df7f2a1f15fab929f597775350cf..d15149552a3d18b33a02102ec7bd368dedbd047a 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
 @@ -219,11 +219,20 @@ impl ShellVariable {
@@ -26,10 +26,10 @@ index fe1e4f0b37d0258278d13d111be812964ca8204f..aa896a7035a4d24a16180d2b6d65f6d8
                  let mut new_values: BTreeMap<String, String> = BTreeMap::new();
                  new_values.insert(
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 1e10eae013d981a24441e74e3d7ca71c138a07ba..4e96894747e16c54589de96a098d57e7999792f2 100644
+index c8ef2d39f8748e8613dcc7bc4044b6ac575edecc..bd4c2e845aac8521157823d5ced37ed160545e78 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -225,14 +225,12 @@ cases:
+@@ -238,14 +238,12 @@ cases:
        declare -p o p
  
    - name: "declare -A keeps an unset variable unset"

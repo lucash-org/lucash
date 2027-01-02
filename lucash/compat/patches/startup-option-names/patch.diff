@@ -138,7 +138,7 @@ index 923312fae1abe732a5d516cbaa4784ef1fd070d1..b49e5d3e100d77fc122a3f630b91e5dc
      /// Disable non-POSIX extensions.
      #[arg(long = "posix")]
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62..d7407d9172c6f4971baf45a66a85bbfe14eadc0f 100644
+index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7611f598a 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -20,14 +20,15 @@ use std::{path::Path, sync::Arc};
@@ -556,10 +556,10 @@ index 0000000000000000000000000000000000000000..ad9a3bb3e3587df346866192873f4c66
 +    )
 +}
 diff --git a/brush-shell/tests/cases/brush/cli.yaml b/brush-shell/tests/cases/brush/cli.yaml
-index 45af41cf314d09676b1b463c6f43b3e484c932bf..8f6fd9a7b968a86894c2d5b2db2810c9a037a62d 100644
+index a6220aad8520081f22ecd364817861c4dab0d93a..70d63b2bfe2b328de0abeff1f0bc5ecd1361e172 100644
 --- a/brush-shell/tests/cases/brush/cli.yaml
 +++ b/brush-shell/tests/cases/brush/cli.yaml
-@@ -320,7 +320,6 @@ cases:
+@@ -325,7 +325,6 @@ cases:
      incompatible_platforms: ["wasi"]
  
    - name: "--version wins over a later short option missing its value"
@@ -625,7 +625,7 @@ index a2cd75f077fda9fe4a72c278796438a0576aed55..4e06d3ff90c86463ae2e467e15e41f6e
      args: ["-Onullglob", "-c", "shopt nullglob"]
  
 diff --git a/brush-shell/tests/pty_startup_tests.rs b/brush-shell/tests/pty_startup_tests.rs
-index 8990a89a419078df85fdf976fad469724fbb5695..80c422b4d3e2cff908bc4e0bb7b55837bbe97e40 100644
+index 0c86f7c5b32fbf4a1f2b80039aaa0fc8f0eb61db..11ef60c42d51fd1fe9acd957f3813c35486460f7 100644
 --- a/brush-shell/tests/pty_startup_tests.rs
 +++ b/brush-shell/tests/pty_startup_tests.rs
 @@ -115,8 +115,8 @@ fn login_shell_as_grandchild_starts_promptly() -> anyhow::Result<()> {
@@ -638,4 +638,4 @@ index 8990a89a419078df85fdf976fad469724fbb5695..80c422b4d3e2cff908bc4e0bb7b55837
 +         --disable-bracketed-paste --disable-color -l; exit $?",
      ]);
      cmd.env("BRUSH_BIN", shell_path);
-     cmd.env("TERM", "linux");
+     cmd.env("HISTFILE", "");

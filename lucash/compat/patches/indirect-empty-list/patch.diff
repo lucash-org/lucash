@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f9d7b3d1a039f92cce1666863cd779a7dca225d2..215d1e360a38d9e1d1293cd54cce60e9e4168e85 100644
+index 37d04a33b68bd5adab872a057590bdb79c6521b6..0743d559f0e4ea329455b34bdd05222c81667de0 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2443,6 +2443,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2453,6 +2453,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .await?;
          if !indirect {
              Ok(expansion)
@@ -12,7 +12,7 @@ index f9d7b3d1a039f92cce1666863cd779a7dca225d2..215d1e360a38d9e1d1293cd54cce60e9
              let parameter_str: String = self.fields_to_string(expansion);
              let inner_parameter =
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 25f1a16ac8fd04baf8aa08e87eb39d1eaf2bad1d..9ae5494aef788a10cc62777ae56bbf33744024b4 100644
+index 724ea6d651c84cdf7af1d01332492294d26a8ae9..4dac7d049d5c146a8d1e896716a59384cb177c5b 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
 @@ -198,7 +198,6 @@ cases:

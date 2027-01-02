@@ -27,10 +27,10 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..7511b959f54e5bc59ab44b90c3ed7e42
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2a4b2b3d9 100644
+index 9fe001f700de52b7ba56bc9943dcf32370cf31f3..93dac3a0876394c45695b95dc981524c25802114 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2754,7 +2754,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2759,7 +2759,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          &mut self,
          expr: brush_parser::ast::UnexpandedArithmeticExpr,
      ) -> Result<String, error::Error> {
@@ -48,10 +48,10 @@ index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921..e68e13805e125a5e43a26f83b03de363982c114e 100644
+index 7a7e2ed81a3316ecf7aec4a34c11f3f191a34d71..b7c18a856ff4341152b82120414e02017bff4fae 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1378,14 +1378,19 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1375,14 +1375,19 @@ impl Execute for ast::ArithmeticCommand {
  }
  
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
@@ -87,7 +87,7 @@ index fa36f193371d668a28b4544a4179b3d929c86cce..c892cff4da2489663337c563bd9082a3
      stdin: |
        set -u
 diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
-index 409cf6a70db2419758f9d8196a44ce20345d5178..7a8a83c383b35a2f42e82eb8182f566f3ae51b9b 100644
+index 1cdbf98a812ad97521b2038bdb3492a0c1caab08..ec3a7ac183c776fbb3aa90bc1a37579735de84fc 100644
 --- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 +++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
 @@ -16,7 +16,6 @@ cases:

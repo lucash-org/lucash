@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 17cb8acee65a7f1f205aae90a22718ee265cf58f..fd09c62d3f788f88670ca8a535eb37d507fd534d 100644
+index d4dd47ca5c6be16f77e1e14908b4ff3580c5d3f0..8d99dc474cc8d3ae8d4d5943d7d9bf06b751dcd2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1283,10 +1283,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1280,10 +1280,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
@@ -21,7 +21,7 @@ index 17cb8acee65a7f1f205aae90a22718ee265cf58f..fd09c62d3f788f88670ca8a535eb37d5
          }
  
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 869643f3996112521327396b022c7d5a4ce10746..a70d3852d5766233a1961118ccb6248a8bdd325b 100644
+index c345d53b9b13aa6b5a9fc5227e8337c1569003cf..9e8f7de7ba695e0ec94ac8bd712bfd988a40d5d6 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -56,6 +56,27 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

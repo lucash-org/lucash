@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index ec1d0a2221daa43b4fd3c2558e0adc811e2048db..b624c2de688522b7c832563c9720405fd1060ea3 100644
+index e46ff69b5dbc1c8858c74c5fe8d97e8c1ac41e15..faedd1ee0d113a61439cfd0073cf9fed7c3eac0a 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -37,8 +37,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -88,7 +88,7 @@ index f1170d9a5a7c7974432cfe9a3025a1482b9a7231..83756c4384c618ec31dd6f0234df50a2
      }
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 45a25a9accabece3780d69322b14c0ddb2a9eed6..5313528a4e42ab13c99dd6b0b80cb4671cb6adec 100644
+index 25cd2cecce4de5f46c85a97e97dabe3f93efef5f..8bc5cb8b8e3ce2508a2ac3f1de8ff1756b3a06d2 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -144,7 +144,6 @@ cases:

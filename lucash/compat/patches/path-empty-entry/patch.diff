@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index 4cc85624c9bc13effdd028ad65b47b7833267538..c84bc7e4a42f816cf58af040a6f37233c842a5c5 100644
+index fc182133e6b00e444f2464684f6c54e1e0609f8a..2b3f87ff730c5772a70bded77c43cec910bbdc4c 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
-@@ -83,6 +83,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -78,6 +78,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
      }
  
@@ -24,7 +24,7 @@ index 4cc85624c9bc13effdd028ad65b47b7833267538..c84bc7e4a42f816cf58af040a6f37233
      /// Finds executables with the given name in the shell's current PATH, yielding each match
      /// in search order.
      ///
-@@ -93,10 +108,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -88,10 +103,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          &'a self,
          filename: &'a str,
      ) -> impl Iterator<Item = PathBuf> + 'a {
@@ -36,7 +36,7 @@ index 4cc85624c9bc13effdd028ad65b47b7833267538..c84bc7e4a42f816cf58af040a6f37233
      }
  
      /// Finds executables in the shell's current default PATH, with filenames matching the
-@@ -177,9 +189,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -172,9 +184,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      ///
      /// * `candidate_name` - The name of the command to resolve.
      pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {

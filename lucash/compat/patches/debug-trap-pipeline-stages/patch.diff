@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b8a84c2bfb8738d4daed97950f557414aebc9ccf..63f23b488db531e7995688bf813d326fe4435ad1 100644
+index 159f174dd2f4a3fddc96fa51ca6b204736392b0c..10ab1ed74635f185bcf1c66ff266ff454db558f0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -522,6 +522,12 @@ async fn spawn_pipeline_processes(
+@@ -520,6 +520,12 @@ async fn spawn_pipeline_processes(
                  && shell.options().run_last_pipeline_cmd_in_current_shell
                  && !shell.options().enable_job_control);
  
@@ -15,7 +15,7 @@ index b8a84c2bfb8738d4daed97950f557414aebc9ccf..63f23b488db531e7995688bf813d326f
          // Set up parameters appropriate for this command.
          let mut cmd_params = params.clone();
  
-@@ -1211,9 +1217,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1208,9 +1214,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          mut context: PipelineExecutionContext<'_, SE>,
          mut params: ExecutionParameters,
      ) -> Result<ExecutionSpawnResult, error::Error> {
@@ -30,10 +30,10 @@ index b8a84c2bfb8738d4daed97950f557414aebc9ccf..63f23b488db531e7995688bf813d326f
          let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
          let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 5fceb58030ff0d337e6ffecbb6714fce190d1ab7..cd4c3252f6b36afb567307cd928b212fb0ac0400 100644
+index 0ecf34f2e520320f92b46861ee5d6333e648bb7c..1fef003de5688973d88853d5b9f7a27d24003c7f 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -880,7 +880,6 @@ cases:
+@@ -928,7 +928,6 @@ cases:
        trap - DEBUG
  
    - name: "DEBUG trap - before each stage of a pipeline"

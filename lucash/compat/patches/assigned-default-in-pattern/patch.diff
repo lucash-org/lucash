@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 45cdbc7e416109c198db224fb7d561e47042ee89..cb64876be11ed386accc15ad4bf6bc856174535f 100644
+index 7935ec8a02d6255e2865b748ef9887c2f2e8654c..f19b31a742deb04f7b64d32db6b4f9456270f47e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1550,9 +1550,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1575,9 +1575,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      ) => Ok(expanded_parameter),
                      _ => {
                          // As in bash, a tilde after a colon in this word stays as written,
@@ -16,10 +16,10 @@ index 45cdbc7e416109c198db224fb7d561e47042ee89..cb64876be11ed386accc15ad4bf6bc85
                          };
                          let expanded_default = self
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 081ee44eb52fbc61b13692a5b836e31a22375077..abb6a56ca444f43821007d998bedc09ccd16460b 100644
+index 899768f0e170dec11146f1ce650e2d554c2ed981..91be932fd780474bb948cd6833608cbfd8b0ebb3 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -1034,7 +1034,6 @@ cases:
+@@ -1086,7 +1086,6 @@ cases:
        echo "2 ${x/b/$r}" ${x/b/$r}
  
    - name: "Assignment of a default value in a pattern keeps its backslashes"

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 6603a1a77b2b9805966ef6fec24a3919034689c0..cabb4f695c3d293a67644948f77cb963aac2f089 100644
+index dc73dacb3ffcc75fc1c30e455db86c98f4059d4a..f7bf5173dc1d37e30f5b56511f23d4f929f2dec4 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -123,6 +123,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -66,7 +66,7 @@ index 69e253e62f8b8cf819230364ed393d5d0bf990d0..767ad8d21fd243d832b06291ce1cd83f
                  None => sys::signal::release(native),
              };
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index d7e4c2798e826dd8573307129b3cb72fc0dde667..2c0ed694cf799f811e4129841e49c7aec5543239 100644
+index 6d7837ec49529f64d2f5575f03efd4541824e92b..07bd395873f2524ed0be20536bdc583a349e540b 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -439,6 +439,7 @@ async fn instantiate_shell(
@@ -90,7 +90,7 @@ index c313b482324bf93d61e315b2fe6a518c25aa3855..a84fe41bed722f51cfd05cb85d7619ee
      ignore_stdout: true # Prompts don't line up
      stdin: |
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index f3c3db8eb641d4fc775902a984431ae988e841f5..ea846164e715b267109635f98f4b2e9eeafc7a86 100644
+index 23e39f5e82335271f01811cba7ac09d321d2d435..fb6300c234daa54766619c82ebedf7edce980cea 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -466,7 +466,6 @@ cases:

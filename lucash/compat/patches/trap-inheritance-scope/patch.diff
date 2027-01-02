@@ -24,10 +24,10 @@ index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7ab
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 547af3f8e0e80c39575e26c3563dc933874a7053..0b368e0a9409f8eb543897013bb9feabf5102758 100644
+index 09c9cccabe00554bbc94fd9fe023347eaeaad08d..96f8e558a8a715a91caade6e8260972a1b55e409 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -399,6 +399,8 @@ impl Execute for ast::Pipeline {
+@@ -397,6 +397,8 @@ impl Execute for ast::Pipeline {
  
          let mut params = params.clone();
  
@@ -36,7 +36,7 @@ index 547af3f8e0e80c39575e26c3563dc933874a7053..0b368e0a9409f8eb543897013bb9feab
          // If this pipeline is negated, suppress errexit for commands within it
          if self.bang {
              params.suppress_errexit = true;
-@@ -430,7 +432,7 @@ impl Execute for ast::Pipeline {
+@@ -428,7 +430,7 @@ impl Execute for ast::Pipeline {
          // `: | exit 3` comes back here as a plain failed status.
          if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
          {
@@ -120,10 +120,10 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..d57f6652ef12a05824f0105c4cc404c8
          // borrowed this one; so unless something left the shell out of balance, what this
          // entered is on top. If it isn't, report that and pop nothing, rather than risk
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5c6efcc6e63c1f7216ee5a6ee47b07c740544e79 100644
+index e32918f3911d519a46e2379967105199c8ce9513..d73acb2371e2347996951825388cbe30cf587356 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -99,11 +99,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -100,11 +100,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              return Ok(ExecutionResult::success());
          }
  
@@ -136,7 +136,7 @@ index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5c6efcc6e63c1f7216ee5a6ee47b07c7
              return Ok(ExecutionResult::success());
          }
  
-@@ -132,20 +128,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -133,20 +129,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .run_string(&handler.command, &handler.source_info, &params)
              .await
      }
@@ -270,10 +270,10 @@ index e4324889044b14cc5e7d2ef86a791e05918e8d45..6ad3e7bc28530c0dd96455541341f72d
      }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 6261f3cff211635c33e960577f2c992ab550f6b8..7bca5f93e87efffadb7fbf9817feb61f06dafde8 100644
+index f72dd29cebf68bfcfd7c7dc496a3744d6cd5a5f2..0d8f661230993a77c89a59f251f79f31387af42b 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -921,13 +921,11 @@ cases:
+@@ -969,13 +969,11 @@ cases:
        echo "status: $?"
  
    - name: "ERR trap set inside a function runs there"
@@ -287,7 +287,7 @@ index 6261f3cff211635c33e960577f2c992ab550f6b8..7bca5f93e87efffadb7fbf9817feb61f
      stdin: |
        f() { trap 'echo err' ERR; return 3; }
        f
-@@ -936,7 +934,6 @@ cases:
+@@ -984,7 +982,6 @@ cases:
        echo "second call: $?"
  
    - name: "ERR trap set inside a subshell runs there"

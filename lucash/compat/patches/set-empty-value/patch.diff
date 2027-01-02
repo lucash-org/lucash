@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index a7589dd004d166b110c7bb45d896e22cb6a74626..04daaf7d2992dd86c323c4186ed0369c06ae874f 100644
+index 739b6ba64c57fb68c9fae60981b92851719162f2..435a72528815316f47a238552b76655f1cbaa592 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
-@@ -925,6 +925,7 @@ impl ShellValue {
+@@ -951,6 +951,7 @@ impl ShellValue {
          match self {
              Self::Unset(_) => Ok("".into()),
              Self::String(s) => match style {

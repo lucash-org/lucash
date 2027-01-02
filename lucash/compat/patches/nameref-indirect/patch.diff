@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 9af92415efc60889945338e56fb9177da9a6edee..0d4c90e01beffe62f0a0affd1ce83dabfd8c8e53 100644
+index 134fed42b170f23b3cae05de6f1033e557258188..04d95f44fcc80dace3476cfc015787f41b052c13 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2140,6 +2140,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2150,6 +2150,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          allow_unset_vars: bool,
          context: WordContext,
      ) -> Result<Expansion, error::Error> {

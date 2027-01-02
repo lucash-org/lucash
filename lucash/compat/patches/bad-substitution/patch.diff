@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 2da2a62fd838367952f94251d1dd5115a9650285..38f722f5e618438be689185c53ff90011dbad267 100644
+index acc92376f8695299a69a82986d2e8d509bd593b8..8c8ad2faf30afa547d6e95c1a76f5d971a27a2d7 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -1263,8 +1263,7 @@ peg::parser! {
+@@ -1281,8 +1281,7 @@ peg::parser! {
          // As in bash, these always start an expansion, whose end the tokenizer finds (so it
          // always does, in a word the tokenizer accepted). If none parses, the text is malformed
          // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
@@ -45,10 +45,10 @@ index 64b9cb32f9bde763126eaf5ef1f0e2a605d4f47c..c76dee308b7ae23dd742bced72c302e6
        # (Only whether an error is reported is checked; its wording differs between shells.)
        x=XVAL
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index c8d0f3b4b85ce3d484c8f2138b910e6240581cb3..157d0c05142ddba816a93ab951c90fdd26f0ede9 100644
+index a050b8c6737b54aff53f5a2cb5ab5b4b7a36bc9e..61b9f780f8c040558abf0967f1c75c68a1eb1cc6 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -939,7 +939,6 @@ cases:
+@@ -991,7 +991,6 @@ cases:
        echo "${u:-<<}" "${u:-<<-}"
  
    - name: "Bad substitution in braced parameter expansion"

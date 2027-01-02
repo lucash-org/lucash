@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f15a6e8ce8098357a04cb3be1016c987c66caee6..34dc2e1cc434a1e83ec976b82393bb641a79bdd1 100644
+index 48d111947354ef260a01b25465ba1c1a95ba99a6..af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -405,6 +405,21 @@ impl DeclareCommand {
+@@ -423,6 +423,21 @@ impl DeclareCommand {
                  .await?;
          }
  
@@ -24,26 +24,34 @@ index f15a6e8ce8098357a04cb3be1016c987c66caee6..34dc2e1cc434a1e83ec976b82393bb64
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -445,6 +460,7 @@ impl DeclareCommand {
+@@ -444,6 +459,7 @@ impl DeclareCommand {
+         if self.refuses_array_removal(context, &name, lookup)? {
+             return Ok(false);
+         }
++        let export_assigned = context.shell.options().export_variables_on_modification;
+         if let Some(var) = inherited {
+             // Refuse what a readonly variable doesn't allow before there's a local variable.
+             if var.is_readonly()
+@@ -502,6 +518,7 @@ impl DeclareCommand {
+             .as_deref()
+             .or_else(|| is_for_first_element.then_some("0"));
+ 
++        let had_value = initial_value.is_some();
+         if let Some(value) = initial_value {
+             if change(&self.make_nameref) == Some(true) && subscript.is_none() {
+                 // A name reference takes the name it points to as its own value.
+@@ -533,6 +550,9 @@ impl DeclareCommand {
+             .env_mut()
+             .get_mut_unresolved_using_policy(&name, lookup)
+         {
++            if export_assigned && had_value && !var.value().is_array() {
++                var.export();
++            }
+             self.apply_attributes_after_update(var, verb)?;
          }
  
-         // Look up the variable.
-+        let export_assigned = context.shell.options().export_variables_on_modification;
-         if let Some(var) = context
-             .shell
-             .env_mut()
-@@ -464,6 +480,9 @@ impl DeclareCommand {
- 
-             if let Some(initial_value) = initial_value {
-                 assign(var, assigned_index.as_deref(), initial_value, append)?;
-+                if export_assigned && !var.value().is_array() {
-+                    var.export();
-+                }
-             }
- 
-             self.apply_attributes_after_update(var, verb)?;
-@@ -504,6 +523,35 @@ impl DeclareCommand {
-         Ok(true)
+@@ -559,6 +579,34 @@ impl DeclareCommand {
+         }
      }
  
 +    /// Binds `name` in the local scope before its value is evaluated, as bash does: empty, or
@@ -74,15 +82,14 @@ index f15a6e8ce8098357a04cb3be1016c987c66caee6..34dc2e1cc434a1e83ec976b82393bb64
 +            .env_mut()
 +            .add(name, var, EnvironmentScope::Local)
 +    }
-+
      /// Checks the name of a declaration, and returns the name of the variable that the
      /// declaration acts on: the variable that a name reference refers to, unless the
      /// declaration changes the name reference attribute itself. Returns `None` after it
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 0818a14f26f1da12c072756d1cd1a39214fe5c93..6d5e2f40577395730eba7c6592b7813731158a8f 100644
+index d86359582a99204103d813fbb04a30b0f21d1d16..9d93c1482d14c03505b94db30dc1d4a4e57df6b4 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -283,6 +283,14 @@ impl ExportCommand {
+@@ -277,6 +277,14 @@ impl ExportCommand {
                  .evaluate_indexed_keys(&context.params, literal)
                  .await?;
          }
@@ -94,32 +101,32 @@ index 0818a14f26f1da12c072756d1cd1a39214fe5c93..6d5e2f40577395730eba7c6592b78137
 +        {
 +            context.shell.evaluate_integer_values(&mut value)?;
 +        }
-         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
-             variables::ShellValueUnsetType::Untyped,
-         ));
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b528292ccb03d8e725c0b6f475ca6a7c3d90982c..f1e5f0d87a3f553198121244aaf9aa049404d6d9 100644
+index 8aa624f0644c1c968048f689fe1654e0d18c6a5f..5fbb1fe0fab42cdf9a2f68920defd1e6c7165154 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1692,6 +1692,18 @@ async fn apply_assignment(
-         shell.evaluate_indexed_keys(params, literal).await?;
-     }
+@@ -1693,6 +1693,18 @@ async fn apply_assignment(
+         )
+     };
  
 +    // A variable with the integer attribute takes the arithmetic value of each value. A
 +    // readonly one refuses the value without an evaluation, and one for a single command keeps
 +    // its text.
-+    if required_scope.is_none()
++    if !for_command
 +        && shell
 +            .env()
-+            .get(variable_name)
++            .get(variable_name.as_str())
 +            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 +    {
 +        shell.evaluate_integer_values(&mut new_value)?;
 +    }
 +
-     // Read option before taking mutable borrow on env.
-     let export_variables_on_modification = shell.options().export_variables_on_modification;
- 
+     // A plain assignment.
+     if !for_command {
+         return shell.assign_env_var(
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
 index 35863fa40153014f492f0fadee37521b86aff4f5..c862041b0eee034083ccc386d6142558b5c834a4 100644
 --- a/brush-core/src/shell/expansion.rs
@@ -172,10 +179,10 @@ index 35863fa40153014f492f0fadee37521b86aff4f5..c862041b0eee034083ccc386d6142558
      /// an indexed array.
      ///
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 4e96894747e16c54589de96a098d57e7999792f2..e05fcf1705c2515cae382a9976a1883fbf43f551 100644
+index bd4c2e845aac8521157823d5ced37ed160545e78..7a6addc504d2610b9cdb861e2929cb6534570f78 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -787,7 +787,6 @@ cases:
+@@ -833,7 +833,6 @@ cases:
  
    - name: "Quoted array assignment applies integer attribute"
      # Integer assignment expression evaluation is a broader core assignment issue.
@@ -183,7 +190,7 @@ index 4e96894747e16c54589de96a098d57e7999792f2..e05fcf1705c2515cae382a9976a1883f
      stdin: |
        declare -ai 'arr=(1+2 3*4)'
        declare -p arr
-@@ -1394,7 +1393,6 @@ cases:
+@@ -1441,7 +1440,6 @@ cases:
        f
  
    - name: "the integer attribute evaluates an arithmetic value on assignment"

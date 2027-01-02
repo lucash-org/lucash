@@ -113,7 +113,6 @@ errexit-compound-status
 local-readonly-global
 xtrace-trap-depth
 shift-count-status
-error-color-terminal
 builtin-diagnostic-wording
 logout-builtin
 exec-ends-shell
@@ -139,7 +138,6 @@ fc-number-32-bits
 dirs-listing-write-error
 history-read-file
 getopts-leading-double-dash
-umask-print-symbolic
 read-timeout-forms
 read-count-zero
 read-hyphen-values

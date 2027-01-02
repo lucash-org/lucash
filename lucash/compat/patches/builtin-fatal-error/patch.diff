@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 07a7a9bdf353e1d6412108a31258b3d9690e200e..fcc912c382dc67d8ca30c3a4dff837f38bd695ac 100644
+index 431b8f51e7078ac773e58202b61bd992ac2608e6..4c3eb9c73356730efc6706c79f0c4a43ad96a634 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -797,11 +797,25 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -798,11 +798,25 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
                  }
              }
  
@@ -30,10 +30,10 @@ index 07a7a9bdf353e1d6412108a31258b3d9690e200e..fcc912c382dc67d8ca30c3a4dff837f3
      function: functions::Registration,
      mut context: ExecutionContext<'_, impl extensions::ShellExtensions>,
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index e7565f41d0793def01ee8842569495a3f30b7312..5efd22f79155fb6a3602570a44d632814f167b41 100644
+index 46e40f1df424411bdf466fa80f88662901f72bb2..52e7ff035449791796ea108b737a05b8cf8fda31 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-@@ -524,7 +524,6 @@ cases:
+@@ -596,7 +596,6 @@ cases:
        echo next2
  
    - name: "compgen -W with an unset variable under set -u"
@@ -41,7 +41,7 @@ index e7565f41d0793def01ee8842569495a3f30b7312..5efd22f79155fb6a3602570a44d63281
      ignore_stderr: true
      stdin: |
        set -u
-@@ -532,14 +531,12 @@ cases:
+@@ -604,14 +603,12 @@ cases:
        echo next
  
    - name: "compgen -W with ${x?} on an unset variable"
@@ -56,7 +56,7 @@ index e7565f41d0793def01ee8842569495a3f30b7312..5efd22f79155fb6a3602570a44d63281
      ignore_stderr: true
      stdin: |
        set -u
-@@ -548,7 +545,6 @@ cases:
+@@ -620,7 +617,6 @@ cases:
        echo next
  
    - name: "compgen -W with an unset variable under set -u, before ||"
@@ -64,7 +64,7 @@ index e7565f41d0793def01ee8842569495a3f30b7312..5efd22f79155fb6a3602570a44d63281
      ignore_stderr: true
      stdin: |
        set -u
-@@ -556,14 +552,12 @@ cases:
+@@ -628,14 +624,12 @@ cases:
        echo next
  
    - name: "command compgen -W with ${x?} on an unset variable"

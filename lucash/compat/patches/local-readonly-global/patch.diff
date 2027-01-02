@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a62b53d9ba9aad5d3e1e3537107a2e2569b67d34..b9a5c7df1b2424779d5918337acd7bab955176b5 100644
+index f3acbb9b211f6d1b90d0ff9639eb8bda4a01a8bb..99d2810fa0faf02e5be5e83cc19529c8c00fe507 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -371,6 +371,18 @@ impl DeclareCommand {
+@@ -384,6 +384,18 @@ impl DeclareCommand {
          let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
              return Ok(false);
          };
@@ -22,10 +22,10 @@ index a62b53d9ba9aad5d3e1e3537107a2e2569b67d34..b9a5c7df1b2424779d5918337acd7bab
              crate::export::trace_assignment(context, &name, value, append).await;
          }
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
-index 5cae69fcd39876178d7f40206bfa000dbc65e4eb..393d7530edc8a2529db3788856a8213b25c4b41b 100644
+index ab606afd963ef59d1dfb2adc177cdc44e1f2d46e..b1633f5af87294d816d8a3828adbb03b21e35203 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml
 +++ b/brush-shell/tests/cases/compat/errors.yaml
-@@ -276,7 +276,6 @@ cases:
+@@ -286,7 +286,6 @@ cases:
        echo "not reached"
  
    - name: "local of a readonly variable fails"

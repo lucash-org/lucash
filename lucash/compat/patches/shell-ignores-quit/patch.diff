@@ -15,7 +15,7 @@ index 2de1f4ac563744dc0d6b2053ab7cbefeb646cffc..6166d88bf4f43370f9934b881761612e
  pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
      Ok(())
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799..04127396e69073fc84399dce2bcff8f8edcce900 100644
+index f1198b632303fb4607591b1147bcb492d3d7ad41..41d047ce6faab7ac2078c2da6925e2dc8ded27e4 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,7 +6,7 @@ mod scoped;
@@ -28,7 +28,7 @@ index 62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799..04127396e69073fc84399dce2bcff8f8
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index b118f4932869b8e8c3f6f9c49612f6ca95d317ae..ed64af3d5f48853eae5c7dd714f71b2627eba849 100644
+index 6872c5c9b63e533366317d4543acee51add04563..fee14e6507ba246c95404137bdba7d35378eecb3 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
 @@ -102,6 +102,16 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
@@ -90,7 +90,7 @@ index d6d083fe5805293df8d49a347433673baf8a02a1..98e2b34f8c7c8a81545d4818624014a1
          }
      }
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index b4ff61717ffe56785a64862956fc19a798dd83f6..d7e4c2798e826dd8573307129b3cb72fc0dde667 100644
+index ebb4ae084a71668886b14c0249750f7ac55c9ad0..6d7837ec49529f64d2f5575f03efd4541824e92b 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -436,6 +436,10 @@ async fn instantiate_shell(
@@ -125,7 +125,7 @@ index 40e0772eb5bbf81e815b34d2a3f24e72a8b6f930..02140b9e50da436acc5b7c706a638e35
        echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 9a675a220246f2dc35e4e5860da45afeff8e71f8..fa4f6519edabefb0b22aaec2bed9598e436f3c5b 100644
+index aca712418f1402ff45d87cc1091ce5cfc9567c4d..90a006f628bb99e2e2a52568c66f6c9483e20257 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -545,7 +545,6 @@ cases:

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a03212b0641b13ba7fe410dced5acd2970351b73..5b26b410bea851f8536067ba2e3d1394284c8350 100644
+index 059b9a0eef98eeadd53c811345de3df35a01e431..04d75b629efe345018b4b0e500b96862727ca33d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -438,8 +438,14 @@ impl Execute for ast::Pipeline {
+@@ -436,8 +436,14 @@ impl Execute for ast::Pipeline {
              wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
                  .await?;
  

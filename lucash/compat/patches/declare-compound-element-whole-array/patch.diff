@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 5e66b2e65375d8db583bbe411b55c2bfde85dfc8..26d9e54d036698b4f8e18265ef943872c4c39bd1 100644
+index c61d5768c711706b59027188c11fe7298f5e930b..62caeb70c89a9e20741104f6d144f54c73591771 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -394,15 +394,16 @@ impl DeclareCommand {
+@@ -407,15 +407,16 @@ impl DeclareCommand {
              lookup
          };
  
@@ -22,7 +22,7 @@ index 5e66b2e65375d8db583bbe411b55c2bfde85dfc8..26d9e54d036698b4f8e18265ef943872
              && text.starts_with('(')
              && text.ends_with(')')
              && self.takes_compound_value(context, &name, lookup, verb)
-@@ -420,6 +421,7 @@ impl DeclareCommand {
+@@ -433,6 +434,7 @@ impl DeclareCommand {
                  return Ok(false);
              };
              initial_value = Some(ShellValueLiteral::Array(literal));
@@ -31,10 +31,10 @@ index 5e66b2e65375d8db583bbe411b55c2bfde85dfc8..26d9e54d036698b4f8e18265ef943872
  
          // The keys of a compound value for an indexed array are arithmetic.
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 76b646393dc53901972b425b82d1620c927ec4ab..94db199607446bc7a4f4d67e4c4e3c0ad6dc30f4 100644
+index 2dfb96589bc4133902a1cce30b2c94ad737c8674..c2d74d61211e458778e63bd26404eb75f8dc0dac 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1123,7 +1123,6 @@ cases:
+@@ -1170,7 +1170,6 @@ cases:
    - name: "Compound value assigned to an array element targets the whole array"
      # A shell drops the subscript and applies the compound assignment to the whole array; brush
      # stores the compound text as the element's literal value.

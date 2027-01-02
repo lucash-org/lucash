@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3fd3e59180b53d2d20ee44e5c52ba7d619a15cf4..17cb8acee65a7f1f205aae90a22718ee265cf58f 100644
+index e0027df7d89d92f4d03db269a2ec41a7d69b243e..d4dd47ca5c6be16f77e1e14908b4ff3580c5d3f0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -2218,8 +2218,9 @@ fn setup_process_substitution(
+@@ -2191,8 +2191,9 @@ fn setup_process_substitution(
      subshell_cmd: &ast::SubshellCommand,
  ) -> Result<(ShellFd, OpenFile), error::Error> {
      // TODO(execute): Don't execute synchronously!
@@ -35,7 +35,7 @@ index 15f2f059b4be697495a99e8d329f40b727732d49..d0179175eda9e5749c78d9b8788c52cb
      pub(crate) const fn set_status_before_return(&mut self, status: u8) {
          self.status_before_return = status;
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 5415a6bc58d5ecba70ebd39ca2907a244a19d7ec..07921cdc29fdae0046e344d5c0918e22b08bae1a 100644
+index 3fa6c9fb18eba6983df46c802e62eea15b5ab4bd..22951057ad62708476b9aaf490c0f6067814947f 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -410,7 +410,6 @@ cases:

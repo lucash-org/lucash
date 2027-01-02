@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index f9929df890b02cd605e50124eede5ef1871e6d0e..0818a14f26f1da12c072756d1cd1a39214fe5c93 100644
+index 454177faea020fe399ca435b5279adb039781c47..d86359582a99204103d813fbb04a30b0f21d1d16 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -2,7 +2,7 @@ use itertools::Itertools;
@@ -8,7 +8,7 @@ index f9929df890b02cd605e50124eede5ef1871e6d0e..0818a14f26f1da12c072756d1cd1a392
  use brush_core::{
 -    ExecutionExitCode, ExecutionResult, builtins,
 +    ExecutionResult, builtins,
-     env::{self, EnvironmentScope},
+     env::{self, AssignmentOptions, EnvironmentScope},
      parser::ast,
      variables,
 @@ -98,8 +98,9 @@ impl ExportCommand {
@@ -40,10 +40,10 @@ index f9929df890b02cd605e50124eede5ef1871e6d0e..0818a14f26f1da12c072756d1cd1a392
  
                      let value = variables::ShellValueLiteral::Scalar(value.to_owned());
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index ce9c2ea974d1f447f943b53b789ffaf7939cf712..1e10eae013d981a24441e74e3d7ca71c138a07ba 100644
+index dee29e7949a23a521306c758eb780d2e4c512638..c8ef2d39f8748e8613dcc7bc4044b6ac575edecc 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1253,7 +1253,6 @@ cases:
+@@ -1300,7 +1300,6 @@ cases:
        echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
  
    - name: "Declaration diagnostics name the builtin and quote the operand"

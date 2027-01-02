@@ -167,6 +167,9 @@ impl TestCase {
         test_cmd.env("LC_ALL", "C");
         // Hard-code a well known prompt for PS1.
         test_cmd.env("PS1", "test$ ");
+        // Keep interactive shells away from the history files of whoever runs the tests. (Without
+        // HOME, they still find the home directory.)
+        test_cmd.env("HISTFILE", "");
         // Try to get decent backtraces when problems get hit.
         test_cmd.env("RUST_BACKTRACE", "1");
         // Compute a PATH that contains what we need.
@@ -210,14 +213,16 @@ impl TestCase {
     #[cfg(pty)]
     fn run_command_with_pty(&self, cmd: std::process::Command) -> Result<RunResult> {
         use crate::util::{make_expectrl_output_readable, read_expectrl_log};
-        use expectrl::{Expect, process::Termios as _};
+        use expectrl::Expect;
 
         let mut log = Vec::new();
         let writer = std::io::Cursor::new(&mut log);
 
         let start_time = std::time::Instant::now();
+        // expectrl leaves the terminal's echo off. Its `set_echo` could turn it on, but then waits,
+        // with no time limit, to see it on. If the shell turned it off in between, as it does to
+        // edit a line, that wait would never end.
         let mut p = crate::lucash::pty::Owned::spawn(cmd, writer)?;
-        p.set_echo(true)?;
         if let Some(timeout) = self.timeout_in_seconds {
             p.set_expect_timeout(Some(std::time::Duration::from_secs(timeout)));
         }

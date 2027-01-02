@@ -674,9 +674,9 @@ fn enable_xtrace_to_file(
     Ok(())
 }
 
-fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
+const fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
     error_formatter::Formatter {
-        use_color: !args.disable_color && std::io::stderr().is_terminal(),
+        use_color: !args.disable_color,
     }
 }
 

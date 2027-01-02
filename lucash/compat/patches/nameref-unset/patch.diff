@@ -62,10 +62,10 @@ index 49f27a0e41e1d24f24663d6bf86345d656727c01..29c9f7cf1034d0bb77dbeae7a54a074b
      shell: &mut Shell<impl brush_core::ShellExtensions>,
      name: &str,
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
-index 62e6bdc689113ddc7986402c0840d412d223aa2b..1f2eed89c69e44315b00713c8d1c3233093821e0 100644
+index d707b8c659e883cfce93b648042186faa6cb0324..38862a8cdcd2ce81d88b4ea804f7e4f05547d330 100644
 --- a/brush-core/src/env.rs
 +++ b/brush-core/src/env.rs
-@@ -332,12 +332,26 @@ impl ShellEnvironment {
+@@ -355,12 +355,26 @@ impl ShellEnvironment {
      //
  
      /// Tries to unset the variable with the given name in the environment, returning

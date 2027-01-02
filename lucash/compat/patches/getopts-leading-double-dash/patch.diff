@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/getopts.rs b/brush-builtins/src/getopts.rs
-index 0e0a4c20bd06a5479ec066f96c654293af494201..8b9e4c9646686bc44928a02a6b51061c76540b1d 100644
+index 94c24a5e6a33e509173410cb829a6a8f7daedbca..81dc3c1a3fdb1d7a62cf1cfe9df068e84ce3f41e 100644
 --- a/brush-builtins/src/getopts.rs
 +++ b/brush-builtins/src/getopts.rs
 @@ -86,7 +86,7 @@ fn parse_option_spec(spec: &str) -> OptionSpec {

@@ -88,7 +88,7 @@ index 83756c4384c618ec31dd6f0234df50a2c25c1f98..f3c3ef5f03bc61ffd23a1fb690cde116
          self.handlers.remove(&signal_type);
      }
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index bcd38536f18802e9974ff732dad1d489160ddb38..c8d14de83560d74501b82b085aa97a1c5a48b2f8 100644
+index 66b1aacd10f95c53bf3d6ad872c648ca721043c5..1ea08c8a6c2e69b3df6e81470426695970b83a6a 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -432,6 +432,9 @@ async fn instantiate_shell(
@@ -102,7 +102,7 @@ index bcd38536f18802e9974ff732dad1d489160ddb38..c8d14de83560d74501b82b085aa97a1c
      // Register shims for any bundled commands in the installed registry.
      // Done here (not inside the inner instantiators) so both paths are
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 5313528a4e42ab13c99dd6b0b80cb4671cb6adec..79263b65709e22241d47e05863e9fc203e302e63 100644
+index 8bc5cb8b8e3ce2508a2ac3f1de8ff1756b3a06d2..f2733933a6cd800da02af1f3ec4c0700c89445fd 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -151,7 +151,6 @@ cases:

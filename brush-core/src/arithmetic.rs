@@ -82,7 +82,10 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
     }
 }
 
-/// Evaluate the given arithmetic expression, returning the resulting numeric value.
+/// Expand and evaluate the given arithmetic expression, returning the resulting numeric value.
+///
+/// The expression must be as it was written. If it has been expanded already, then use
+/// [`eval_expanded`]: expanding it again would treat the value of a variable as shell syntax.
 ///
 /// # Arguments
 ///
@@ -107,23 +110,8 @@ async fn expand_and_eval_as(
     trace_if_needed: bool,
     kind: expansion::WordKind,
 ) -> Result<i64, EvalError> {
-    // Per documentation, first shell-expand it.
-    let options = expansion::ExpanderOptions {
-        kind,
-        ..Default::default()
-    };
-    let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
-        .await
-        .map_err(|e| match *e.kind() {
-            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
-                EvalError::SubstitutionFlow(flow, exit_code)
-            }
-            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
-        })?;
-
-    // Now parse.
-    let expr = brush_parser::arithmetic::parse(&expanded_self)
-        .map_err(|_e| EvalError::ParseError(expanded_self))?;
+    let options = expansion::ExpanderOptions::default();
+    let expr = expand_and_parse_as(shell, params, expr, &options, kind).await?;
 
     // Trace if applicable.
     if trace_if_needed && shell.options().print_commands_and_arguments {
@@ -134,6 +122,87 @@ async fn expand_and_eval_as(
 
     // Now evaluate.
     expr.eval(shell)
+}
+
+
+async fn expand_and_parse_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    options: &expansion::ExpanderOptions,
+    kind: expansion::WordKind,
+) -> Result<ast::ArithmeticExpr, EvalError> {
+    // Per documentation, first shell-expand it.
+    let expanded = expand_with_options_as(shell, params, expr, options, kind).await?;
+
+    // Now parse.
+    parse_expanded(&expanded)
+}
+
+/// Expands an arithmetic expression, without evaluating it.
+///
+/// # Arguments
+///
+/// * `shell` - The shell to use for expansion.
+/// * `params` - The execution parameters to use during expansion.
+/// * `expr` - The unexpanded arithmetic expression.
+/// * `options` - Options for expanding the expression. The kind of word is ignored.
+pub(crate) async fn expand_with_options(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    options: &expansion::ExpanderOptions,
+) -> Result<String, EvalError> {
+    let kind = expansion::WordKind::ArithmeticExpression;
+    expand_with_options_as(shell, params, expr, options, kind).await
+}
+
+async fn expand_with_options_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    options: &expansion::ExpanderOptions,
+    kind: expansion::WordKind,
+) -> Result<String, EvalError> {
+    let options = expansion::ExpanderOptions {
+        kind,
+        ..*options
+    };
+    expansion::basic_expand_word_with_options(shell, params, expr, &options)
+        .await
+        .map_err(|e| match *e.kind() {
+            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
+                EvalError::SubstitutionFlow(flow, exit_code)
+            }
+            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
+        })
+}
+
+/// Evaluate an arithmetic expression that has been expanded already, returning the resulting
+/// numeric value. Nothing in it is expanded again.
+///
+/// # Arguments
+///
+/// * `shell` - The shell to use for evaluation.
+/// * `expanded_expr` - The expanded arithmetic expression to evaluate.
+pub(crate) fn eval_expanded(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    expanded_expr: &str,
+) -> Result<i64, EvalError> {
+    parse_expanded(expanded_expr)?.eval(shell)
+}
+
+fn parse_expanded(expanded_expr: &str) -> Result<ast::ArithmeticExpr, EvalError> {
+    // Often it's just a decimal number, which needs no parser. (A leading 0 makes it octal.)
+    if !expanded_expr.starts_with('0')
+        && expanded_expr.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(number) = expanded_expr.parse()
+    {
+        return Ok(ast::ArithmeticExpr::Literal(number));
+    }
+
+    brush_parser::arithmetic::parse(expanded_expr)
+        .map_err(|_e| EvalError::ParseError(expanded_expr.to_owned()))
 }
 
 /// Trait implemented by evaluatable arithmetic expressions.
@@ -265,8 +334,7 @@ fn deref_lvalue(
         }
     };
 
-    let parsed_value = brush_parser::arithmetic::parse(value_str.as_ref())
-        .map_err(|_err| EvalError::ParseError(value_str.to_string()))?;
+    let parsed_value = parse_expanded(value_str.as_ref())?;
 
     // Literals don't need depth tracking — they can't cause recursion.
     // Only increment depth when the parsed value requires further evaluation
@@ -418,8 +486,9 @@ fn assign(
     value: i64,
     depth: u32,
 ) -> Result<i64, EvalError> {
-    match lvalue {
+    let (name, subscript) = match lvalue {
         ast::ArithmeticTarget::Variable(name) => {
+            // A name reference to an array element assigns the element.
             if let Ok(Some(target)) = shell
                 .env()
                 .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
@@ -430,33 +499,28 @@ fn assign(
                 return assign(shell, &element, value, depth);
             }
 
-            shell
-                .env_mut()
-                .update_or_add(
-                    name.as_str(),
-                    variables::ShellValueLiteral::Scalar(value.to_string()),
-                    |_| Ok(()),
-                    env::EnvironmentLookup::Anywhere,
-                    env::EnvironmentScope::Global,
-                )
-                .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+            // An indexed array's name stands for its first element. As in bash, an associative
+            // array's doesn't.
+            let is_indexed_array = shell
+                .env_var(name)
+                .is_some_and(|var| var.value().is_indexed_array());
+            (name, is_indexed_array.then(|| "0".to_owned()))
         }
         ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+            // It's evaluated here, to count towards the depth; a number is then its own value.
             let index_str = subscript(shell, name, (index_expr, text), depth)?;
-
-            shell
-                .env_mut()
-                .update_or_add_array_element(
-                    name.as_str(),
-                    index_str,
-                    value.to_string(),
-                    |_| Ok(()),
-                    env::EnvironmentLookup::Anywhere,
-                    env::EnvironmentScope::Global,
-                )
-                .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+            (name, Some(index_str))
         }
-    }
+    };
+
+    shell
+        .assign_env_var(
+            name,
+            subscript.as_deref(),
+            variables::ShellValueLiteral::Scalar(value.to_string()),
+            env::AssignmentOptions::default(),
+        )
+        .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
 
     Ok(value)
 }

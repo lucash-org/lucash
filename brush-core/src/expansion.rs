@@ -8,6 +8,7 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
 use itertools::Itertools;
 
 use crate::ExecutionParameters;
+use crate::arithmetic;
 use crate::arithmetic::ExpandAndEvaluate;
 use crate::braceexpansion;
 use crate::commands;
@@ -657,6 +658,7 @@ pub(crate) async fn basic_expand_heredoc_word(
         params,
         word_str.as_ref(),
         brush_parser::word::DoubleQuotedTextKind::HereDoc,
+        &ExpanderOptions::default(),
     )
     .await
 }
@@ -672,16 +674,19 @@ pub(crate) async fn basic_expand_heredoc_word(
 /// * `shell` - The shell in which to perform expansion.
 /// * `params` - The execution parameters to use during expansion.
 /// * `word_str` - The prompt text to expand, as a string.
+/// * `options` - Options to customize the behavior of the expander. The kind of word is ignored.
 pub(crate) async fn basic_expand_prompt_word(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
     word_str: impl AsRef<str>,
+    options: &ExpanderOptions,
 ) -> Result<String, error::Error> {
     expand_double_quoted_body(
         shell,
         params,
         word_str.as_ref(),
         brush_parser::word::DoubleQuotedTextKind::Prompt,
+        options,
     )
     .await
 }
@@ -693,10 +698,15 @@ async fn expand_double_quoted_body(
     params: &ExecutionParameters,
     body: &str,
     kind: brush_parser::word::DoubleQuotedTextKind,
+    options: &ExpanderOptions,
 ) -> Result<String, error::Error> {
     // A body is a scalar word: braces aren't expanded anywhere within double quotes,
     // words nested in the body included.
-    let mut expander = WordExpander::new(shell, params, WordKind::Scalar);
+    let options = ExpanderOptions {
+        kind: WordKind::Scalar,
+        ..*options
+    };
+    let mut expander = WordExpander::new_from_options(shell, params, &options);
     expander.expand_double_quoted_body(body, kind).await
 }
 
@@ -892,6 +902,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             disable_command_substitutions: !options.execute_command_substitutions,
             disable_pathname_expansion: !options.pathname_expand,
             within_prompt: false,
+        }
+    }
+
+    /// The options this expander was created with. Whatever is expanded on its behalf outside of
+    /// it, such as arithmetic or a prompt string, must be given these.
+    const fn options(&self) -> ExpanderOptions {
+        ExpanderOptions {
+            kind: self.kind,
+            execute_command_substitutions: !self.disable_command_substitutions,
+            pathname_expand: !self.disable_pathname_expansion,
         }
     }
 
@@ -2354,23 +2374,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<(), error::Error> {
         let element = self.nameref_element(parameter);
         let parameter = element.as_ref().unwrap_or(parameter);
-        let (variable_name, index) = match parameter {
+        let (variable_name, subscript) = match parameter {
             brush_parser::word::Parameter::Named(name) => (name, None),
             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                let is_set_assoc_array = if let Some((_, var)) = self.shell.env().get(name) {
-                    matches!(
-                        var.value(),
-                        ShellValue::AssociativeArray(_)
-                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
-                    )
+                // How a subscript is expanded depends on whether it's a key or arithmetic.
+                let is_associative = self
+                    .shell
+                    .env_var(name)
+                    .is_some_and(|var| var.value().is_associative_array());
+                let subscript = if is_associative {
+                    self.expand_own_word_to_str(index, context).await?
                 } else {
-                    false
+                    let options = self.options();
+                    arithmetic::expand_with_options(self.shell, self.params, index, &options)
+                        .await?
                 };
-
-                let index_to_use = self
-                    .expand_array_index(index.as_str(), is_set_assoc_array, context)
-                    .await?;
-                (name, Some(index_to_use))
+                (name, Some(subscript))
             }
             brush_parser::word::Parameter::Positional(_)
             | brush_parser::word::Parameter::NamedWithAllIndices {
@@ -2382,26 +2401,12 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             }
         };
 
-        let value = value.into();
-
-        if let Some(index) = index {
-            self.shell.env_mut().update_or_add_array_element(
-                variable_name,
-                index,
-                value,
-                |_| Ok(()),
-                env::EnvironmentLookup::Anywhere,
-                env::EnvironmentScope::Global,
-            )
-        } else {
-            self.shell.env_mut().update_or_add(
-                variable_name,
-                variables::ShellValueLiteral::Scalar(value),
-                |_| Ok(()),
-                env::EnvironmentLookup::Anywhere,
-                env::EnvironmentScope::Global,
-            )
-        }
+        self.shell.assign_env_var(
+            variable_name,
+            subscript.as_deref(),
+            variables::ShellValueLiteral::Scalar(value.into()),
+            env::AssignmentOptions::default(),
+        )
     }
 
     /// Expands `${name[@]@K}` or `${name[@]@k}` of an array to its keys and values: one word
@@ -2940,7 +2945,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<String, error::Error> {
         match op {
             brush_parser::word::ParameterTransformOp::PromptExpand => {
-                prompt::expand_prompt(self.shell, self.params, s).await
+                let options = self.options();
+                prompt::expand_prompt(self.shell, self.params, s, &options).await
             }
             brush_parser::word::ParameterTransformOp::CapitalizeInitial => {
                 Ok(to_initial_capitals(s))

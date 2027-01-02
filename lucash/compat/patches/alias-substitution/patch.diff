@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de46441bdd 100644
+index ebc3e3ff26a826fde64825de5fb500e0fa4eb139..bfb726e43867e7de4da7bbf8b4c55a43f811e3c7 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -31,7 +31,7 @@ index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de
  use std::io::Write;
  use std::path::{Path, PathBuf};
  
-@@ -716,7 +716,7 @@ async fn spawn_pipeline_processes(
+@@ -714,7 +714,7 @@ async fn spawn_pipeline_processes(
  
          // A simple command in a shell of its own has its DEBUG trap run in this shell first.
          if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
@@ -40,7 +40,7 @@ index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de
              let _ = shell.before_command(text, params).await;
          }
  
-@@ -1510,7 +1510,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1507,7 +1507,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          mut params: ExecutionParameters,
      ) -> Result<ExecutionSpawnResult, error::Error> {
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
@@ -49,7 +49,7 @@ index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
-@@ -1611,29 +1611,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1608,29 +1608,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      }
                  }
                  CommandPrefixOrSuffixItem::Word(arg) => {
@@ -80,7 +80,7 @@ index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de
                      // Like bash, only a command name written as a plain word that names a
                      // declaration builtin, also after `command` in POSIX mode, declares.
                      let plain = declaration_name
-@@ -1803,78 +1784,6 @@ async fn execute_command(
+@@ -1786,78 +1767,6 @@ async fn execute_command(
      cmd.execute().await
  }
  
@@ -534,18 +534,20 @@ index 99576a9a81b09dc377d854a328589e298bdb7694..6703a7a4b8b94597e4744af16dd6d3cb
      Some(elements.into_iter().cloned().collect())
  }
 diff --git a/brush-parser/src/parser/peg.rs b/brush-parser/src/parser/peg.rs
-index 7de64a647997119f160d6168f195cd45d7060f5a..e5c56f41a656ea717dfb1ce1bf171e0deba473fa 100644
+index d27bd6fed4452404dad04596e57813b4050ccec6..3597be5bf84dccf149503c6d2b335fb575bd4ab4 100644
 --- a/brush-parser/src/parser/peg.rs
 +++ b/brush-parser/src/parser/peg.rs
-@@ -517,10 +517,17 @@ peg::parser! {
+@@ -527,12 +527,19 @@ peg::parser! {
              expected!("simple command")
  
          rule cmd_name() -> &'input Token =
 -            non_reserved_word()
 +            start:position!() w:non_reserved_word() mark_alias(start, false) { w }
  
+         // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
+         // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
          rule cmd_word() -> &'input Token =
--            !assignment_word() w:non_reserved_word() { w }
+-            !assignment_word() w:word() { w }
 +            !assignment_word() w:cmd_name() { w }
 +
 +        rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
@@ -557,7 +559,7 @@ index 7de64a647997119f160d6168f195cd45d7060f5a..e5c56f41a656ea717dfb1ce1bf171e0d
  
          rule cmd_prefix() -> ast::CommandPrefix =
              p:(
-@@ -544,7 +551,7 @@ peg::parser! {
+@@ -556,7 +563,7 @@ peg::parser! {
                      let (assignment, word) = assignment_and_word;
                      ast::CommandPrefixOrSuffixItem::AssignmentWord(assignment, word)
                  } /
@@ -567,10 +569,10 @@ index 7de64a647997119f160d6168f195cd45d7060f5a..e5c56f41a656ea717dfb1ce1bf171e0d
                  }
              )+ { ast::CommandSuffix(s) }
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 213e646742bcaa919571f8630c6e603c150e10f7..59b92cc601d04b22764bff17913fa9afe80bbb9c 100644
+index f88b29f1fed58d191a864002c0a9da47e927b451..0d07b73b8971ae12847be018a5c5585cc591adab 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -188,6 +188,16 @@ impl TokenizerError {
+@@ -193,6 +193,16 @@ impl TokenizerError {
  pub(crate) struct Tokens<'a> {
      /// Sequence of tokens.
      pub tokens: &'a [Token],
@@ -588,7 +590,7 @@ index 213e646742bcaa919571f8630c6e603c150e10f7..59b92cc601d04b22764bff17913fa9af
  
  #[derive(Clone, Debug)]
 diff --git a/brush-shell/tests/cases/compat/builtins/alias.yaml b/brush-shell/tests/cases/compat/builtins/alias.yaml
-index 32474797ac446ca78ddd95bb752446681159d7fe..557a1ae660ae09bbb771be2cfebba86efd69afa2 100644
+index 4f63d9b458c3767f2df935f0ab90642db0d8eb5c..03fd326e9f6bec70ae9abe4d78759d8e4a64ce40 100644
 --- a/brush-shell/tests/cases/compat/builtins/alias.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/alias.yaml
 @@ -194,7 +194,6 @@ cases:
