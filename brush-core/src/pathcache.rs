@@ -201,4 +201,3 @@ impl PathCache {
         self.cache.remove(name.as_ref()).is_some()
     }
 }
-

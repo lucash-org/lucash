@@ -30,4 +30,3 @@ pub(crate) fn unknown_time_zone_name(tz: &str) -> Option<String> {
         .collect();
     Some(if name.len() < 3 { String::new() } else { name })
 }
-

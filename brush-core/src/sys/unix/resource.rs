@@ -157,4 +157,3 @@ fn limit_to_u64(limit: nix::libc::rlim_t) -> u64 {
 fn u64_to_limit(limit: u64) -> nix::libc::rlim_t {
     nix::libc::rlim_t::try_from(limit).unwrap_or(nix::libc::rlim_t::MAX)
 }
-

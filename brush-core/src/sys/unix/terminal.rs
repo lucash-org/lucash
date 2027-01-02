@@ -170,4 +170,3 @@ pub fn get_columns(file: &openfiles::OpenFile) -> Option<usize> {
     let (terminal_size::Width(columns), _) = terminal_size::terminal_size_of(fd)?;
     Some(usize::from(columns))
 }
-

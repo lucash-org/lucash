@@ -75,6 +75,22 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709
      /// Removes the top from from the stack. If the stack is empty, does nothing and
      /// returns `None`; otherwise, returns the removed call frame.
      pub fn pop(&mut self) -> Option<Frame> {
+@@ -669,6 +681,14 @@ mod tests {
+     use crate::SourceInfo;
+     use pretty_assertions::assert_matches;
+-
++
++    #[cfg(feature = "serde")]
++    #[test]
++    fn call_stack_without_loop_depth_loads() -> anyhow::Result<()> {
++        let saved = serde_json::to_value(CallStack::new())?;
++        let stack: CallStack = serde_json::from_value(saved)?;
++        assert_eq!(stack.loop_depth, 0);
++        Ok(())
++    }
+     #[test]
+     fn test_call_stack_new() {
+         let stack = CallStack::new();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
 index 5fbb1fe0fab42cdf9a2f68920defd1e6c7165154..ba44efff96dffa6cd09d675eec4a7867d0baaa3e 100644
 --- a/brush-core/src/interp.rs

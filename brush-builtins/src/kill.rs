@@ -242,4 +242,3 @@ fn print_signals(
 
     Ok(exit_code)
 }
-

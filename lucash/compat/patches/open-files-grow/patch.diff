@@ -204,7 +204,7 @@ diff --git a/brush-core/src/sys/unix/resource.rs b/brush-core/src/sys/unix/resou
 index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..c79c668b6c9cfe0f8a21764c7850a0eef5e723b8 100644
 --- a/brush-core/src/sys/unix/resource.rs
 +++ b/brush-core/src/sys/unix/resource.rs
-@@ -29,3 +29,132 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
+@@ -29,3 +29,131 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
      #[allow(clippy::cast_possible_truncation)]
      std::time::Duration::new(time.tv_sec() as u64, time.tv_usec() as u32 * 1000)
  }
@@ -336,7 +336,6 @@ index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..c79c668b6c9cfe0f8a21764c7850a0ee
 +fn u64_to_limit(limit: u64) -> nix::libc::rlim_t {
 +    nix::libc::rlim_t::try_from(limit).unwrap_or(nix::libc::rlim_t::MAX)
 +}
-+
 diff --git a/brush-shell/tests/cases/compat/redirection.yaml b/brush-shell/tests/cases/compat/redirection.yaml
 index 56a30ed273ad21139886911d786eecdebf146a7c..7c3bba19d993edcc0ef90381c02ab1986b7b0519 100644
 --- a/brush-shell/tests/cases/compat/redirection.yaml

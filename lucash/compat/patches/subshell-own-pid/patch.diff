@@ -147,7 +147,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec1a228a32
 --- /dev/null
 +++ b/brush-core/src/subshells.rs
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,87 @@
 +//! The process IDs of subshells, which run in the shell's process, and the signals that `kill` sends to them.
 +
 +use std::sync::atomic::{AtomicI32, Ordering};
@@ -235,7 +235,6 @@ index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec
 +        pid + 1
 +    }
 +}
-+
 diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
 index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c50658507c447 100644
 --- a/brush-core/src/sys/stubs/signal.rs
