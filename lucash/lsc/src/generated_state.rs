@@ -69,7 +69,7 @@ impl Scan {
             && self.quote == Quote::None
             && !matches!(
                 self.frames.last(),
-                Some(Frame::Arithmetic { .. } | Frame::Bracket | Frame::Parameter { .. })
+                Some(Frame::Arithmetic { .. } | Frame::Bracket { .. } | Frame::Parameter { .. })
             )
             && line.trim_start().starts_with('#')
     }

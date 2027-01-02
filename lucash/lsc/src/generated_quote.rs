@@ -28,8 +28,9 @@ pub enum Frame {
     },
     /// Arithmetic, with the number of open `(`.
     Arithmetic { depth: usize },
-    /// The bracket form of arithmetic, as in `$[…]`.
-    Bracket,
+    /// The bracket form of arithmetic, as in `$[…]` or an array
+    /// subscript, with the number of open `[`.
+    Bracket { depth: usize },
     /// A parameter expansion `${…}`, with the quote to return to at `}`.
     Parameter { outer: Quote },
     /// A backquote command substitution, with the quote to return to.

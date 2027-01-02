@@ -17,7 +17,15 @@ pub fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
         return Step::Comment;
     }
     if letter == '`' {
+        start_pattern_word(state);
         return read_backtick(state);
+    }
+    if letter == '[' && !state.word_start {
+        start_pattern_word(state);
+        state.frames.push(Frame::Bracket { depth: 1 });
+        state.word_start = false;
+        state.command_start = false;
+        return Step::After(index + 1);
     }
     if let Some(step) = read_plain_word(state, letters, index) {
         return step;
@@ -43,13 +51,13 @@ pub fn read_plain(state: &mut Scan, letters: &[char], index: usize) -> Step {
 /// Reads a backslash, a `$` form, or a word at a word start outside
 /// quotes.
 fn read_plain_word(state: &mut Scan, letters: &[char], index: usize) -> Option<Step> {
+    if let Some(step) = read_plain_word_start(state, letters, index) {
+        return Some(step);
+    }
     if let Some(step) = read_plain_escape(state, letters, index) {
         return Some(step);
     }
-    if let Some(step) = read_plain_dollar(state, letters, index) {
-        return Some(step);
-    }
-    read_plain_word_start(state, letters, index)
+    read_plain_dollar(state, letters, index)
 }
 
 /// Reads a backslash outside quotes, and skips the character it escapes.
@@ -58,6 +66,7 @@ fn read_plain_escape(state: &mut Scan, letters: &[char], index: usize) -> Option
         return None;
     }
     if letters.get(index + 1).is_some() {
+        start_pattern_word(state);
         state.word_start = false;
         state.command_start = false;
         return Some(Step::After(index + 2));
@@ -71,21 +80,27 @@ fn read_plain_dollar(state: &mut Scan, letters: &[char], index: usize) -> Option
         return None;
     }
     match letters.get(index + 1).copied() {
-        Some('(') => return Some(start_dollar(state, letters, index)),
+        Some('(') => {
+            start_pattern_word(state);
+            return Some(start_dollar(state, letters, index));
+        }
         Some('\'') => {
+            start_pattern_word(state);
             state.quote = Quote::Ansi;
             state.word_start = false;
             state.command_start = false;
             return Some(Step::After(index + 2));
         }
         Some('{') => {
+            start_pattern_word(state);
             state.frames.push(Frame::Parameter { outer: Quote::None });
             state.word_start = false;
             state.command_start = false;
             return Some(Step::After(index + 2));
         }
         Some('[') => {
-            state.frames.push(Frame::Bracket);
+            start_pattern_word(state);
+            state.frames.push(Frame::Bracket { depth: 1 });
             state.word_start = false;
             state.command_start = false;
             return Some(Step::After(index + 2));
@@ -109,6 +124,7 @@ fn read_command_keyword(state: &mut Scan, letters: &[char], index: usize) -> Opt
     }
     for keyword in KEYWORDS {
         if is_word(letters, index, keyword) {
+            start_pattern_word(state);
             state.word_start = false;
             state.time_option = if keyword == "time" {
                 TimeOption::Waiting
@@ -127,6 +143,7 @@ fn read_time_option(state: &mut Scan, letters: &[char], index: usize) -> Option<
     let option = ["-p", "--"]
         .into_iter()
         .find(|option| is_word(letters, index, option))?;
+    start_pattern_word(state);
     state.word_start = false;
     state.command_start = true;
     state.time_option = TimeOption::Waiting;
@@ -152,6 +169,7 @@ fn read_plain_word_start(state: &mut Scan, letters: &[char], index: usize) -> Op
         return Some(step);
     }
     if letters.get(index) == Some(&'(') && letters.get(index + 1) == Some(&'(') {
+        start_pattern_word(state);
         state.frames.push(Frame::Arithmetic { depth: 2 });
         state.word_start = false;
         state.command_start = false;

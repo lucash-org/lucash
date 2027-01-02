@@ -47,15 +47,21 @@ const fn read_single(state: &mut Scan, letter: char) -> Step {
 fn in_arithmetic(state: &Scan) -> bool {
     matches!(
         state.frames.last(),
-        Some(Frame::Arithmetic { .. } | Frame::Bracket)
+        Some(Frame::Arithmetic { .. } | Frame::Bracket { .. })
     )
 }
 
 /// Reads a character in arithmetic, where `<<` is a shift, not a
 /// here-document, until its closing `)` or `]`.
 fn read_arithmetic(state: &mut Scan, letter: char, index: usize) -> Step {
-    if matches!(state.frames.last(), Some(Frame::Bracket)) {
-        if letter == ']' {
+    if let Some(Frame::Bracket { depth }) = state.frames.last_mut() {
+        if letter == '[' {
+            *depth += 1;
+        } else if letter == ']' {
+            if *depth > 1 {
+                *depth -= 1;
+                return Step::Next;
+            }
             state.frames.pop();
             state.word_start = false;
             return Step::After(index + 1);
@@ -107,7 +113,7 @@ fn read_parameter(state: &mut Scan, letters: &[char], index: usize) -> Step {
                 return Step::After(index + 2);
             }
             Some('[') => {
-                state.frames.push(Frame::Bracket);
+                state.frames.push(Frame::Bracket { depth: 1 });
                 return Step::After(index + 2);
             }
             _ => {}
@@ -162,7 +168,7 @@ fn read_escaped(state: &mut Scan, letters: &[char], index: usize, closing: char)
                 return Step::After(index + 2);
             }
             Some('[') => {
-                state.frames.push(Frame::Bracket);
+                state.frames.push(Frame::Bracket { depth: 1 });
                 state.word_start = false;
                 state.command_start = false;
                 return Step::After(index + 2);
