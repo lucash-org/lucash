@@ -9,7 +9,6 @@ changes.
 |---|---|---|
 | 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
 | 0.4.0 | 0.5.0 | [Migration details](migrations/0.5.0.md) |
-| 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
 
 Transition files ship in the crate package. The current transition is also
 rendered in crate-level rustdoc, with runnable examples where practical.

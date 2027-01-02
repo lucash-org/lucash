@@ -50,18 +50,6 @@ index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937c
              (name, Some(index_str))
          }
      };
-diff --git a/brush-parser/MIGRATIONS.md b/brush-parser/MIGRATIONS.md
-index 42cdf27111c94ddc33fbb4bc4868c5cdd25a754d..0a76979c9dad396453d98ecf4841fa1080304b9d 100644
---- a/brush-parser/MIGRATIONS.md
-+++ b/brush-parser/MIGRATIONS.md
-@@ -9,6 +9,7 @@ changes.
- |---|---|---|
- | 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
- | 0.4.0 | 0.5.0 | [Migration details](migrations/0.5.0.md) |
-+| 0.5.0 | unreleased | [Migration details](migrations/unreleased.md) |
- 
- Transition files ship in the crate package. The current transition is also
- rendered in crate-level rustdoc, with runnable examples where practical.
 diff --git a/brush-parser/migrations/unreleased.md b/brush-parser/migrations/unreleased.md
 index ca35ddb8b6790f077079663393c6a8a47f4626c8..94ed6264739396c26a178af15d373172b6543d42 100644
 --- a/brush-parser/migrations/unreleased.md

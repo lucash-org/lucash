@@ -54,23 +54,12 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         Ok(result)
     }
 
-    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
-    /// an indexed array.
-    ///
-    /// # Arguments
-    ///
-    /// * `params` - The execution parameters to use during expansion.
-    /// * `literal` - The array literal whose keys are expanded.
-    pub async fn expand_indexed_keys(
-        &mut self,
-        params: &ExecutionParameters,
-        literal: &mut ArrayLiteral,
-    ) -> Result<(), error::Error> {
+    /// Encodes each already-expanded key of an array literal for arithmetic evaluation of
+    /// an assignment to an indexed array.
+    pub fn encode_indexed_keys(&self, literal: &mut ArrayLiteral) {
         for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
-            let options = expansion::ExpanderOptions::default();
-            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
+            *key = crate::lucash::encode_keys(self, key).into_owned();
         }
-        Ok(())
     }
 
     /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with

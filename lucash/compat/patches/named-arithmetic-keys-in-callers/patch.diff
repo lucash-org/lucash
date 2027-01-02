@@ -251,7 +251,7 @@ index d3f9d3ca35da63d2d9ff258d342d53d7a95101c0..f0d360a0670eae32836b509522bc0ead
                  }
                  err => err.into(),
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..92161385826e01ec159c250b916986f402226fbe 100644
+index 7245bb009e6bdded0ddc369f9a4aa0f34f4df77a..0fb7109b67ec9dd6465712724f8d21624477ed24 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
@@ -394,23 +394,7 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..92161385826e01ec159c250b916986f4
      // An assignment to a name reference goes to the variable it refers to, which can be
      // an array element.
      let resolved_name = shell
-@@ -2178,6 +2188,15 @@ async fn apply_assignment(
-         )
-     };
- 
-+    if let ShellValueLiteral::Array(literal) = &mut new_value
-+        && !shell
-+            .env()
-+            .get(variable_name.as_str())
-+            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
-+    {
-+        shell.expand_indexed_keys(params, literal).await?;
-+    }
-+
-     // A variable with the integer attribute takes the arithmetic value of each value. A
-     // readonly one refuses the value without an evaluation, and one for a single command keeps
-     // its text.
-@@ -2233,7 +2252,6 @@ async fn apply_assignment(
+@@ -2233,7 +2243,6 @@ async fn apply_assignment(
          existing_value.assign(new_value, assignment.append)?;
          existing_value.export();
  
@@ -432,7 +416,7 @@ index 7acac7ae21c1cb9593224cb6532f8c39214e6764..bdc14ad6be3d7ee4de4bb20d07dec710
  pub(crate) use names::can_hold_key;
  pub(crate) use plain::plain_text;
 diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/subscripts/expand.rs
-index 30afc4a35df9005328f49db30b9f700f120bc07a..9f9549639f1776d00340e5729450ce1f2cd933d9 100644
+index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad085817c6 100644
 --- a/brush-core/src/lucash/subscripts/expand.rs
 +++ b/brush-core/src/lucash/subscripts/expand.rs
 @@ -12,6 +12,27 @@ pub(crate) async fn expand(
@@ -471,7 +455,7 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..9f9549639f1776d00340e5729450ce1f
 +        let key = expansion::basic_expand_word_with_options(shell, params, word, options)
 +            .await
 +            .map_err(|err| {
-+                if fatal_keys || (err.is_fatal() && !is_assignment_target(text, close)) {
++                if fatal_keys || err.is_fatal() {
 +                    err
 +                } else {
 +                    err.into_nonfatal()
@@ -480,17 +464,3 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..9f9549639f1776d00340e5729450ce1f
          let at = expanded.len();
          expanded = expanded + "[" + &key;
          keys.push((at, expanded.len()));
-@@ -39,3 +68,13 @@ pub(crate) async fn expand(
-     expanded += &expansion::basic_expand_word_with_options(shell, params, word, options).await?;
-     Ok(encode_expanded(shell, &expanded, &keys))
- }
-+
-+fn is_assignment_target(text: &str, close: usize) -> bool {
-+    let rest = text.get(close + 1..).unwrap_or_default();
-+    let rest = rest.trim_start_matches([']', ' ', '\t', '\r', '\n']);
-+    let first = rest.as_bytes().first();
-+    let assignment = first == Some(&b'=') && !rest.starts_with("==");
-+    let compound =
-+        first.is_some_and(|b| b"+-*/%&^|".contains(b)) && rest.as_bytes().get(1) == Some(&b'=');
-+    assignment || compound || rest.starts_with("<<=") || rest.starts_with(">>=")
-+}

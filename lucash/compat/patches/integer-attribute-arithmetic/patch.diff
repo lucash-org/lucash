@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 48d111947354ef260a01b25465ba1c1a95ba99a6..af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f 100644
+index 8b8a5c58508935cd8585f41b7711008aef61240d..47e090967ec8e94c1d6233123e4bcd2dd95e88dd 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -423,6 +423,21 @@ impl DeclareCommand {
@@ -86,7 +86,7 @@ index 48d111947354ef260a01b25465ba1c1a95ba99a6..af3d0d1f7957ee35d2e31d4cbb623ba0
      /// declaration acts on: the variable that a name reference refers to, unless the
      /// declaration changes the name reference attribute itself. Returns `None` after it
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 4e41d38f995ba13280a12ba8244e746f2bedfa4e..67293876ba9351e2f54a2d1ba26cf8a4d504b322 100644
+index 8afca15db95b10e5262ab8030e565ca5d7aaa917..397eace6573151886a459f421b611758e7e0a0f9 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -278,6 +278,14 @@ impl ExportCommand {
@@ -105,7 +105,7 @@ index 4e41d38f995ba13280a12ba8244e746f2bedfa4e..67293876ba9351e2f54a2d1ba26cf8a4
              let var = variables::ShellVariable::new(variables::ShellValue::Unset(
                  variables::ShellValueUnsetType::Untyped,
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8aa624f0644c1c968048f689fe1654e0d18c6a5f..5fbb1fe0fab42cdf9a2f68920defd1e6c7165154 100644
+index 73a6c2adf0d1215b184937776103262ba1800990..2678a427b89b04f02dd010dfd554534edc7ef93f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1693,6 +1693,18 @@ async fn apply_assignment(
@@ -128,7 +128,7 @@ index 8aa624f0644c1c968048f689fe1654e0d18c6a5f..5fbb1fe0fab42cdf9a2f68920defd1e6
      if !for_command {
          return shell.assign_env_var(
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
-index 35863fa40153014f492f0fadee37521b86aff4f5..85fc68c6c39ccf90856723036d4b7f08a1290357 100644
+index d7467f491db9022d3025dd3270ac102bbbced1e7..04ee14481f5a1f4ed4eea8163c697b870349138f 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
 @@ -2,7 +2,11 @@
@@ -144,20 +144,38 @@ index 35863fa40153014f492f0fadee37521b86aff4f5..85fc68c6c39ccf90856723036d4b7f08
  
  impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
      /// Returns the current value of the IFS variable, or the default value if it is not set.
-@@ -70,6 +74,33 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
-         Ok(())
+@@ -50,21 +54,37 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
      }
  
+-    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
+-    /// an indexed array.
++    /// Encodes each already-expanded key of an array literal for arithmetic evaluation of
++    /// an assignment to an indexed array.
++    pub fn encode_indexed_keys(&self, literal: &mut ArrayLiteral) {
++        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
++            *key = crate::lucash::encode_keys(self, key).into_owned();
++        }
++    }
++
 +    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
 +    /// the integer attribute. An empty value is 0.
-+    ///
-+    /// # Arguments
-+    ///
+     ///
+     /// # Arguments
+     ///
+-    /// * `params` - The execution parameters to use during expansion.
+-    /// * `literal` - The array literal whose keys are expanded.
+-    pub async fn expand_indexed_keys(
 +    /// * `literal` - The value whose text is evaluated.
 +    pub fn evaluate_integer_values(
-+        &mut self,
+         &mut self,
+-        params: &ExecutionParameters,
+-        literal: &mut ArrayLiteral,
 +        literal: &mut ShellValueLiteral,
-+    ) -> Result<(), error::Error> {
+     ) -> Result<(), error::Error> {
+-        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
+-            let options = expansion::ExpanderOptions::default();
+-            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
 +        let values: Vec<&mut String> = match literal {
 +            ShellValueLiteral::Scalar(value) => vec![value],
 +            ShellValueLiteral::Array(literal) => {
@@ -171,13 +189,9 @@ index 35863fa40153014f492f0fadee37521b86aff4f5..85fc68c6c39ccf90856723036d4b7f08
 +            }
 +            let expression = brush_parser::arithmetic::parse(value)?;
 +            *value = self.eval_arithmetic(&expression)?.to_string();
-+        }
-+        Ok(())
-+    }
-+
-     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
-     /// expands its elements as a compound assignment does. Returns `None` if the text is
-     /// not a well-formed compound value.
+         }
+         Ok(())
+     }
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
 index 1a1af891c4c964b779b6cdc51f2413f41d0d27d5..a44d34117f104b79732dfb65f25e537dd5824acb 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml

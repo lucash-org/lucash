@@ -241,13 +241,13 @@ impl ExportCommand {
         Ok(ExecutionResult::general_error())
     }
 
-    /// Expands indexed array keys that came from a compound assignment.
-    async fn expand_indexed_compound_keys(
+    /// Encodes indexed array keys that came from a compound assignment.
+    fn encode_indexed_compound_keys(
         &self,
-        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: &str,
         value: &mut variables::ShellValueLiteral,
-    ) -> Result<(), brush_core::Error> {
+    ) {
         if let variables::ShellValueLiteral::Array(literal) = value
             && !self.make_associative_array
             && !context
@@ -256,12 +256,8 @@ impl ExportCommand {
                 .get(name)
                 .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
         {
-            context
-                .shell
-                .expand_indexed_keys(&context.params, literal)
-                .await?;
+            context.shell.encode_indexed_keys(literal);
         }
-        Ok(())
     }
 
     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
@@ -304,8 +300,7 @@ impl ExportCommand {
             }
             value => value,
         };
-        self.expand_indexed_compound_keys(context, name, &mut value)
-            .await?;
+        self.encode_indexed_compound_keys(context, name, &mut value);
         let integer = (context.shell.env().get(name))
             .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
             .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());

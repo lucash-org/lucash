@@ -31,6 +31,20 @@ cases:
       declare -n r5='a[' r6='x[1]y'
       echo "exit: $?"
 
+  - name: "A nameref to a compound array keeps its arithmetic key"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=([1+1]=x)
+      echo "declare exit: $?"
+      declare -p a
+      f() {
+          local -n b=([1+1]=y)
+          echo "local exit: $?"
+          declare -p b
+      }
+      f
+    expected_stdout: "declare exit: 1\ndeclare -a a=([2]=\"x\")\nlocal exit: 1\ndeclare -a b=([2]=\"y\")\n"
+
   - name: "Nameref with integer attribute"
     stdin: |
       target=0

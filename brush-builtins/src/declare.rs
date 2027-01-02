@@ -351,6 +351,7 @@ impl DeclareCommand {
         let declaration = element.as_ref().unwrap_or(declaration);
 
         let parser_options = context.shell.parser_options();
+        let was_assignment = matches!(declaration, brush_core::CommandArg::Assignment(_));
         let declaration = match declaration {
             brush_core::CommandArg::String(word) => {
                 brush_parser::word::parse_scalar_assignment(word, &parser_options)
@@ -438,10 +439,7 @@ impl DeclareCommand {
                 .existing(context.shell.env(), &name, attribute_lookup)
                 .is_some_and(ShellVariable::is_readonly)
         {
-            context
-                .shell
-                .expand_indexed_keys(&context.params, literal)
-                .await?;
+            context.shell.encode_indexed_keys(literal);
         }
 
         // A variable with the integer attribute takes the arithmetic value of each value. A
@@ -519,7 +517,6 @@ impl DeclareCommand {
             }
             context.shell.env_mut().add(&name, var, scope)?;
         }
-
         let Some(var) = context
             .shell
             .env_mut()
@@ -527,7 +524,13 @@ impl DeclareCommand {
         else {
             return Ok(true);
         };
+        let refused = change(&self.make_nameref) == Some(true)
+            && !var.is_treated_as_nameref()
+            && matches!(initial_value, Some(ShellValueLiteral::Array(_)));
         self.apply_attributes_before_update(var)?;
+        if refused {
+            var.unset_treat_as_nameref();
+        }
 
         // For an element, a readonly variable is refused before the subscript is evaluated.
         if assigned_index.is_some() && initial_value.is_some() && var.is_readonly() {
@@ -540,7 +543,7 @@ impl DeclareCommand {
             && !matches!(verb, DeclareVerb::Readonly);
         let assigned_index = match assigned_index {
             Some(index) => Some(
-                self.subscript(context, &name, &index, attribute_lookup)
+                self.subscript(context, &name, &index, attribute_lookup, was_assignment)
                     .await?,
             ),
             None => None,
@@ -551,7 +554,8 @@ impl DeclareCommand {
 
         let had_value = initial_value.is_some();
         if let Some(value) = initial_value {
-            if change(&self.make_nameref) == Some(true) && subscript.is_none() {
+            let array = matches!(&value, ShellValueLiteral::Array(_));
+            if change(&self.make_nameref) == Some(true) && subscript.is_none() && !array {
                 // A name reference takes the name it points to as its own value.
                 let export = context.shell.options().export_variables_on_modification;
                 let var = context
@@ -586,8 +590,13 @@ impl DeclareCommand {
             }
             self.apply_attributes_after_update(var, verb)?;
         }
+        if refused {
+            let cmd = &context.command_name;
+            let problem = "reference variable cannot be an array";
+            writeln!(context.stderr(), "{cmd}: {name}: {problem}")?;
+        }
 
-        Ok(true)
+        Ok(!refused)
     }
 
     /// Returns whether an array is asked for by an option or a subscript, and not only by a value.
@@ -767,21 +776,25 @@ impl DeclareCommand {
             && change(&self.make_associative_array) != Some(true)
     }
 
-    /// Expands the subscript of an element operand, a second time for an operand that the
-    /// parser saw as an assignment, and evaluates it unless the variable is or becomes an
-    /// associative array.
+    /// Expands an element operand's subscript once, then evaluates it unless associative.
     async fn subscript(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: &str,
         index: &str,
         lookup: EnvironmentLookup,
+        was_assignment: bool,
     ) -> Result<String, brush_core::Error> {
-        let expanded = context
-            .shell
-            .basic_expand_string(&context.params, index)
-            .await?;
-        if self.associative_target(context, name, lookup) {
+        let associative = self.associative_target(context, name, lookup);
+        let expanded = if associative || !was_assignment {
+            context
+                .shell
+                .basic_expand_string(&context.params, index)
+                .await?
+        } else {
+            index.to_owned()
+        };
+        if associative {
             return Ok(expanded);
         }
         let expression = brush_parser::arithmetic::parse(&expanded)?;

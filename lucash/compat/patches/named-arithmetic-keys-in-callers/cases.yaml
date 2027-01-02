@@ -21,3 +21,12 @@ cases:
       echo 'echo "not reached"' >> script.sh
       "$0" script.sh; echo "rc=$?"
       rm script.sh
+
+  - name: "A failed expansion in an associative assignment target ends the shell"
+    ignore_stderr: true
+    stdin: |
+      declare -A t=([key]=1)
+      (set -u; (( t[$u] = 1 )); echo "not reached"); echo "subshell: $?"
+      ( (( t[${missing:?msg}] = 1 )); echo "not reached"); echo "subshell2: $?"
+      echo "value ${t[key]} keys ${#t[@]}"
+    expected_stdout: "subshell: 1\nsubshell2: 1\nvalue 1 keys 1\n"

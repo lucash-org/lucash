@@ -1,8 +1,16 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f886a76b14e 100644
+index 98951d34a2bec991e3489b50d5195c25a2943eab..d286583545d12f67252230b0c799483f7c9101a0 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -362,7 +362,7 @@ impl DeclareCommand {
+@@ -351,6 +351,7 @@ impl DeclareCommand {
+         let declaration = element.as_ref().unwrap_or(declaration);
+ 
+         let parser_options = context.shell.parser_options();
++        let was_assignment = matches!(declaration, brush_core::CommandArg::Assignment(_));
+         let declaration = match declaration {
+             brush_core::CommandArg::String(word) => {
+                 brush_parser::word::parse_scalar_assignment(word, &parser_options)
+@@ -362,7 +363,7 @@ impl DeclareCommand {
          };
  
          // Extract the variable name and the initial value being assigned (if any).
@@ -11,7 +19,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
              Self::declaration_to_name_and_value(&declaration)?;
          if initial_value.is_some() {
              context.shell.note_variable_assignment(&name);
-@@ -380,9 +380,7 @@ impl DeclareCommand {
+@@ -380,9 +381,7 @@ impl DeclareCommand {
          let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
  
          // Make sure it's a valid name, and find the variable it names.
@@ -22,7 +30,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
              return Ok(false);
          };
  
-@@ -407,14 +405,6 @@ impl DeclareCommand {
+@@ -407,14 +406,6 @@ impl DeclareCommand {
              lookup
          };
  
@@ -37,7 +45,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
          // A value in parentheses for an array is a compound value: its elements are
          // expanded now. With -a or -A, it is the value of the whole array, also for an element.
          let arrays = given(&self.make_indexed_array) || given(&self.make_associative_array);
-@@ -444,7 +434,8 @@ impl DeclareCommand {
+@@ -444,13 +435,11 @@ impl DeclareCommand {
          // refuses the value without an evaluation.
          if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
              && !self.associative_target(context, &name, attribute_lookup)
@@ -46,8 +54,15 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
 +                .existing(context.shell.env(), &name, attribute_lookup)
                  .is_some_and(ShellVariable::is_readonly)
          {
-             context
-@@ -465,6 +456,9 @@ impl DeclareCommand {
+-            context
+-                .shell
+-                .expand_indexed_keys(&context.params, literal)
+-                .await?;
++            context.shell.encode_indexed_keys(literal);
+         }
+ 
+         // A variable with the integer attribute takes the arithmetic value of each value. A
+@@ -465,6 +454,9 @@ impl DeclareCommand {
              if create_var_local {
                  self.bind_local(context, &name)?;
              }
@@ -57,13 +72,35 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
              context.shell.evaluate_integer_values(value)?;
          }
  
-@@ -544,6 +538,13 @@ impl DeclareCommand {
+@@ -525,7 +517,6 @@ impl DeclareCommand {
+             }
+             context.shell.env_mut().add(&name, var, scope)?;
+         }
+-
+         let Some(var) = context
+             .shell
+             .env_mut()
+@@ -533,7 +524,13 @@ impl DeclareCommand {
+         else {
+             return Ok(true);
+         };
++        let refused = change(&self.make_nameref) == Some(true)
++            && !var.is_treated_as_nameref()
++            && matches!(initial_value, Some(ShellValueLiteral::Array(_)));
+         self.apply_attributes_before_update(var)?;
++        if refused {
++            var.unset_treat_as_nameref();
++        }
+ 
+         // For an element, a readonly variable is refused before the subscript is evaluated.
+         if assigned_index.is_some() && initial_value.is_some() && var.is_readonly() {
+@@ -544,13 +541,21 @@ impl DeclareCommand {
          let is_for_first_element = var.value().is_array()
              && matches!(initial_value, Some(ShellValueLiteral::Scalar(_)))
              && !matches!(verb, DeclareVerb::Readonly);
 +        let assigned_index = match assigned_index {
 +            Some(index) => Some(
-+                self.subscript(context, &name, &index, attribute_lookup)
++                self.subscript(context, &name, &index, attribute_lookup, was_assignment)
 +                    .await?,
 +            ),
 +            None => None,
@@ -71,8 +108,66 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f88
          let subscript = assigned_index
              .as_deref()
              .or_else(|| is_for_first_element.then_some("0"));
+ 
+         let had_value = initial_value.is_some();
+         if let Some(value) = initial_value {
+-            if change(&self.make_nameref) == Some(true) && subscript.is_none() {
++            let array = matches!(&value, ShellValueLiteral::Array(_));
++            if change(&self.make_nameref) == Some(true) && subscript.is_none() && !array {
+                 // A name reference takes the name it points to as its own value.
+                 let export = context.shell.options().export_variables_on_modification;
+                 let var = context
+@@ -585,8 +590,13 @@ impl DeclareCommand {
+             }
+             self.apply_attributes_after_update(var, verb)?;
+         }
++        if refused {
++            let cmd = &context.command_name;
++            let problem = "reference variable cannot be an array";
++            writeln!(context.stderr(), "{cmd}: {name}: {problem}")?;
++        }
+ 
+-        Ok(true)
++        Ok(!refused)
+     }
+ 
+     /// Returns whether an array is asked for by an option or a subscript, and not only by a value.
+@@ -766,21 +776,25 @@ impl DeclareCommand {
+             && change(&self.make_associative_array) != Some(true)
+     }
+ 
+-    /// Expands the subscript of an element operand, a second time for an operand that the
+-    /// parser saw as an assignment, and evaluates it unless the variable is or becomes an
+-    /// associative array.
++    /// Expands an element operand's subscript once, then evaluates it unless associative.
+     async fn subscript(
+         &self,
+         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         name: &str,
+         index: &str,
+         lookup: EnvironmentLookup,
++        was_assignment: bool,
+     ) -> Result<String, brush_core::Error> {
+-        let expanded = context
+-            .shell
+-            .basic_expand_string(&context.params, index)
+-            .await?;
+-        if self.associative_target(context, name, lookup) {
++        let associative = self.associative_target(context, name, lookup);
++        let expanded = if associative || !was_assignment {
++            context
++                .shell
++                .basic_expand_string(&context.params, index)
++                .await?
++        } else {
++            index.to_owned()
++        };
++        if associative {
+             return Ok(expanded);
+         }
+         let expression = brush_parser::arithmetic::parse(&expanded)?;
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f9377920d9b59c3 100644
+index 2910af0849b5ae3026a1c7e3af77082f696ea2f1..1dd518aff5a22fe98fe07c7474fe1edee2800ec9 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -177,7 +177,9 @@ impl ExportCommand {
@@ -86,17 +181,17 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
              }
          }
  
-@@ -239,10 +241,32 @@ impl ExportCommand {
+@@ -239,10 +241,28 @@ impl ExportCommand {
          Ok(ExecutionResult::general_error())
      }
  
-+    /// Expands indexed array keys that came from a compound assignment.
-+    async fn expand_indexed_compound_keys(
++    /// Encodes indexed array keys that came from a compound assignment.
++    fn encode_indexed_compound_keys(
 +        &self,
-+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
 +        name: &str,
 +        value: &mut variables::ShellValueLiteral,
-+    ) -> Result<(), brush_core::Error> {
++    ) {
 +        if let variables::ShellValueLiteral::Array(literal) = value
 +            && !self.make_associative_array
 +            && !context
@@ -105,12 +200,8 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
 +                .get(name)
 +                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
 +        {
-+            context
-+                .shell
-+                .expand_indexed_keys(&context.params, literal)
-+                .await?;
++            context.shell.encode_indexed_keys(literal);
 +        }
-+        Ok(())
 +    }
 +
      /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
@@ -120,7 +211,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
      async fn assign_and_mark(
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -280,25 +304,15 @@ impl ExportCommand {
+@@ -280,25 +300,14 @@ impl ExportCommand {
              }
              value => value,
          };
@@ -143,8 +234,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
 -            .get(name)
 -            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 -        {
-+        self.expand_indexed_compound_keys(context, name, &mut value)
-+            .await?;
++        self.encode_indexed_compound_keys(context, name, &mut value);
 +        let integer = (context.shell.env().get(name))
 +            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 +            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
@@ -156,7 +246,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
          }
          context.shell.note_variable_assignment(name);
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 6265e488cada7d52dda5d66d320384acee13db81..dacffa84bca7df8c85a1c4402f510d33b6c0ca23 100644
+index 99b32f8fb6a353e4d71951ab914e2467617f7450..7245bb009e6bdded0ddc369f9a4aa0f34f4df77a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -2181,12 +2181,15 @@ async fn apply_assignment(

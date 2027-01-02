@@ -1,1 +1,2 @@
 vendor/crossterm/** -text
+lucash/vendor/** -text

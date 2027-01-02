@@ -3,7 +3,6 @@ name: "Arrays"
 # declaration, `declare a[sub]=x`. brush expands them once, on purpose, as both do for `a[sub]=x`.
 cases:
   - name: "The value of a list's subscript isn't expanded again"
-    known_failure: true # A parsed element's subscript is expanded a second time, as bash does.
     ignore_stderr: true
     stdin: |
       k='$(touch ran; echo 1)'
