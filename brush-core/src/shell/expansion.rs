@@ -67,11 +67,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         Ok(())
     }
 
-    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
-    /// the integer attribute. An empty value is 0.
-    ///
-    /// # Arguments
-    ///
+    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with the integer attribute. An empty value is 0. # Arguments
     /// * `literal` - The value whose text is evaluated.
     pub fn evaluate_integer_values(
         &mut self,

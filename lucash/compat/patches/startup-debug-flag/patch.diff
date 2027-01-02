@@ -2,13 +2,12 @@ diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
 index b49e5d3e100d77fc122a3f630b91e5dcf8036b3a..edb34dd335d3007ca650df58132ee65440095f86 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
-@@ -209,14 +209,15 @@ pub struct CommandLineArgs {
+@@ -209,14 +209,14 @@ pub struct CommandLineArgs {
      )]
      pub load_file: Option<PathBuf>,
  
 -    /// Enable debug logging for classes of tracing events.
-+    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it,
-+    /// enables none.
++    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it, enables none.
      #[arg(
          long = "debug",
          alias = "log-enable",
@@ -59,12 +58,11 @@ index ad9a3bb3e3587df346866192873f4c660daf1e4f..a1cebccf7fafdab264f56341da74af44
              } else {
                  None
              };
-@@ -117,6 +115,21 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
+@@ -117,6 +115,20 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
      })
  }
  
-+/// Takes the value of the long option `name` from `words`: the next word, or for an optional
-+/// value, the next word unless it is an option.
++/// Takes the value of the long option `name` from `words`: the next word, or for an optional value, the next word unless it is an option.
 +fn long_value(
 +    words: &mut std::iter::Peekable<impl Iterator<Item = String>>,
 +    definition: Option<&winnow_args::help::Item>,

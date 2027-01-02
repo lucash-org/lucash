@@ -115,8 +115,7 @@ pub(super) fn normalize(words: impl Iterator<Item = String>) -> Result<Normalize
     })
 }
 
-/// Takes the value of the long option `name` from `words`: the next word, or for an optional
-/// value, the next word unless it is an option.
+/// Takes the value of the long option `name` from `words`: the next word, or for an optional value, the next word unless it is an option.
 fn long_value(
     words: &mut std::iter::Peekable<impl Iterator<Item = String>>,
     definition: Option<&winnow_args::help::Item>,

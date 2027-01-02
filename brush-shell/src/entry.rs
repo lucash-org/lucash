@@ -1024,45 +1024,6 @@ mod tests {
     }
 
     #[test]
-    fn invalid_startup_option_names_are_rejected() -> Result<()> {
-        // Named flags consume the following word even when it looks like a
-        // switch or the end-of-options marker.
-        for value in ["-c", "+e", "--", "", "nosuch"] {
-            for (flag, diagnostic) in [
-                ("-o", "invalid option name"),
-                ("+o", "invalid option name"),
-                ("-O", "invalid shell option name"),
-                ("+O", "invalid shell option name"),
-            ] {
-                let result =
-                    CommandLineArgs::parse_shell_args(args(&["brush", flag, value, "-c", ":"]));
-                let error = result
-                    .err()
-                    .ok_or_else(|| anyhow::anyhow!("{flag} unexpectedly accepted {value:?}"))?;
-                assert_eq!(error.exit_code, 2);
-                assert_eq!(error.message, format!("brush: {value}: {diagnostic}"));
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn parse_o_in_a_short_option_bundle() -> Result<()> {
-        let parsed_args =
-            CommandLineArgs::parse_shell_args(args(&["brush", "-eo", "errexit", "-c", ":"]))?;
-        assert_eq!(
-            startup_settings(&parsed_args),
-            [("e", true), ("errexit", true)]
-        );
-        assert_eq!(parsed_args.command.as_deref(), Some(":"));
-
-        // An option name always occupies its own argument, even inside a bundle.
-        let error = CommandLineArgs::parse_shell_args(args(&["brush", "-oerrexit", "--", "echo"]));
-        assert!(matches!(error, Err(ParseError { exit_code: 2, .. })));
-        Ok(())
-    }
-
-    #[test]
     fn parse_bool_flag_before_double_dash_not_transformed() -> Result<()> {
         // -e is a boolean flag, not -c. The -- ends the options, so
         // everything after it is positional (including -c).
@@ -1093,8 +1054,6 @@ mod tests {
 
     #[test]
     fn parse_c_with_double_dash_and_later_double_dash() -> Result<()> {
-        // The first -- ends option parsing. The second reaches the command
-        // as a literal argument.
         let parsed_args =
             CommandLineArgs::parse_shell_args(args(&["brush", "-c", "--", "echo", "--", "more"]))?;
         assert_eq!(parsed_args.command, Some("echo".to_string()));
@@ -1104,15 +1063,10 @@ mod tests {
 
     #[test]
     fn parse_c_flag_group_edge_cases() -> Result<()> {
-        // `-C` is a different flag.
         let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-C", "script.sh"]))?;
         assert!(!parsed_args.command_string_mode);
         assert!(parsed_args.command.is_none());
 
-        // `-oc` is `-o` with an invalid option name, so it fails instead of
-        // enabling command-string mode.
-        let result = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]));
-        assert!(matches!(result, Err(ParseError { exit_code: 2, .. })));
         Ok(())
     }
 

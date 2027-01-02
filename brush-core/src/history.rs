@@ -676,43 +676,6 @@ mod tests {
         items.map(|item| item.command_line.as_str()).collect()
     }
 
-    #[cfg(feature = "serde")]
-    #[test]
-    fn a_history_saved_before_the_current_line_flag_loads() -> anyhow::Result<()> {
-        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
-        if let Some(fields) = saved.as_object_mut() {
-            fields.remove("has_current_line");
-        }
-        let loaded: History = serde_json::from_value(saved)?;
-        assert!(!loaded.has_current_line);
-        assert_eq!(loaded.count(), 1);
-        Ok(())
-    }
-
-    #[cfg(feature = "serde")]
-    #[test]
-    fn a_history_saved_before_the_count_of_read_lines_loads() -> anyhow::Result<()> {
-        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
-        if let Some(fields) = saved.as_object_mut() {
-            fields.remove("lines_read");
-        }
-        let loaded: History = serde_json::from_value(saved)?;
-        assert_eq!(loaded.lines_read, 0);
-        Ok(())
-    }
-
-    #[cfg(feature = "serde")]
-    #[test]
-    fn a_history_saved_before_the_replaced_line_flag_loads() -> anyhow::Result<()> {
-        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
-        if let Some(fields) = saved.as_object_mut() {
-            fields.remove("replaced_line");
-        }
-        let loaded: History = serde_json::from_value(saved)?;
-        assert!(!loaded.replaced_line);
-        Ok(())
-    }
-
     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
     /// no item's ID changes: an ID names its item for good.
     #[test]

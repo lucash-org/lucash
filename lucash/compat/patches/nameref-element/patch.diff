@@ -13,12 +13,11 @@ index 38862a8cdcd2ce81d88b4ea804f7e4f05547d330..e03d490bb8d9fdefbe3d155cb10c5dbf
          self.unset_unresolved(&name)
      }
  
-@@ -618,6 +622,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
+@@ -618,6 +622,13 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
      }
  }
  
-+/// Splits the name of an array element, such as `arr[1]`, into the array name and the
-+/// subscript.
++/// Splits the name of an array element, such as `arr[1]`, into the array name and the subscript.
 +pub(crate) fn split_subscript(name: &str) -> Option<(&str, &str)> {
 +    let (array, rest) = name.split_once('[')?;
 +    let index = rest.strip_suffix(']')?;

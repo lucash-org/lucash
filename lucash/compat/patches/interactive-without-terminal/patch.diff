@@ -25,13 +25,11 @@ diff --git a/brush-core/src/sys/stubs/terminal.rs b/brush-core/src/sys/stubs/ter
 index 328ee40eaa2c20715014eb981cbe551367bdd1f6..27a5caea3d322a2047fd8a3978c1baa0361620c6 100644
 --- a/brush-core/src/sys/stubs/terminal.rs
 +++ b/brush-core/src/sys/stubs/terminal.rs
-@@ -50,6 +50,13 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
+@@ -50,6 +50,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
      None
  }
  
-+/// Returns whether the process has a controlling terminal, which job control needs.
-+///
-+/// This is a stub implementation that returns `true`.
++/// Returns whether the process has a controlling terminal, which job control needs. This is a stub implementation that returns `true`.
 +pub(crate) const fn has_controlling_terminal() -> bool {
 +    true
 +}

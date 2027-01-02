@@ -211,7 +211,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
              Ok(())
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
-@@ -764,20 +785,23 @@ impl Job {
+@@ -764,20 +785,22 @@ impl Job {
          Ok(())
      }
  
@@ -221,8 +221,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
 -    /// nothing.
 +    /// Sends a signal to a job of shell code, which has no process of its own. The job passes
 +    /// the signal to each program that it runs at the time. A signal that would end a process in
-+    /// the background ends a job that runs no program at the time; another signal does nothing
-+    /// to such a job.
++    /// the background ends a job that runs no program at the time; another signal does nothing to such a job.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
 -        let Some(abort) = &self.abort else {
 +        self.note_final_status()?;
@@ -253,12 +252,11 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d69
              abort.abort();
              let number = i32::try_from(signal).unwrap_or_default();
              self.killed = u8::try_from(128 + number).ok();
-@@ -793,6 +817,27 @@ impl Job {
+@@ -793,6 +817,26 @@ impl Job {
          Ok(())
      }
  
-+    /// Keeps the status of the job if its shell code ended since the last poll, for a later
-+    /// `wait` on its process ID.
++    /// Keeps the status of the job if its shell code ended since the last poll, for a later `wait` on its process ID.
 +    pub fn note_final_status(&mut self) -> Result<(), error::Error> {
 +        if self.final_status.is_none()
 +            && let Some(result) = self.poll_done()?

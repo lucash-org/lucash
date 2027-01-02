@@ -296,8 +296,7 @@ async fn assign_to_named_variables(
 
 /// Returns the name that `read` assigns for `name`: for an array element, named directly or by
 /// a name reference, that element with its subscript expanded, and evaluated for an indexed
-/// array, as an assignment does, in the order of the assignments. A subscript that fails to
-/// evaluate abandons the line, as in bash.
+/// array, as an assignment does, in the order of the assignments. A subscript that fails to evaluate abandons the line, as in bash.
 async fn assigned_name(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
     params: &brush_core::ExecutionParameters,

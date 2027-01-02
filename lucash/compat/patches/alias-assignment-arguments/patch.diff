@@ -11,13 +11,12 @@ index ef4a3aca7e343f5ee6dde0d092f4d04cdc8898df..0e4665cecaddf09c06aad4007de54c57
  
  use crate::write_alias_definition;
  
-@@ -20,9 +20,14 @@ pub(crate) struct AliasCommand {
+@@ -20,9 +20,13 @@ pub(crate) struct AliasCommand {
      /// List of aliases to display or update.
      #[arg(positional, value_name = "name[=value]")]
      aliases: Vec<String>,
 +
-+    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only
-+    /// names them in the usage text.
++    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only names them in the usage text.
 +    #[arg(skip)]
 +    declarations: Vec<CommandArg>,
  }

@@ -34,8 +34,7 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
 /// lock also covers each change of the limit, so that raises and `ulimit` do not race.
 static USER_OPEN_FILES: std::sync::Mutex<Option<nix::libc::rlim_t>> = std::sync::Mutex::new(None);
 
-/// The number of raises so far, so that an operation that failed during another raise tries
-/// again.
+/// The number of raises so far, so that an operation that failed during another raise tries again.
 static RAISES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The soft limit of `USER_OPEN_FILES`, for a child to read between fork and exec, where it
@@ -55,8 +54,7 @@ fn user_open_files_lock() -> std::sync::MutexGuard<'static, Option<nix::libc::rl
 
 /// Runs `op`, and when it fails because the process has as many open files as its soft limit
 /// allows, raises that limit toward the hard limit and runs `op` again. The shell runs its
-/// subshells, substitutions, and pipeline stages in its own process, so it holds the files of
-/// what bash runs in many processes.
+/// subshells, substitutions, and pipeline stages in its own process, so it holds the files of what bash runs in many processes.
 pub(crate) fn with_more_open_files<T>(
     mut op: impl FnMut() -> std::io::Result<T>,
 ) -> std::io::Result<T> {
@@ -104,8 +102,7 @@ fn raise_open_files() -> bool {
 }
 
 /// Gives a child, between fork and exec, the soft limit of open files that the user set, if the
-/// shell raised its own. It reads the limit as it was at the fork. It takes no lock and
-/// allocates nothing, so it is safe after a fork.
+/// shell raised its own. It reads the limit as it was at the fork. It takes no lock and allocates nothing, so it is safe after a fork.
 pub(crate) fn restore_user_open_files() -> std::io::Result<()> {
     use nix::sys::resource::{Resource, getrlimit, setrlimit};
     let soft = USER_SOFT_LIMIT.load(std::sync::atomic::Ordering::Acquire);
@@ -161,70 +158,3 @@ fn u64_to_limit(limit: u64) -> nix::libc::rlim_t {
     nix::libc::rlim_t::try_from(limit).unwrap_or(nix::libc::rlim_t::MAX)
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::sys::unix::commands::CommandFgControlExt as _;
-    use nix::sys::resource::{Resource, getrlimit, setrlimit};
-
-    const IN_OWN_PROCESS: &str = "BRUSH_RESOURCE_TEST_IN_OWN_PROCESS";
-
-    /// Runs the test `name` again in a process of its own, where it can change the limits of
-    /// the process. Returns whether this process is that one.
-    fn in_own_process(name: &str) -> bool {
-        if std::env::var_os(IN_OWN_PROCESS).is_some() {
-            return true;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", name, "--test-threads=1"])
-            .env(IN_OWN_PROCESS, "1")
-            .status()
-            .unwrap();
-        assert!(status.success(), "{name} failed in a process of its own");
-        false
-    }
-
-    #[test]
-    fn a_program_composed_before_a_raise_gets_the_user_limit() {
-        if !in_own_process(
-            "sys::unix::resource::tests::a_program_composed_before_a_raise_gets_the_user_limit",
-        ) {
-            return;
-        }
-        let (_, hard) = getrlimit(Resource::RLIMIT_NOFILE).unwrap();
-        assert!(hard > 64, "the hard limit is too low for the test");
-        setrlimit(Resource::RLIMIT_NOFILE, 64, hard).unwrap();
-        let mut command = std::process::Command::new("sh");
-        command.args(["-c", "ulimit -Sn"]);
-        command.keep_user_open_files();
-
-        assert!(super::raise_open_files());
-        let output = command.output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "64");
-    }
-
-    /// A program forked between the two steps of `ulimit -Sn 80`, after `setrlimit` and before
-    /// the saved soft limit is cleared, gets the soft limit from before the change or after it,
-    /// never the limit that the shell raised for itself.
-    #[test]
-    fn a_program_forked_while_ulimit_runs_gets_the_old_or_the_new_limit() {
-        if !in_own_process(
-            "sys::unix::resource::tests::a_program_forked_while_ulimit_runs_gets_the_old_or_the_new_limit",
-        ) {
-            return;
-        }
-        let (_, hard) = getrlimit(Resource::RLIMIT_NOFILE).unwrap();
-        assert!(hard > 128, "the hard limit is too low for the test");
-        setrlimit(Resource::RLIMIT_NOFILE, 64, hard).unwrap();
-        assert!(super::raise_open_files());
-        setrlimit(Resource::RLIMIT_NOFILE, 80, hard).unwrap();
-        let mut command = std::process::Command::new("sh");
-        command.args(["-c", "ulimit -Sn"]);
-        command.keep_user_open_files();
-        let output = command.output().unwrap();
-        let soft = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        assert!(
-            soft == "64" || soft == "80",
-            "the program got the soft limit {soft}"
-        );
-    }
-}

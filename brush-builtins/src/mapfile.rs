@@ -173,8 +173,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
 
 impl MapFileCommand {
     /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
-    /// at a time, so that a callback can read the input that follows the line, and a callback
-    /// runs with the terminal in its usual mode.
+    /// at a time, so that a callback can read the input that follows the line, and a callback runs with the terminal in its usual mode.
     async fn next_line(
         &self,
         input_file: &mut brush_core::openfiles::OpenFile,
@@ -190,8 +189,7 @@ impl MapFileCommand {
         loop {
             match input_file.read(&mut buf) {
                 Ok(0) => break, // End of input
-                // Ctrl+C and Ctrl+D are keystrokes only on a terminal; in a pipe
-                // or a file these bytes are data.
+                // Ctrl+C and Ctrl+D are keystrokes only on a terminal; in a pipe or a file these bytes are data.
                 Ok(1) if term_mode.is_some() && buf[0] == b'\x03' => break,
                 Ok(1) if term_mode.is_some() && buf[0] == b'\x04' && line.is_empty() => break,
                 Ok(1) => {

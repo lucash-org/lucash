@@ -147,13 +147,12 @@ diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
 index 8b22cb991db253542c29e7908f8974181a0494c5..c3cfb182f2602a495062c94da71d9870dfdd0a7c 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -405,6 +405,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -405,6 +405,20 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          })
      }
  
 +    /// Runs the steps before a command, as [`Self::before_command`] does, and returns the result
-+    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or
-+    /// with extdebug, a status that skips the command.
++    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or with extdebug, a status that skips the command.
 +    pub(crate) async fn result_before_command(
 +        &mut self,
 +        text: String,

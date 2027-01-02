@@ -2,7 +2,7 @@ diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
 index c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c..4cf86f12af54c4bee5117d5a13134d090917795f 100644
 --- a/brush-core/src/prompt.rs
 +++ b/brush-core/src/prompt.rs
-@@ -192,7 +192,31 @@ fn format_current_working_directory(
+@@ -192,7 +192,30 @@ fn format_current_working_directory(
          working_dir_str = working_dir_str.replace('\\', "/");
      }
  
@@ -21,8 +21,7 @@ index c032cd11e5a20b6e239a4ed3f0ce6f3dc8930c8c..4cf86f12af54c4bee5117d5a13134d09
 +}
 +
 +/// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
-+/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
-+/// byte without its high bit.
++/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the byte without its high bit.
 +fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
 +    ["LC_ALL", "LC_CTYPE", "LANG"]
 +        .into_iter()

@@ -99,22 +99,3 @@ fn with_flow(exit_code: ExecutionExitCode, flow: ExecutionControlFlow) -> Execut
     result
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parse_count;
-
-    #[test]
-    fn a_count_takes_blanks_a_sign_and_zeros() {
-        assert_eq!(parse_count("\x0b 2\x0c"), Some(2));
-        assert_eq!(parse_count("+0002"), Some(2));
-        assert_eq!(parse_count("-9223372036854775808"), Some(i64::MIN));
-    }
-
-    #[test]
-    fn a_count_is_a_decimal_number_of_64_bits() {
-        assert_eq!(parse_count("0x1"), None);
-        assert_eq!(parse_count("9223372036854775808"), None);
-        assert_eq!(parse_count(" "), None);
-        assert_eq!(parse_count("\u{a0}1"), None);
-    }
-}

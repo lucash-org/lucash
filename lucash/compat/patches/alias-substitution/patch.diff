@@ -216,7 +216,7 @@ index 8f24ecc7e193928c969935fc3c3e0f7276fbfe87..ee2fcb1129699eb8f9f38617e2ac44af
      }
  
      /// Parses the given string as a shell program, returning the resulting Abstract Syntax Tree
-@@ -28,22 +32,29 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -28,22 +32,28 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
          s: S,
      ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
          let s: String = s.into();
@@ -228,8 +228,7 @@ index 8f24ecc7e193928c969935fc3c3e0f7276fbfe87..ee2fcb1129699eb8f9f38617e2ac44af
 -    /// source locations of the program are those of the larger input. Only a first line goes
 -    /// into the cache of parsed strings, so that a long script does not stay in it.
 +    /// source locations of the program are those of the larger input. The aliases in effect
-+    /// are substituted first. Only a first line without aliases goes into the cache of parsed
-+    /// strings, so that a long script does not stay in it.
++    /// are substituted first. Only a first line without aliases goes into the cache of parsed strings, so that a long script does not stay in it.
      pub(super) fn parse_input(
          &self,
          input: &str,

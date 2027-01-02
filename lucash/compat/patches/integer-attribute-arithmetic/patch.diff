@@ -159,15 +159,11 @@ index d7467f491db9022d3025dd3270ac102bbbced1e7..d02603e2bf97f2af00fcacbff6a21dd2
      pub async fn expand_indexed_keys(
          &mut self,
          params: &ExecutionParameters,
-@@ -69,6 +67,33 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -69,6 +67,29 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
          Ok(())
      }
  
-+    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
-+    /// the integer attribute. An empty value is 0.
-+    ///
-+    /// # Arguments
-+    ///
++    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with the integer attribute. An empty value is 0. # Arguments
 +    /// * `literal` - The value whose text is evaluated.
 +    pub fn evaluate_integer_values(
 +        &mut self,

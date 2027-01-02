@@ -28,12 +28,11 @@ index 69e253e62f8b8cf819230364ed393d5d0bf990d0..767ad8d21fd243d832b06291ce1cd83f
  }
  
  /// A handler that a function doesn't inherit, kept until the function returns.
-@@ -277,6 +280,23 @@ impl TrapHandlerConfig {
+@@ -277,6 +280,22 @@ impl TrapHandlerConfig {
          self.exit_trap_on_signal && self.observe_process_signals
      }
  
-+    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell:
-+    /// the process catches it. Call this as the shell starts.
++    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell: the process catches it. Call this as the shell starts.
 +    pub fn abort_line_on_interrupt(&mut self) -> std::io::Result<()> {
 +        self.interrupt_aborts_line = true;
 +        match TrapSignal::try_from("SIGINT") {

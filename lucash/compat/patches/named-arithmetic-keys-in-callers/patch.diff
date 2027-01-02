@@ -435,7 +435,7 @@ diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/
 index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad085817c6 100644
 --- a/brush-core/src/lucash/subscripts/expand.rs
 +++ b/brush-core/src/lucash/subscripts/expand.rs
-@@ -12,6 +12,27 @@ pub(crate) async fn expand(
+@@ -12,6 +12,26 @@ pub(crate) async fn expand(
      params: &ExecutionParameters,
      text: &str,
      options: &expansion::ExpanderOptions,
@@ -443,8 +443,7 @@ index 30afc4a35df9005328f49db30b9f700f120bc07a..1fd8c61dfa607334607b91d28feab8ad
 +    expand_with_key_errors(shell, params, text, options, true).await
 +}
 +
-+/// As [`expand`], but an error in a key is not fatal: the arithmetic evaluator reports it and
-+/// fails the expression alone.
++/// As [`expand`], but an error in a key is not fatal: the arithmetic evaluator reports it and fails the expression alone.
 +pub(crate) async fn expand_with_keys_nonfatal(
 +    shell: &mut Shell<impl ShellExtensions>,
 +    params: &ExecutionParameters,

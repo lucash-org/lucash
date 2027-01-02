@@ -14,8 +14,7 @@ pub(crate) fn ended_by_signal(status: u8) -> ExecutionResult {
     result
 }
 
-/// Returns whether Ctrl+C ended a program of the result, and makes the flow of
-/// the result normal again.
+/// Returns whether Ctrl+C ended a program of the result, and makes the flow of the result normal again.
 pub(crate) const fn take_interrupt(result: &mut ExecutionResult) -> bool {
     let interrupted = result.is_interrupted();
     if interrupted {
@@ -24,8 +23,7 @@ pub(crate) const fn take_interrupt(result: &mut ExecutionResult) -> bool {
     interrupted
 }
 
-/// Ends the line after a pipeline with an interrupted program. A script goes
-/// on, and so does a shell with a trap for the signal.
+/// Ends the line after a pipeline with an interrupted program. A script goes on, and so does a shell with a trap for the signal.
 pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
     let signal = "INT".parse::<TrapSignal>();
     let trapped = signal

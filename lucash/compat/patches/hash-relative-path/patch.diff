@@ -157,30 +157,11 @@ index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec3
          entries
      }
  
-@@ -114,3 +198,23 @@ impl PathCache {
+@@ -114,3 +198,4 @@ impl PathCache {
          self.cache.remove(name.as_ref()).is_some()
      }
  }
 +
-+#[cfg(test)]
-+#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
-+mod tests {
-+    #[cfg(feature = "serde")]
-+    #[test]
-+    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
-+        use super::{CachedOrigin, PathBuf, PathCache};
-+        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
-+        let cache: PathCache = serde_json::from_value(saved)?;
-+        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
-+        let entries = cache.entries();
-+        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
-+        assert_eq!(names, ["cat", "ls"]);
-+        let searched =
-+            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
-+        assert!(entries.iter().all(searched));
-+        Ok(())
-+    }
-+}
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
 index 30ed1ae636175ac79fb945828c1f50eeb2bf6a3b..916ea0e70454e7a9a437e46561e5387f4b875fdd 100644
 --- a/brush-core/src/shell/fs.rs

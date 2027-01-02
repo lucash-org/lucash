@@ -21,8 +21,7 @@ pub(crate) struct AliasCommand {
     #[arg(positional, value_name = "name[=value]")]
     aliases: Vec<String>,
 
-    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only
-    /// names them in the usage text.
+    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only names them in the usage text.
     #[arg(skip)]
     declarations: Vec<CommandArg>,
 }

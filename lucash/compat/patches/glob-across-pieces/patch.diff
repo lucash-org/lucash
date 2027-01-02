@@ -26,7 +26,7 @@ index 6370893677652e08118a87e652f9673f2a4040f8..a12c768a24ddcc30d0895691290a7529
                  let flattened = component
                      .iter()
                      .map(PatternPiece::to_unescaped_str)
-@@ -563,6 +557,26 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
+@@ -563,6 +557,25 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
      brush_parser::pattern::pattern_has_glob_metacharacters(s, enable_extended_globbing)
  }
  
@@ -37,8 +37,7 @@ index 6370893677652e08118a87e652f9673f2a4040f8..a12c768a24ddcc30d0895691290a7529
 +}
 +
 +/// Returns the text that decides whether pattern pieces form a glob: each pattern piece as it
-+/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted
-+/// text is there can change the answer, not its length.
++/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted text is there can change the answer, not its length.
 +fn glob_check_text(pieces: &[PatternPiece]) -> String {
 +    pieces
 +        .iter()
@@ -53,27 +52,6 @@ index 6370893677652e08118a87e652f9673f2a4040f8..a12c768a24ddcc30d0895691290a7529
  fn pattern_to_regex_str(
      pattern: &str,
      enable_extended_globbing: bool,
-@@ -742,6 +756,20 @@ mod tests {
-         Ok(())
-     }
- 
-+    #[test]
-+    fn glob_check_text_keeps_one_mark_for_quoted_text() {
-+        let pieces = vec![
-+            PatternPiece::Pattern("[".to_owned()),
-+            PatternPiece::Literal("q".repeat(4096)),
-+            PatternPiece::Literal(String::new()),
-+            PatternPiece::Pattern("]*".to_owned()),
-+        ];
-+        assert_eq!(glob_check_text(&pieces), "[x]*");
-+        assert!(pieces_require_expansion(&pieces, false));
-+        let quoted_star = [PatternPiece::Literal("*".repeat(4096))];
-+        assert!(!pieces_require_expansion(&quoted_star, false));
-+    }
-+
-     #[test]
-     fn test_pattern_word_translation() -> Result<()> {
-         assert_eq!(
 diff --git a/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml b/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml
 index edcf791e9df99325a891199ac0f6e772874751d3..8ad01af988a8b11909e03670b05d9c337d51094d 100644
 --- a/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml

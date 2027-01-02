@@ -2,13 +2,12 @@ diff --git a/brush-core/src/functions.rs b/brush-core/src/functions.rs
 index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7abd3feb0d4 100644
 --- a/brush-core/src/functions.rs
 +++ b/brush-core/src/functions.rs
-@@ -38,13 +38,18 @@ impl FunctionEnv {
+@@ -38,13 +38,17 @@ impl FunctionEnv {
          self.functions.remove(name)
      }
  
 -    /// Updates a function registration in this environment.
-+    /// Updates a function registration in this environment. As in bash, a new definition keeps
-+    /// the trace and export attributes of the function.
++    /// Updates a function registration in this environment. As in bash, a new definition keeps the trace and export attributes of the function.
      ///
      /// # Arguments
      ///

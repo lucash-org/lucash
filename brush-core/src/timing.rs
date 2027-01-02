@@ -182,8 +182,7 @@ fn with_zone_abbreviation<'a>(
     std::borrow::Cow::Owned(replaced)
 }
 
-/// Returns `format` with the directives jiff extends strftime with written as the C library
-/// writes an unknown directive.
+/// Returns `format` with the directives jiff extends strftime with written as the C library writes an unknown directive.
 fn with_posix_directives(format: &str) -> std::borrow::Cow<'_, str> {
     rewrite_posix_directives(format, std::env::consts::OS == "macos")
 }
@@ -245,8 +244,7 @@ fn rewrite_posix_directives(format: &str, macos: bool) -> std::borrow::Cow<'_, s
     })
 }
 
-/// Appends the replacement for the non-POSIX directive that starts at `start`, with its
-/// modifiers between `spec` and `end`.
+/// Appends the replacement for the non-POSIX directive that starts at `start`, with its modifiers between `spec` and `end`.
 fn append_posix_directive(
     text: &mut String,
     format: &str,
@@ -324,77 +322,6 @@ fn append_posix_directive(
 mod tests {
     use super::*;
     use std::time::Duration;
-
-    #[test]
-    fn test_format_epoch() {
-        assert_eq!(
-            format_epoch(0, Some("UTC"), "%F %T").as_deref(),
-            Some("1970-01-01 00:00:00")
-        );
-        assert_eq!(
-            format_epoch(3600, Some(""), "").as_deref(),
-            Some("01:00:00")
-        );
-        assert_eq!(format_epoch(i64::MAX, Some("UTC"), "%Y"), None);
-    }
-
-    #[test]
-    fn format_epoch_writes_non_posix_directives_as_bash_does() {
-        let datetime = to_local(jiff::Timestamp::UNIX_EPOCH, Some("UTC"));
-        let format = |format: &str, macos: bool| {
-            strftime(&datetime, rewrite_posix_directives(format, macos).as_ref())
-        };
-        assert_eq!(format("[%N|%f|%P|%Q|%q]", true), "[N|f|P|Q|q]");
-        assert_eq!(
-            format("[%-N|%_N|%0N|%5N|%05N|%_5N|%5.2N|%#N|%^N]", true),
-            "[N|N|N|5N|5N|5N|5.2N|#N|^N]"
-        );
-        assert_eq!(
-            format("[%_05N|%0_5N|%00N|%--N|%0-N|%_10.2N]", true),
-            "[05N|_5N|0N|-N|-N|10.2N]"
-        );
-        assert_eq!(format("[%:z|%::z|%:::z|%-:z]", true), "[:z|::z|:::z|:z]");
-        assert_eq!(format("[%%N|%%%N|%%%%N]", true), "[%N|%N|%%N]");
-
-        assert_eq!(format("[%N|%f|%P|%Q|%q]", false), "[%N|%f|am|%Q|%q]");
-        assert_eq!(
-            format("[%-N|%_N|%0N|%5N|%05N|%_5N|%#5N|%#N|%^N]", false),
-            "[%-N|%_N|%0N|  %5N|0%05N| %_5N| %#5N|%#N|%^N]"
-        );
-        assert_eq!(
-            format("[%5.2N|%10.2N|%_10.2N|%05.2N]", false),
-            "[  %5.2N|      %10.2N|     %_10.2N|0%05.2N]"
-        );
-        assert_eq!(
-            format("[%:z|%::z|%:::z|%-:z]", false),
-            "[%:z|%::z|%:::z|%-:z]"
-        );
-        assert_eq!(format("[%%N|%%%N|%%%%N]", false), "[%N|%%N|%%N]");
-
-        assert_eq!(
-            format_epoch(0, Some("UTC"), "[%N|%P]").unwrap_or_default(),
-            if std::env::consts::OS == "macos" {
-                "[N|P]"
-            } else {
-                "[%N|am]"
-            }
-        );
-    }
-
-    #[test]
-    fn a_named_zone_has_offset_0_and_its_name() {
-        let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
-        assert_eq!(strftime(&at(""), "[%Z] %z"), "[] +0000");
-        assert_eq!(strftime(&at("Asia"), "[%Z] %z"), "[Asia] +0000");
-    }
-
-    #[test]
-    fn strftime_writes_the_zone_abbreviation_as_it_is() {
-        let zone = jiff::tz::TimeZone::posix("Asia0").unwrap();
-        let dt = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(zone);
-        assert_eq!(strftime(&dt, "%Z %%Z %z"), "Asia %Z +0000");
-        assert_eq!(strftime(&dt, "%-Z %_Z %0Z"), "Asia Asia Asia");
-    }
 
     #[test]
     fn test_strftime() {

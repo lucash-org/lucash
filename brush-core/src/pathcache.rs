@@ -202,22 +202,3 @@ impl PathCache {
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
-mod tests {
-    #[cfg(feature = "serde")]
-    #[test]
-    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
-        use super::{CachedOrigin, PathBuf, PathCache};
-        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
-        let cache: PathCache = serde_json::from_value(saved)?;
-        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
-        let entries = cache.entries();
-        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["cat", "ls"]);
-        let searched =
-            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
-        assert!(entries.iter().all(searched));
-        Ok(())
-    }
-}

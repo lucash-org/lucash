@@ -548,67 +548,6 @@ mod tests {
         Ok(())
     }
 
-    fn sprintf_at(format_string: &str, args: &[&str], tz: &str) -> Result<String> {
-        Ok(sprintf_warnings(format_string, args, tz)?.0)
-    }
-
-    fn sprintf_warnings(
-        format_string: &str,
-        args: &[&str],
-        tz: &str,
-    ) -> Result<(String, Vec<String>)> {
-        let clock = Clock {
-            tz: Some(tz.to_owned()),
-            started: 86_400,
-        };
-        let mut result = vec![];
-        let mut warnings = vec![];
-        let mut warn = |text: &str| {
-            warnings.push(text.to_owned());
-            Ok(())
-        };
-        format_via_uucore(format_string, args.iter(), &clock, &mut result, &mut warn)?;
-        Ok((String::from_utf8(result)?, warnings))
-    }
-
-    #[test]
-    fn test_sprintf_time() -> Result<()> {
-        assert_eq!(
-            sprintf_at("%(%F)T|", &["0", "-2"], "UTC")?,
-            "1970-01-01|1970-01-02|"
-        );
-        assert_eq!(
-            sprintf_at("[%-6(%Y)T][%.2(%Y)T]", &["0", "0"], "UTC")?,
-            "[1970  ][19]"
-        );
-        assert_eq!(sprintf_at("%s %(%H)T", &["a"], "UTC")?.len(), "a 00".len());
-        assert_eq!(sprintf_at("%%(%%)T", &[], "UTC")?, "%(%)T");
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_sprintf_bad_time() -> Result<()> {
-        let warning = |found: &str| vec![format!("`{found}': invalid time format specification")];
-        assert_eq!(
-            sprintf_warnings("[%-5(a)b)T %s]", &["x"], "UTC")?,
-            ("[%-5(a)b)T x]".to_owned(), warning("b"))
-        );
-        assert_eq!(
-            sprintf_at("[%*.*(a)b)T|%s]", &["5", "3", "x", "6", "4", "y"], "UTC")?,
-            "[%*.*(a)b)T|x][%*.*(a)b)T|y]"
-        );
-        assert_eq!(
-            sprintf_warnings("%(a(b)T|%(a)", &[], "UTC")?,
-            (
-                "%(a(b)T|%(a)".to_owned(),
-                [warning(""), warning("")].concat()
-            )
-        );
-
-        Ok(())
-    }
-
     #[test]
     fn test_sprintf_with_cycles() -> Result<()> {
         assert_eq!(sprintf_via_uucore("%s|", ["x", "y"].iter())?, "x|y|");

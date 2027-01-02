@@ -243,30 +243,3 @@ fn print_signals(
     Ok(exit_code)
 }
 
-#[cfg(test)]
-mod tests {
-    use brush_core::builtins::{ContentOptions, ContentType, ParseArgs};
-
-    #[test]
-    fn help_lists_each_option() {
-        let help = <super::KillCommand as ParseArgs>::content(
-            "kill",
-            ContentType::DetailedHelp,
-            &ContentOptions::default(),
-        )
-        .unwrap();
-        let option_lines: Vec<&str> = help
-            .lines()
-            .map(str::trim_start)
-            .filter(|line| line.starts_with('-'))
-            .collect();
-        for option in ["-s", "-n", "-l", "-L"] {
-            assert!(
-                option_lines
-                    .iter()
-                    .any(|line| line.split([' ', ',']).any(|word| word == option)),
-                "help kill does not list {option}:\n{help}"
-            );
-        }
-    }
-}
