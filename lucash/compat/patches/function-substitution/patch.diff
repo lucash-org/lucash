@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 799353463d2fe093947aacd6f0f7c87617ae154b..7d82e9895e424468bdb811f9fdb399ea6600030f 100644
+index f6425c6c73d7067090ab27c6d886504a37c7454f..a9a14971f9d3acd0c8ec9b6830fae350bd4a90bb 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2223,6 +2223,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2234,6 +2234,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      })
                  }
              }
@@ -19,7 +19,7 @@ index 799353463d2fe093947aacd6f0f7c87617ae154b..7d82e9895e424468bdb811f9fdb399ea
              brush_parser::word::ParameterExpr::MemberKeys {
                  variable_name,
                  concatenate,
-@@ -2246,6 +2256,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2257,6 +2267,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  

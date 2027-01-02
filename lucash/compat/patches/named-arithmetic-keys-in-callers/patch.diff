@@ -230,10 +230,10 @@ index af69f799211394af739c274ff1b2ecde5b5daa42..29e277a0983047c6004a7ca77a99307c
      pub const fn is_reported(&self) -> bool {
          self.reported
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 5319161c017bd6eaca2f973f2169f0dfaa82b4f3..846e8c0c8a43464c94b713b067dd464725a1b282 100644
+index 2ed9b17af2f8f3cc3b08ece9ca157959747bb43e..c9c16e589b41a69626e2d0d4f05d533a085b6bb8 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2786,7 +2786,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2797,7 +2797,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .eval_arithmetic(&expr.value)
              .await
              .map_err(|err| match err {

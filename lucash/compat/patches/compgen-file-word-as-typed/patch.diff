@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d66b74a096 100644
+index 77ad58bbb5b09320e55027d976240df87e71f105..5b6208f9c6fe42f9bf9baa32f9bb116334534cf4 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -319,6 +319,58 @@ pub struct InProgressCompletion {
@@ -143,7 +143,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
          line: LineContext::new(input, cursor, &line_words),
      };
  
-@@ -1291,37 +1352,92 @@ async fn complete_word(
+@@ -1291,37 +1352,96 @@ async fn complete_word(
          })
  }
  
@@ -170,7 +170,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
 +    must_be_dir: bool,
 +) -> Vec<String> {
 +    let (typed_dir, name) = word.split_at(word.rfind('/').map_or(0, |slash| slash + 1));
-+    let dir = expand_file_word(shell, typed_dir)
++    let dir = expand_file_word(shell, typed_dir, true)
 +        .await
 +        .unwrap_or_else(|| typed_dir.to_owned());
 +    let token = sys::fs::normalize_path_separators(&format!("{dir}{name}")).into_owned();
@@ -207,7 +207,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
 -    )
 -    .await
 -    .unwrap_or_else(|_err| token_to_complete.to_owned());
-+    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete))
++    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete), false)
 +        .await
 +        .unwrap_or_else(|| token_to_complete.to_owned());
  
@@ -220,16 +220,20 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
 +    find_file_completions(shell, &expanded_token, glob.into(), must_be_dir)
 +}
  
-+/// Returns `word` with its tilde, parameters, and quotes expanded, but not its command
-+/// substitutions, or `None` if it doesn't expand.
++/// Returns `word` with its tilde, parameters, and quotes expanded, but not its top-level command
++/// substitutions, or `None` if it doesn't expand. If `execute_nested` is true, substitutions
++/// nested in arithmetic, subscripts, and prompt strings still run, as bash does when it expands
++/// the directory part of a word given to `compgen`.
 +async fn expand_file_word(
 +    shell: &Shell<impl extensions::ShellExtensions>,
 +    word: &str,
++    execute_nested: bool,
 +) -> Option<String> {
 +    let mut throwaway_shell = shell.clone();
 +    let params = throwaway_shell.default_exec_params();
 +    let options = expansion::ExpanderOptions {
 +        execute_command_substitutions: false,
++        execute_nested_command_substitutions: execute_nested,
 +        ..Default::default()
 +    };
 +    expansion::basic_expand_word_with_options(&mut throwaway_shell, &params, word, &options)
@@ -252,7 +256,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
  
      let mut completions: Vec<String> = pattern
          .expand(
-@@ -1338,7 +1454,7 @@ async fn get_file_completions(
+@@ -1338,7 +1458,7 @@ async fn get_file_completions(
          })
          .collect();
  
@@ -261,6 +265,65 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
          "." => {
              completions.push(".".into());
              completions.push("..".into());
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 0585b4ae278c9da001229d1d2834c4575154ec7a..67b8bf7a9420f0063359bc6210128edff7d7acb0 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -86,6 +86,9 @@ pub(crate) struct ExpanderOptions {
+     /// Whether to perform command substitutions. If disabled, command substitutions
+     /// are replaced with an empty string.
+     pub execute_command_substitutions: bool,
++    /// Whether to perform command substitutions nested in arithmetic, subscripts, and prompt
++    /// strings even when the command substitutions of the word itself are disabled.
++    pub execute_nested_command_substitutions: bool,
+     /// Whether to perform pathname expansion (globbing). If disabled, glob patterns
+     /// are returned as literal strings.
+     pub pathname_expand: bool,
+@@ -96,6 +99,7 @@ impl Default for ExpanderOptions {
+         Self {
+             kind: WordKind::default(),
+             execute_command_substitutions: true,
++            execute_nested_command_substitutions: true,
+             pathname_expand: true,
+         }
+     }
+@@ -799,6 +803,9 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
+     kind: WordKind,
+     /// Whether to disable command substitutions.
+     disable_command_substitutions: bool,
++    /// Whether command substitutions nested in the word are performed even when its own
++    /// command substitutions are disabled.
++    execute_nested_command_substitutions: bool,
+     /// Whether to disable pathname expansion (globbing).
+     disable_pathname_expansion: bool,
+ }
+@@ -816,6 +823,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             &ExpanderOptions {
+                 kind,
+                 execute_command_substitutions: true,
++                execute_nested_command_substitutions: true,
+                 pathname_expand: true,
+             },
+         )
+@@ -841,6 +849,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             parser_options,
+             kind: options.kind,
+             disable_command_substitutions: !options.execute_command_substitutions,
++            execute_nested_command_substitutions: options.execute_nested_command_substitutions,
+             disable_pathname_expansion: !options.pathname_expand,
+         }
+     }
+@@ -850,7 +859,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+     const fn options(&self) -> ExpanderOptions {
+         ExpanderOptions {
+             kind: self.kind,
+-            execute_command_substitutions: !self.disable_command_substitutions,
++            execute_command_substitutions: !self.disable_command_substitutions
++                || self.execute_nested_command_substitutions,
++            execute_nested_command_substitutions: self.execute_nested_command_substitutions,
+             pathname_expand: !self.disable_pathname_expansion,
+         }
+     }
 diff --git a/brush-shell/tests/cases/brush/completion.yaml b/brush-shell/tests/cases/brush/completion.yaml
 index 5e57fc6394e96eb3d23543f5ad4db0de88423d9a..f86c509e3439d2175f0a6ac9069d5e64f2969cd5 100644
 --- a/brush-shell/tests/cases/brush/completion.yaml

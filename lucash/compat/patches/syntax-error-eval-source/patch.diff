@@ -12,7 +12,7 @@ index a32f6cf9ff64c8733222d7d6f1e247ce34ffaa06..1a10a584caa154eac9d9ed9f35b1ecc8
          } else {
              Ok(ExecutionResult::success())
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index 2b464159b1c4ca09c9dcbdb2ca819fc238aa8a03..9d3cecf78f09ffeba0b2fdfd5f26c48c922eeb42 100644
+index 571539efdc5ab60439fe3876759e1690c20ec076..909fe3f0284d350750a304e30d8122ed06b325b2 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -291,6 +291,8 @@ pub struct CallStack {

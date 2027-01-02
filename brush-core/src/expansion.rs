@@ -89,6 +89,9 @@ pub(crate) struct ExpanderOptions {
     /// Whether to perform command substitutions. If disabled, command substitutions
     /// are replaced with an empty string.
     pub execute_command_substitutions: bool,
+    /// Whether to perform command substitutions nested in arithmetic, subscripts, and prompt
+    /// strings even when the command substitutions of the word itself are disabled.
+    pub execute_nested_command_substitutions: bool,
     /// Whether to perform pathname expansion (globbing). If disabled, glob patterns
     /// are returned as literal strings.
     pub pathname_expand: bool,
@@ -99,6 +102,7 @@ impl Default for ExpanderOptions {
         Self {
             kind: WordKind::default(),
             execute_command_substitutions: true,
+            execute_nested_command_substitutions: true,
             pathname_expand: true,
         }
     }
@@ -852,6 +856,9 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
     kind: WordKind,
     /// Whether to disable command substitutions.
     disable_command_substitutions: bool,
+    /// Whether command substitutions nested in the word are performed even when its own
+    /// command substitutions are disabled.
+    execute_nested_command_substitutions: bool,
     /// Whether to disable pathname expansion (globbing).
     disable_pathname_expansion: bool,
     /// Whether the word is in a prompt.
@@ -871,6 +878,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             &ExpanderOptions {
                 kind,
                 execute_command_substitutions: true,
+                execute_nested_command_substitutions: true,
                 pathname_expand: true,
             },
         )
@@ -899,6 +907,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             parser_options,
             kind: options.kind,
             disable_command_substitutions: !options.execute_command_substitutions,
+            execute_nested_command_substitutions: options.execute_nested_command_substitutions,
             disable_pathname_expansion: !options.pathname_expand,
             within_prompt: false,
         }
@@ -909,7 +918,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     const fn options(&self) -> ExpanderOptions {
         ExpanderOptions {
             kind: self.kind,
-            execute_command_substitutions: !self.disable_command_substitutions,
+            execute_command_substitutions: !self.disable_command_substitutions
+                || self.execute_nested_command_substitutions,
+            execute_nested_command_substitutions: self.execute_nested_command_substitutions,
             pathname_expand: !self.disable_pathname_expansion,
         }
     }

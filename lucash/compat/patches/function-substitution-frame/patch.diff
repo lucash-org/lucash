@@ -29,7 +29,7 @@ index dd50c9dbfd686d3209a71641787de36928816332..d145a24da24ebc8f4b7659410b3ab0ba
  
  /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index 9d3cecf78f09ffeba0b2fdfd5f26c48c922eeb42..a49a54727fc38eb95be04befcdc474fdff59dde5 100644
+index 909fe3f0284d350750a304e30d8122ed06b325b2..8f8a4d4fdf80179b8bac86a28aeff7b50cf0c731 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -293,6 +293,8 @@ pub struct CallStack {
@@ -113,10 +113,10 @@ index cf058979a94a4306b500eb1524a244b7468a5b7a..af69f799211394af739c274ff1b2ecde
          let exit_code = if self.fatal
              && self.is_parameter_error()
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 9d94aef30c6819b3186b722ae9c54d649697b212..5319161c017bd6eaca2f973f2169f0dfaa82b4f3 100644
+index e37a324d2f58e0503a7759121df17dfa6bbc9690..2ed9b17af2f8f3cc3b08ece9ca157959747bb43e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2304,35 +2304,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2315,35 +2315,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .await;
          let mut params = self.params.clone();
          params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());

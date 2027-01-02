@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index eafd024893d9269ad375dd4158a6f9d419872e6e..76a2e18f94e7a559eece3f9e3c715ab30cc0b677 100644
+index afd9ae8abd7d7d5cdff759672938aca5d0b52f7f..4f3435131fdd1c5ce8c48f492d465d26388117cb 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1553,16 +1553,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1564,16 +1564,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  let expanded_parameter = self
                      .expand_parameter_allowing_unset(&parameter, indirect, context)
                      .await?;

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 76a2e18f94e7a559eece3f9e3c715ab30cc0b677..b79659f20f9115409a0a6466f7b14e7afc62a14c 100644
+index 4f3435131fdd1c5ce8c48f492d465d26388117cb..427ed21173298a5e937c6dbefdaede912d546370 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -729,6 +729,43 @@ pub(crate) async fn full_expand_and_split_word(
+@@ -733,6 +733,43 @@ pub(crate) async fn full_expand_and_split_word(
      expander.full_expand_with_splitting(word_str.as_ref()).await
  }
  
@@ -46,7 +46,7 @@ index 76a2e18f94e7a559eece3f9e3c715ab30cc0b677..b79659f20f9115409a0a6466f7b14e7a
  /// Apply tilde-expansion, parameter expansion, command substitution, and arithmetic expansion;
  /// then perform field splitting and pathname expansion on the result.
  ///
-@@ -1183,8 +1220,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1194,8 +1231,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;

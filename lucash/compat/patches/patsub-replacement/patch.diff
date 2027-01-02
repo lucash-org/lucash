@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffafa4a5b50 100644
+index 0e0bb7790b83b43249cb52c27b33684c96424d75..224b13ec5c815e9245fcfc8a2acb011a8e71a815 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1965,8 +1965,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1976,8 +1976,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
  
                  // If no replacement was provided, then we replace with an empty string.
                  let replacement = replacement.unwrap_or(String::new());
@@ -13,7 +13,7 @@ index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffa
  
                  let regex = expanded_pattern.to_regex(
                      matches!(match_kind, brush_parser::word::SubstringMatchKind::Prefix),
-@@ -1977,7 +1977,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1988,7 +1988,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      Ok(Self::replace_substring(
                          s.as_str(),
                          &regex,
@@ -22,7 +22,7 @@ index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffa
                          &match_kind,
                      ))
                  })
-@@ -2454,16 +2454,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2465,16 +2465,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  
@@ -77,7 +77,7 @@ index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffa
  
          match match_kind {
              brush_parser::word::SubstringMatchKind::Prefix
-@@ -2525,6 +2558,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2536,6 +2569,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      }
  }
  
@@ -117,7 +117,7 @@ index 09650707ada3d5c3d6bec4a5e7af654c33ab00e7..7a89ca539e33803f754bcbb52d991ffa
  fn list_element_fields(values: Vec<String>, preserve_empty_elements: bool) -> Vec<WordField> {
      let value_count = values.len();
      values
-@@ -2733,7 +2799,10 @@ mod tests {
+@@ -2744,7 +2810,10 @@ mod tests {
          let regex = fancy_regex::Regex::new("(b)")?;
          let replace = |r: &str, kind: SubstringMatchKind| {
              WordExpander::<crate::extensions::DefaultShellExtensions>::replace_substring(

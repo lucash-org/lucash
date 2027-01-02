@@ -1385,7 +1385,7 @@ async fn typed_file_completions(
     must_be_dir: bool,
 ) -> Vec<String> {
     let (typed_dir, name) = word.split_at(word.rfind('/').map_or(0, |slash| slash + 1));
-    let dir = expand_file_word(shell, typed_dir)
+    let dir = expand_file_word(shell, typed_dir, true)
         .await
         .unwrap_or_else(|| typed_dir.to_owned());
     let token = sys::fs::normalize_path_separators(&format!("{dir}{name}")).into_owned();
@@ -1408,7 +1408,7 @@ async fn get_file_completions(
     must_be_dir: bool,
 ) -> Vec<String> {
     // Basic-expand the token-to-be-completed; it won't have been expanded to this point.
-    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete))
+    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete), false)
         .await
         .unwrap_or_else(|| token_to_complete.to_owned());
 
@@ -1420,16 +1420,20 @@ async fn get_file_completions(
     find_file_completions(shell, &expanded_token, glob.into(), must_be_dir)
 }
 
-/// Returns `word` with its tilde, parameters, and quotes expanded, but not its command
-/// substitutions, or `None` if it doesn't expand.
+/// Returns `word` with its tilde, parameters, and quotes expanded, but not its top-level command
+/// substitutions, or `None` if it doesn't expand. If `execute_nested` is true, substitutions
+/// nested in arithmetic, subscripts, and prompt strings still run, as bash does when it expands
+/// the directory part of a word given to `compgen`.
 async fn expand_file_word(
     shell: &Shell<impl extensions::ShellExtensions>,
     word: &str,
+    execute_nested: bool,
 ) -> Option<String> {
     let mut throwaway_shell = shell.clone();
     let params = throwaway_shell.default_exec_params();
     let options = expansion::ExpanderOptions {
         execute_command_substitutions: false,
+        execute_nested_command_substitutions: execute_nested,
         ..Default::default()
     };
     expansion::basic_expand_word_with_options(&mut throwaway_shell, &params, word, &options)

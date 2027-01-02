@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 3e11467179d974217e992a97039050d026c336f3..eafd024893d9269ad375dd4158a6f9d419872e6e 100644
+index 222f3bb3667c6d6ba3ed54a79dc941be545bd039..afd9ae8abd7d7d5cdff759672938aca5d0b52f7f 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2006,6 +2006,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2017,6 +2017,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      .set_extended_globbing(self.parser_options.enable_extended_globbing)
                      .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
  

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc8213d474081 100644
+index 25761424f157df74cd9e3c9af67ef8b1d50c569c..23181e9d4fa41e3b031bd55734b63cfc97f75cc9 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -131,6 +131,9 @@ struct WordContext {
+@@ -135,6 +135,9 @@ struct WordContext {
      /// `$'...'` in the word of a double-quoted `${param:-word}` is text, even in a word
      /// of its own.
      within_body: bool,
@@ -12,7 +12,7 @@ index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc821
  }
  
  impl WordContext {
-@@ -142,6 +145,7 @@ impl WordContext {
+@@ -146,6 +149,7 @@ impl WordContext {
              starts_word: true,
              tilde_after_colon: false,
              within_body: false,
@@ -20,7 +20,7 @@ index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc821
          }
      }
  
-@@ -1162,7 +1166,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1173,7 +1177,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  self.expand_double_quoted_pieces(pieces, context).await?
              }
              // An unquoted word: its quotes quote and are removed.
@@ -35,7 +35,7 @@ index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc821
          };
  
          // The word becomes part of the parameter expansion's result, which bash
-@@ -1328,7 +1338,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1339,7 +1349,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  ))
              }
              brush_parser::word::WordPiece::ParameterExpansion(p) => {
@@ -45,7 +45,7 @@ index f19b31a742deb04f7b64d32db6b4f9456270f47e..8d708f1456f8e8c0e4a8a0971fddc821
              }
              brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
              | brush_parser::word::WordPiece::CommandSubstitution(s) => {
-@@ -1383,6 +1394,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1394,6 +1405,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(expansion)
      }
  

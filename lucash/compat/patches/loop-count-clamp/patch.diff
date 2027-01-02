@@ -46,7 +46,7 @@ index 84e191e9491ce019121c9b04d80e9da8ce093edb..c93cd3c28c9c419b277da021b88565a0
  tempfile = "3.27.0"
  tokio = { version = "1.52.3", features = ["time"] }
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..2b464159b1c4ca09c9dcbdb2ca819fc238aa8a03 100644
+index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..571539efdc5ab60439fe3876759e1690c20ec076 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -289,6 +289,8 @@ pub struct CallStack {

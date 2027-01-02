@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index d47e766c9eb1d96e3a011839ae1f3544f8c2bbe3..9d94aef30c6819b3186b722ae9c54d649697b212 100644
+index 1ccba53e3b4d98aec48708949ee69e8784f21b16..e37a324d2f58e0503a7759121df17dfa6bbc9690 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -778,6 +778,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
+@@ -782,6 +782,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
          expander.basic_expand(prefix, context).await?,
          expander.basic_expand(value, value_context).await?,
      ]);
@@ -10,7 +10,7 @@ index d47e766c9eb1d96e3a011839ae1f3544f8c2bbe3..9d94aef30c6819b3186b722ae9c54d64
      expander.split_and_expand_pathnames(expansion)
  }
  
-@@ -1276,6 +1277,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1287,6 +1288,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;
@@ -18,7 +18,7 @@ index d47e766c9eb1d96e3a011839ae1f3544f8c2bbe3..9d94aef30c6819b3186b722ae9c54d64
          self.split_and_expand_pathnames(basic_expansion)
      }
  
-@@ -1310,8 +1312,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1321,8 +1323,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .env_str("GLOBIGNORE")
              .filter(|value| !value.is_empty());
          let options = patterns::FilenameExpansionOptions {

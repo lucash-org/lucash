@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 8ec6f86be0df9e8bdab9602bb7d15318d24ffb86..09650707ada3d5c3d6bec4a5e7af654c33ab00e7 100644
+index 4fe712ac3362fe05c138f2432453c4e4b3243364..0e0bb7790b83b43249cb52c27b33684c96424d75 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1219,6 +1219,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1230,6 +1230,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  .filter(|pattern| !pattern.is_empty())
                  .map(str::to_owned)
                  .collect(),

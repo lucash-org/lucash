@@ -102,7 +102,7 @@ index eeb68481068e4df554b0841c7a9dead84c2282be..dd50c9dbfd686d3209a71641787de369
      };
      expansion::basic_expand_word_with_options(shell, params, expr, &options)
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 08fdb2eedde6d218ad1168d93483277e24d80641..5974e08cc083a54008e950b194147382bbb72d93 100644
+index c1b366ff0c2a09378b418fb7470ac158b9ef401d..7afb6eb13ce38f4966f4a1fc5abd05c56680ec03 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -62,6 +62,9 @@ pub(crate) enum WordKind {
@@ -115,7 +115,7 @@ index 08fdb2eedde6d218ad1168d93483277e24d80641..5974e08cc083a54008e950b194147382
  }
  
  impl WordKind {
-@@ -881,7 +884,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -889,7 +892,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
  
          // An arithmetic expression expands no tilde at all. Where the other kinds expand
          // one is for the context to say, word by word.
@@ -127,7 +127,7 @@ index 08fdb2eedde6d218ad1168d93483277e24d80641..5974e08cc083a54008e950b194147382
              parser_options.tilde_expansion_at_word_start = false;
              parser_options.tilde_expansion_after_colon = false;
          }
-@@ -916,6 +922,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -927,6 +933,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
  
      /// The context of the word this expander was asked to expand.
      const fn top_level_context(&self) -> WordContext {

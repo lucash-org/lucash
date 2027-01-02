@@ -1,9 +1,9 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 78eb04f3514b11708223626f9185383a04feaa59..08fdb2eedde6d218ad1168d93483277e24d80641 100644
+index 20e6943060c3e8f41728f8bb116a9a143f124bed..c1b366ff0c2a09378b418fb7470ac158b9ef401d 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -850,6 +850,8 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
-     disable_command_substitutions: bool,
+@@ -857,6 +857,8 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
+     execute_nested_command_substitutions: bool,
      /// Whether to disable pathname expansion (globbing).
      disable_pathname_expansion: bool,
 +    /// Whether the word is in a prompt.
@@ -11,15 +11,15 @@ index 78eb04f3514b11708223626f9185383a04feaa59..08fdb2eedde6d218ad1168d93483277e
  }
  
  impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
-@@ -891,6 +893,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
-             kind: options.kind,
+@@ -900,6 +902,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              disable_command_substitutions: !options.execute_command_substitutions,
+             execute_nested_command_substitutions: options.execute_nested_command_substitutions,
              disable_pathname_expansion: !options.pathname_expand,
 +            within_prompt: false,
          }
      }
  
-@@ -1107,6 +1110,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1118,6 +1121,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              options.tilde_expansion_after_colon = context.tilde_after_colon;
              brush_parser::word::parse(word, &options)?
          };
@@ -27,7 +27,7 @@ index 78eb04f3514b11708223626f9185383a04feaa59..08fdb2eedde6d218ad1168d93483277e
  
          let mut expansions = Vec::with_capacity(pieces.len());
          for piece in pieces {
-@@ -1116,6 +1120,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1127,6 +1131,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(coalesce_expansions(expansions))
      }
  
@@ -54,7 +54,7 @@ index 78eb04f3514b11708223626f9185383a04feaa59..08fdb2eedde6d218ad1168d93483277e
      /// Expand the body of a double-quoted string whose quotes are elsewhere, such as a
      /// heredoc body or a prompt: `"` and `'` are ordinary characters, and a backslash
      /// escapes only `$`, `` ` `` and `\`. The word in `${param:-word}` and its like is
-@@ -1140,6 +1164,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1151,6 +1175,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              return Ok(body.to_owned());
          }
  
