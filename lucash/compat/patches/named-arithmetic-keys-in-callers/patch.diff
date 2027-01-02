@@ -27,7 +27,7 @@ index 87349bfb4f81f2482c8c196a57796c5c50529a42..c56602e4b0398aeb8a244725233c4293
          evaluated_index.to_string().into()
      };
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index b63d84240754959ec1a1eb891193f2f69b2c2446..837faaef9754057115fed2cb5e5f3a938785dcac 100644
+index b3fc79cadb98f33b4d6dfa094fb7937ce271c904..749813449f9f1917d0ddcd486cfde0ab23c97307 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -2,7 +2,7 @@
@@ -195,7 +195,7 @@ index b63d84240754959ec1a1eb891193f2f69b2c2446..837faaef9754057115fed2cb5e5f3a93
  
      // Literals don't need depth tracking — they can't cause recursion.
      // Only increment depth when the parsed value requires further evaluation
-@@ -509,9 +520,9 @@ fn assign(
+@@ -506,9 +517,9 @@ fn assign(
                  .is_some_and(|var| var.value().is_indexed_array());
              (name, is_indexed_array.then(|| "0".to_owned()))
          }
@@ -240,7 +240,7 @@ index d3f9d3ca35da63d2d9ff258d342d53d7a95101c0..f0d360a0670eae32836b509522bc0ead
                  }
                  err => err.into(),
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..0fb7109b67ec9dd6465712724f8d21624477ed24 100644
+index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..92161385826e01ec159c250b916986f402226fbe 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
@@ -383,7 +383,23 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..0fb7109b67ec9dd6465712724f8d2162
      // An assignment to a name reference goes to the variable it refers to, which can be
      // an array element.
      let resolved_name = shell
-@@ -2233,7 +2243,6 @@ async fn apply_assignment(
+@@ -2178,6 +2188,15 @@ async fn apply_assignment(
+         )
+     };
+ 
++    if let ShellValueLiteral::Array(literal) = &mut new_value
++        && !shell
++            .env()
++            .get(variable_name.as_str())
++            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
++    {
++        shell.evaluate_indexed_keys(params, literal).await?;
++    }
++
+     // A variable with the integer attribute takes the arithmetic value of each value. A
+     // readonly one refuses the value without an evaluation, and one for a single command keeps
+     // its text.
+@@ -2233,7 +2252,6 @@ async fn apply_assignment(
          existing_value.assign(new_value, assignment.append)?;
          existing_value.export();
  

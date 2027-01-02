@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index aefa38812ec0e08e922a97135218ae61d0c64638..54d05986bde867e62fa9e8c0135f4537b257bca3 100644
+index 10cbc85bad3282c5c2dd479b1f8b89f8a67c8d87..56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;

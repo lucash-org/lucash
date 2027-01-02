@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 54d05986bde867e62fa9e8c0135f4537b257bca3..b63d84240754959ec1a1eb891193f2f69b2c2446 100644
+index 56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64..b3fc79cadb98f33b4d6dfa094fb7937ce271c904 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -294,12 +294,12 @@ fn get_var_value<'a>(
@@ -38,7 +38,7 @@ index 54d05986bde867e62fa9e8c0135f4537b257bca3..b63d84240754959ec1a1eb891193f2f6
  
              shell
                  .env()
-@@ -509,9 +509,9 @@ fn assign(
+@@ -506,9 +506,9 @@ fn assign(
                  .is_some_and(|var| var.value().is_indexed_array());
              (name, is_indexed_array.then(|| "0".to_owned()))
          }

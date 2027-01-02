@@ -2188,6 +2188,15 @@ async fn apply_assignment(
         )
     };
 
+    if let ShellValueLiteral::Array(literal) = &mut new_value
+        && !shell
+            .env()
+            .get(variable_name.as_str())
+            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
+    {
+        shell.evaluate_indexed_keys(params, literal).await?;
+    }
+
     // A variable with the integer attribute takes the arithmetic value of each value. A
     // readonly one refuses the value without an evaluation, and one for a single command keeps
     // its text.

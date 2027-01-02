@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index cde0475e89750ccea18c6d00f14b436fb181a6a4..0fbcf21c49d3bd3a222f4d24b4dc5c3a999995f7 100644
+index cde0475e89750ccea18c6d00f14b436fb181a6a4..b793b984f71a8c5fb5e1ce5db83c3f886a76b14e 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -362,7 +362,7 @@ impl DeclareCommand {
@@ -37,27 +37,17 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..0fbcf21c49d3bd3a222f4d24b4dc5c3a
          // A value in parentheses for an array is a compound value: its elements are
          // expanded now. With -a or -A, it is the value of the whole array, also for an element.
          let arrays = given(&self.make_indexed_array) || given(&self.make_associative_array);
-@@ -440,19 +430,6 @@ impl DeclareCommand {
-             assigned_index = None;
-         }
- 
--        // The keys of a compound value for an indexed array are arithmetic. A readonly array
--        // refuses the value without an evaluation.
--        if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
--            && !self.associative_target(context, &name, attribute_lookup)
+@@ -444,7 +434,8 @@ impl DeclareCommand {
+         // refuses the value without an evaluation.
+         if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
+             && !self.associative_target(context, &name, attribute_lookup)
 -            && !(self.existing(context.shell.env(), &name, attribute_lookup))
--                .is_some_and(ShellVariable::is_readonly)
--        {
--            context
--                .shell
--                .evaluate_indexed_keys(&context.params, literal)
--                .await?;
--        }
--
-         // A variable with the integer attribute takes the arithmetic value of each value. A
-         // readonly one refuses the value without an evaluation.
-         let existing = self.existing(context.shell.env(), &name, attribute_lookup);
-@@ -465,6 +442,9 @@ impl DeclareCommand {
++            && !self
++                .existing(context.shell.env(), &name, attribute_lookup)
+                 .is_some_and(ShellVariable::is_readonly)
+         {
+             context
+@@ -465,6 +456,9 @@ impl DeclareCommand {
              if create_var_local {
                  self.bind_local(context, &name)?;
              }
@@ -67,7 +57,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..0fbcf21c49d3bd3a222f4d24b4dc5c3a
              context.shell.evaluate_integer_values(value)?;
          }
  
-@@ -544,6 +524,13 @@ impl DeclareCommand {
+@@ -544,6 +538,13 @@ impl DeclareCommand {
          let is_for_first_element = var.value().is_array()
              && matches!(initial_value, Some(ShellValueLiteral::Scalar(_)))
              && !matches!(verb, DeclareVerb::Readonly);
@@ -82,7 +72,7 @@ index cde0475e89750ccea18c6d00f14b436fb181a6a4..0fbcf21c49d3bd3a222f4d24b4dc5c3a
              .as_deref()
              .or_else(|| is_for_first_element.then_some("0"));
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index acafe11e8bdf624be16ab30707279bcb28dc19d5..9758e01291ce13509948a8d36314c61fac4d54c8 100644
+index acafe11e8bdf624be16ab30707279bcb28dc19d5..e42f5023c262f3634b5f4756efacbf6408598856 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -177,7 +177,9 @@ impl ExportCommand {
@@ -104,23 +94,10 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..9758e01291ce13509948a8d36314c61f
      async fn assign_and_mark(
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -280,25 +281,13 @@ impl ExportCommand {
-             }
-             value => value,
-         };
--        if let variables::ShellValueLiteral::Array(literal) = &mut value
--            && !self.make_associative_array
--            && !context
--                .shell
--                .env()
--                .get(name)
--                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
--        {
--            context
--                .shell
--                .evaluate_indexed_keys(&context.params, literal)
--                .await?;
--        }
+@@ -293,12 +294,13 @@ impl ExportCommand {
+                 .evaluate_indexed_keys(&context.params, literal)
+                 .await?;
+         }
 -        if context
 -            .shell
 -            .env()
