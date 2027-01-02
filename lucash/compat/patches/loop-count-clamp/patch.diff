@@ -75,17 +75,16 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..2b464159b1c4ca09c9dcbdb2ca819fc2
      /// Removes the top from from the stack. If the stack is empty, does nothing and
      /// returns `None`; otherwise, returns the removed call frame.
      pub fn pop(&mut self) -> Option<Frame> {
-@@ -669,6 +681,14 @@ mod tests {
+@@ -669,6 +681,13 @@ mod tests {
      use crate::SourceInfo;
      use pretty_assertions::assert_matches;
  
 +    #[cfg(feature = "serde")]
 +    #[test]
-+    fn call_stack_without_loop_depth_loads() -> anyhow::Result<()> {
-+        let saved = serde_json::to_value(CallStack::new())?;
-+        let stack: CallStack = serde_json::from_value(saved)?;
++    fn call_stack_without_loop_depth_loads() {
++        let saved = serde_json::to_value(CallStack::new()).unwrap();
++        let stack: CallStack = serde_json::from_value(saved).unwrap();
 +        assert_eq!(stack.loop_depth, 0);
-+        Ok(())
 +    }
      #[test]
      fn test_call_stack_new() {

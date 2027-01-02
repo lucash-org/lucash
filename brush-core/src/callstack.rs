@@ -705,11 +705,10 @@ mod tests {
 
     #[cfg(feature = "serde")]
     #[test]
-    fn call_stack_without_loop_depth_loads() -> anyhow::Result<()> {
-        let saved = serde_json::to_value(CallStack::new())?;
-        let stack: CallStack = serde_json::from_value(saved)?;
+    fn call_stack_without_loop_depth_loads() {
+        let saved = serde_json::to_value(CallStack::new()).unwrap();
+        let stack: CallStack = serde_json::from_value(saved).unwrap();
         assert_eq!(stack.loop_depth, 0);
-        Ok(())
     }
     #[test]
     fn test_call_stack_new() {
