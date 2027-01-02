@@ -31,10 +31,10 @@ index c61d5768c711706b59027188c11fe7298f5e930b..62caeb70c89a9e20741104f6d144f54c
  
          // The keys of a compound value for an indexed array are arithmetic.
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 2dfb96589bc4133902a1cce30b2c94ad737c8674..c2d74d61211e458778e63bd26404eb75f8dc0dac 100644
+index f9553abc47f83659f5efbe2b1327051922523b82..9846229a4f413a00ec27aeaa5461e452cedc4fdf 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1170,7 +1170,6 @@ cases:
+@@ -1169,7 +1169,6 @@ cases:
    - name: "Compound value assigned to an array element targets the whole array"
      # A shell drops the subscript and applies the compound assignment to the whole array; brush
      # stores the compound text as the element's literal value.

@@ -1130,7 +1130,6 @@ cases:
   # deliberately expands to command-substitution syntax, so a second expansion is visible in the
   # result and the two cases cannot be collapsed without failing.
   - name: "Subscript of a parsed element assignment is expanded a second time"
-    known_failure: true # Not expanded again, on purpose: see cases/brush/arrays.yaml
     stdin: |
       key='$(echo SECOND)'
       declare -A m

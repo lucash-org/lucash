@@ -128,7 +128,7 @@ index 8aa624f0644c1c968048f689fe1654e0d18c6a5f..5fbb1fe0fab42cdf9a2f68920defd1e6
      if !for_command {
          return shell.assign_env_var(
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
-index 35863fa40153014f492f0fadee37521b86aff4f5..c862041b0eee034083ccc386d6142558b5c834a4 100644
+index 35863fa40153014f492f0fadee37521b86aff4f5..d2582df8753c926f799ef41035caac0aa0454444 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
 @@ -2,7 +2,11 @@
@@ -144,20 +144,31 @@ index 35863fa40153014f492f0fadee37521b86aff4f5..c862041b0eee034083ccc386d6142558
  
  impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
      /// Returns the current value of the IFS variable, or the default value if it is not set.
-@@ -50,6 +54,33 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -50,22 +54,29 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
          Ok(result)
      }
  
+-    /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
+-    /// an indexed array.
 +    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
 +    /// the integer attribute. An empty value is 0.
-+    ///
-+    /// # Arguments
-+    ///
+     ///
+     /// # Arguments
+     ///
+-    /// * `params` - The execution parameters to use during evaluation.
+-    /// * `literal` - The array literal whose keys are evaluated.
+-    pub async fn evaluate_indexed_keys(
 +    /// * `literal` - The value whose text is evaluated.
 +    pub fn evaluate_integer_values(
-+        &mut self,
+         &mut self,
+-        params: &ExecutionParameters,
+-        literal: &mut ArrayLiteral,
 +        literal: &mut ShellValueLiteral,
-+    ) -> Result<(), error::Error> {
+     ) -> Result<(), error::Error> {
+-        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
+-            *key = crate::arithmetic::expand_and_eval(self, params, key, false)
+-                .await?
+-                .to_string();
 +        let values: Vec<&mut String> = match literal {
 +            ShellValueLiteral::Scalar(value) => vec![value],
 +            ShellValueLiteral::Array(literal) => {
@@ -171,15 +182,11 @@ index 35863fa40153014f492f0fadee37521b86aff4f5..c862041b0eee034083ccc386d6142558
 +            }
 +            let expression = brush_parser::arithmetic::parse(value)?;
 +            *value = self.eval_arithmetic(&expression)?.to_string();
-+        }
-+        Ok(())
-+    }
-+
-     /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
-     /// an indexed array.
-     ///
+         }
+         Ok(())
+     }
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index bd4c2e845aac8521157823d5ced37ed160545e78..7a6addc504d2610b9cdb861e2929cb6534570f78 100644
+index 1a1af891c4c964b779b6cdc51f2413f41d0d27d5..a44d34117f104b79732dfb65f25e537dd5824acb 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -833,7 +833,6 @@ cases:
@@ -190,7 +197,7 @@ index bd4c2e845aac8521157823d5ced37ed160545e78..7a6addc504d2610b9cdb861e2929cb65
      stdin: |
        declare -ai 'arr=(1+2 3*4)'
        declare -p arr
-@@ -1441,7 +1440,6 @@ cases:
+@@ -1440,7 +1439,6 @@ cases:
        f
  
    - name: "the integer attribute evaluates an arithmetic value on assignment"

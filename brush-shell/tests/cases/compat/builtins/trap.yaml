@@ -722,7 +722,6 @@ cases:
       trap -p USR1 USR2
 
   - name: "trap -p - goes on after an invalid signal"
-    known_failure: true # TODO(trap): it stops at the invalid signal
     ignore_stderr: true
     stdin: |
       trap 'echo x' USR1

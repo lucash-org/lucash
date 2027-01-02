@@ -19,10 +19,10 @@ index 2d46b35bdf55f77ea6cc17902d12ac0117bd9a8e..e0027df7d89d92f4d03db269a2ec41a7
  
          let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 8baf95a25de4caeb327f12fd0c36b56b5b0bb070..05dc183cecf011ca083ec966fae96a2d12332960 100644
+index 52c9d323566a4420b55dacfe7ca14bfaf72866d0..d0402e1fa7bfa5289acc6502a47655d90112451b 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -986,7 +986,6 @@ cases:
+@@ -985,7 +985,6 @@ cases:
        echo "rc=$?"
  
    - name: "DEBUG trap - exit in the handler ends the shell"

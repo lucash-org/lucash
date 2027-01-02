@@ -21,7 +21,7 @@ index cba55ba3ac2e44e98f08b95cc82ece829d951b53..ecb286059c71ef8d3e920772e1e386d9
          self.set_last_exit_status(result.exit_code.into());
          let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 82425b1f80ac6cdf0066fe7558a4d135e11b2d47..89dc4954472f9f4e96bfd279dfe07cd64ef0cac7 100644
+index 8790703550ca2b3cc8075956949ddf752cccc0a9..f9199509768cbf12336192fe0394285b750720c2 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -295,8 +295,6 @@ cases:

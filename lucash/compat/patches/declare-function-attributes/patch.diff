@@ -152,10 +152,10 @@ index 3815cc1a38e2eff96ac37e4bcb7e9a0dfe8130e2..8e149c5cc98fcf863d83450718d29278
 +    }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 26c36cbd23f26ab1487634ef9b75fd985d865a9e..993a906c840d3798448b3eb2f20c732548cb7418 100644
+index 603da72b323378e7235754624cb48335d04a7929..1ff40c27cfbc7fd49202aaaafac5b0e90ee8e743 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1339,7 +1339,6 @@ cases:
+@@ -1338,7 +1338,6 @@ cases:
        count_exported
  
    - name: "declare -F -x lists only exported functions"
@@ -163,7 +163,7 @@ index 26c36cbd23f26ab1487634ef9b75fd985d865a9e..993a906c840d3798448b3eb2f20c7325
      stdin: |
        f() { :; }
        g() { :; }
-@@ -1358,7 +1357,6 @@ cases:
+@@ -1357,7 +1356,6 @@ cases:
        declare -fx nosuchfn 2>&1; echo "rc=$?"
  
    - name: "declare -ft records the trace attribute"
@@ -171,7 +171,7 @@ index 26c36cbd23f26ab1487634ef9b75fd985d865a9e..993a906c840d3798448b3eb2f20c7325
      stdin: |
        f() { :; }
        declare -ft f
-@@ -1539,7 +1537,6 @@ cases:
+@@ -1538,7 +1536,6 @@ cases:
        echo "status: $?"
  
    - name: "declare +ft combines a mode option and an attribute option"

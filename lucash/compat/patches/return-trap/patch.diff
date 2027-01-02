@@ -148,7 +148,7 @@ index 6ad3e7bc28530c0dd96455541341f72dfe02af35..15f2f059b4be697495a99e8d329f40b7
      pub(crate) fn restore(&mut self, hidden: HiddenHandler) {
          if self.handles(hidden.signal) {
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 05dc183cecf011ca083ec966fae96a2d12332960..3fa6c9fb18eba6983df46c802e62eea15b5ab4bd 100644
+index d0402e1fa7bfa5289acc6502a47655d90112451b..325ce36c1206b18f5dca313b876f0341ec3058d4 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -528,7 +528,6 @@ cases:

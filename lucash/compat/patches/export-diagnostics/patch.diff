@@ -40,10 +40,10 @@ index bc91e00c30e555f013be6ba4afc3b96775a375a3..4e41d38f995ba13280a12ba8244e746f
  
                      let value = variables::ShellValueLiteral::Scalar(value.to_owned());
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index dee29e7949a23a521306c758eb780d2e4c512638..c8ef2d39f8748e8613dcc7bc4044b6ac575edecc 100644
+index 93ebce9499a5dad67faf9245ff82f74dc85ff9f8..548080de6cdf8aba9040ade3aecfc9035c8b0dbe 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1300,7 +1300,6 @@ cases:
+@@ -1299,7 +1299,6 @@ cases:
        echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
  
    - name: "Declaration diagnostics name the builtin and quote the operand"

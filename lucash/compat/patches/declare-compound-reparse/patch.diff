@@ -151,7 +151,7 @@ index 1fabb087b664138dec7274caa90352bf9ada1201..70f5287f0a092336e084e6ab863d8bb1
      options: &ParserOptions,
  ) -> Option<Vec<(Option<ast::Word>, ast::Word)>> {
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index fff5742ab466eb697a429cc55896a1e104d050ae..173cd601018398d82cdeac528f646d8a75e62a55 100644
+index b4574f3c1a8363c8eafc9919353b13980df65ee6..85fb1965427b9e1afc13ff582f4b751d48207bd4 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -741,14 +741,12 @@ cases:

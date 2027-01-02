@@ -240,7 +240,7 @@ index d3f9d3ca35da63d2d9ff258d342d53d7a95101c0..f0d360a0670eae32836b509522bc0ead
                  }
                  err => err.into(),
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..a01b4ef6cd7313c35a644eea1aa565ba043e2543 100644
+index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..48b5e5d157bcbdd38eff09359b6517d385297d77 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
@@ -352,20 +352,23 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..a01b4ef6cd7313c35a644eea1aa565ba
      // Expand the values.
      let mut new_value = match &assignment.value {
          ast::AssignmentValue::Scalar(unexpanded_value) => {
-@@ -2143,10 +2154,11 @@ async fn apply_assignment(
+@@ -2143,15 +2154,6 @@ async fn apply_assignment(
          }
      };
  
-+    let base_name = assignment.name.base_name();
-     if let ShellValueLiteral::Array(literal) = &mut new_value
-         && !shell
-             .env()
+-    if let ShellValueLiteral::Array(literal) = &mut new_value
+-        && !shell
+-            .env()
 -            .get(variable_name.as_str())
-+            .get(base_name)
-             .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
-     {
-         shell.evaluate_indexed_keys(params, literal).await?;
-@@ -2159,6 +2171,14 @@ async fn apply_assignment(
+-            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
+-    {
+-        shell.evaluate_indexed_keys(params, literal).await?;
+-    }
+-
+     if shell.options().print_commands_and_arguments {
+         let op = if assignment.append { "+=" } else { "=" };
+         shell
+@@ -2159,6 +2161,14 @@ async fn apply_assignment(
              .await;
      }
  
@@ -380,7 +383,7 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..a01b4ef6cd7313c35a644eea1aa565ba
      // An assignment to a name reference goes to the variable it refers to, which can be
      // an array element.
      let resolved_name = shell
-@@ -2233,7 +2253,6 @@ async fn apply_assignment(
+@@ -2233,7 +2243,6 @@ async fn apply_assignment(
          existing_value.assign(new_value, assignment.append)?;
          existing_value.export();
  
@@ -388,7 +391,7 @@ index dacffa84bca7df8c85a1c4402f510d33b6c0ca23..a01b4ef6cd7313c35a644eea1aa565ba
          // That's it!
          return Ok(());
      }
-@@ -2662,6 +2681,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>)
+@@ -2662,6 +2671,7 @@ fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>)
              matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
          });
      let names_an_element = word

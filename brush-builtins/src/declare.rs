@@ -362,7 +362,7 @@ impl DeclareCommand {
         };
 
         // Extract the variable name and the initial value being assigned (if any).
-        let (name, assigned_index, mut initial_value, name_is_array, append) =
+        let (name, mut assigned_index, mut initial_value, name_is_array, append) =
             Self::declaration_to_name_and_value(&declaration)?;
         if initial_value.is_some() {
             context.shell.note_variable_assignment(&name);
@@ -405,14 +405,6 @@ impl DeclareCommand {
             lookup
         };
 
-        let mut assigned_index = match assigned_index {
-            Some(index) => Some(
-                self.subscript(context, &name, &index, attribute_lookup)
-                    .await?,
-            ),
-            None => None,
-        };
-
         // A value in parentheses for an array is a compound value: its elements are
         // expanded now. With -a or -A, it is the value of the whole array, also for an element.
         let arrays = given(&self.make_indexed_array) || given(&self.make_associative_array);
@@ -436,19 +428,6 @@ impl DeclareCommand {
             };
             initial_value = Some(ShellValueLiteral::Array(literal));
             assigned_index = None;
-        }
-
-        // The keys of a compound value for an indexed array are arithmetic. A readonly array
-        // refuses the value without an evaluation.
-        if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
-            && !self.associative_target(context, &name, attribute_lookup)
-            && !(self.existing(context.shell.env(), &name, attribute_lookup))
-                .is_some_and(ShellVariable::is_readonly)
-        {
-            context
-                .shell
-                .evaluate_indexed_keys(&context.params, literal)
-                .await?;
         }
 
         // A variable with the integer attribute takes the arithmetic value of each value. A
@@ -545,6 +524,13 @@ impl DeclareCommand {
         let is_for_first_element = var.value().is_array()
             && matches!(initial_value, Some(ShellValueLiteral::Scalar(_)))
             && !matches!(verb, DeclareVerb::Readonly);
+        let assigned_index = match assigned_index {
+            Some(index) => Some(
+                self.subscript(context, &name, &index, attribute_lookup)
+                    .await?,
+            ),
+            None => None,
+        };
         let subscript = assigned_index
             .as_deref()
             .or_else(|| is_for_first_element.then_some("0"));

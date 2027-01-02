@@ -127,15 +127,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             }
         }
 
-        if origin.is_none() {
-            let empty = variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(vec![]));
-            context.shell.assign_env_var(
-                &self.array_var_name,
-                None,
-                empty,
-                env::AssignmentOptions::default(),
-            )?;
-        }
+        let empty = variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(vec![]));
+        context.shell.assign_env_var(
+            &self.array_var_name,
+            None,
+            empty,
+            env::AssignmentOptions::builder()
+                .append(origin.is_some())
+                .build(),
+        )?;
         let quantum = u64::from(quantum.unwrap_or(5000));
         let max_count = u64::from(max_count.unwrap_or(0));
         for done in 1_u64.. {

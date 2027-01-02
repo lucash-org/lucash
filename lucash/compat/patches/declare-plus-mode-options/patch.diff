@@ -170,10 +170,10 @@ index a26949e333b3a552faf9c8ab2149345ff83a2365..793b76a4c9167235347eea907591fd40
              } else {
                  writeln!(context.stdout(), "{}", registration.definition())?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index fae0cfe5006d2c53ccc1f19dce30009ff4a66a12..26c36cbd23f26ab1487634ef9b75fd985d865a9e 100644
+index a39affc540fe27e59c8c488f7fd5b276f541888c..603da72b323378e7235754624cb48335d04a7929 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1511,14 +1511,12 @@ cases:
+@@ -1510,14 +1510,12 @@ cases:
    # This also takes down any combined form that includes one of them, such as `+ft`.
    #
    - name: "declare +f drops the function restriction"
@@ -188,7 +188,7 @@ index fae0cfe5006d2c53ccc1f19dce30009ff4a66a12..26c36cbd23f26ab1487634ef9b75fd98
      stdin: |
        f() { :; }
        declare -F f
-@@ -1527,7 +1525,6 @@ cases:
+@@ -1526,7 +1524,6 @@ cases:
        declare -p f
  
    - name: "declare +g declares locally inside a function"
@@ -196,7 +196,7 @@ index fae0cfe5006d2c53ccc1f19dce30009ff4a66a12..26c36cbd23f26ab1487634ef9b75fd98
      stdin: |
        g=outer
        f() { declare +g g=inner; echo "inside: $g"; }
-@@ -1535,7 +1532,6 @@ cases:
+@@ -1534,7 +1531,6 @@ cases:
        echo "outside: $g"
  
    - name: "declare +p displays just as -p does"

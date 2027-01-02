@@ -18,8 +18,8 @@ cases:
     expected_stdout: "PIDk\n"
 
   - name: "compgen -f with a nested command substitution before a slash"
-    # Deliberately unlike bash, which performs a substitution nested in the directory part of the
-    # word. Brush performs none in the word to complete.
+    # Like bash, which performs a substitution nested in the directory part of the word, and
+    # returns each candidate with that part as typed.
     test_files:
       - path: "0/file"
         contents: ""
@@ -33,4 +33,4 @@ cases:
         [[ -e ran ]] && echo "$word: ran a command"
       done
       compgen -f -- '$((0))/f'
-    expected_stdout: "0/file\n"
+    expected_stdout: "$(( $(echo 0 >>ran) ))/f: ran a command\n${a[$(echo 0 >>ran)]}/f: ran a command\n${p@P}/f: ran a command\n$((0))/file\n"

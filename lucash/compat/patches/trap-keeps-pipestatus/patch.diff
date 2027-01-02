@@ -18,7 +18,7 @@ index 7edb90f1d3129a998dbd2749c3e2966faf90e48e..01bde98d342c30b2394b46cdfb34203e
      }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index ec1650073c5d3bf71c383dce4e756bf2ab8333ef..928bda51517c87d0202954473ad9f5a233e3dc8a 100644
+index 3a7a2ea8c6037fe5aca962fb48c05196bfd2c472..c5d39a77ce3f7be5fee9f691cfbb3aff82a15028 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -155,7 +155,6 @@ cases:

@@ -155,7 +155,7 @@ index 0406ce0dba33e750c31d99d984fdea2e4dcaec69..d4e985f375da018371831d211fded986
  
  pub use crate::sys::stubs::terminal;
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 22951057ad62708476b9aaf490c0f6067814947f..2be7e9b3b8a83ea7168f462d88e5816231817c10 100644
+index 57d9d40fc5b960767bfda45fd71000b7f52cbda5..45b3db815fb5cc9d260d4a8a8530e9d43cce82d6 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -352,7 +352,6 @@ cases:

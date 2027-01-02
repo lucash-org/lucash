@@ -26,7 +26,7 @@ index 05ef93efddf2df7f2a1f15fab929f597775350cf..d15149552a3d18b33a02102ec7bd368d
                  let mut new_values: BTreeMap<String, String> = BTreeMap::new();
                  new_values.insert(
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index c8ef2d39f8748e8613dcc7bc4044b6ac575edecc..bd4c2e845aac8521157823d5ced37ed160545e78 100644
+index 548080de6cdf8aba9040ade3aecfc9035c8b0dbe..1a1af891c4c964b779b6cdc51f2413f41d0d27d5 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -238,14 +238,12 @@ cases:

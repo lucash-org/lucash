@@ -91,7 +91,7 @@ index 96b2e48d56ba9a856676f6ef36fc5f1691317210..48d111947354ef260a01b25465ba1c1a
 +    Ok(false)
 +}
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 993a906c840d3798448b3eb2f20c732548cb7418..dee29e7949a23a521306c758eb780d2e4c512638 100644
+index 1ff40c27cfbc7fd49202aaaafac5b0e90ee8e743..93ebce9499a5dad67faf9245ff82f74dc85ff9f8 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -227,7 +227,6 @@ cases:

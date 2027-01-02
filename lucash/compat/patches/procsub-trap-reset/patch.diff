@@ -35,7 +35,7 @@ index 15f2f059b4be697495a99e8d329f40b727732d49..d0179175eda9e5749c78d9b8788c52cb
      pub(crate) const fn set_status_before_return(&mut self, status: u8) {
          self.status_before_return = status;
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 3fa6c9fb18eba6983df46c802e62eea15b5ab4bd..22951057ad62708476b9aaf490c0f6067814947f 100644
+index 325ce36c1206b18f5dca313b876f0341ec3058d4..57d9d40fc5b960767bfda45fd71000b7f52cbda5 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
 @@ -410,7 +410,6 @@ cases:

@@ -20,10 +20,10 @@ index d56757b2965ef5febb59018853da3316ef41b0ee..a26949e333b3a552faf9c8ab2149345f
          if given(&self.make_integer) {
              filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 482a42b87997873b769e646b05cedd3dbf7aebf7..fae0cfe5006d2c53ccc1f19dce30009ff4a66a12 100644
+index ab05d0e102e7e85a67681b8227c2dddb8da606ad..a39affc540fe27e59c8c488f7fd5b276f541888c 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1292,7 +1292,6 @@ cases:
+@@ -1291,7 +1291,6 @@ cases:
        declare -p zzat
  
    - name: "Display filtered by array attributes includes unassigned arrays"

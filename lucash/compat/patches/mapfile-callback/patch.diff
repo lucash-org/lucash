@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 4bcd0977f34655f8b603ef3431f49846b2af86fc..4d39a72215fd696ae90c9af6eb9cebb6e9f7d6fb 100644
+index 4bcd0977f34655f8b603ef3431f49846b2af86fc..b53a90dd8e0c3db455415b59319bddfaf71cf440 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -65,23 +65,16 @@ index 4bcd0977f34655f8b603ef3431f49846b2af86fc..4d39a72215fd696ae90c9af6eb9cebb6
 -                .collect(),
 -            None => lines.into_iter().map(|line| (None, line)).collect(),
 -        };
--        context.shell.assign_env_var(
--            &self.array_var_name,
--            None,
++        let empty = variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(vec![]));
+         context.shell.assign_env_var(
+             &self.array_var_name,
+             None,
 -            variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(elements)),
--            env::AssignmentOptions::builder()
--                .append(origin.is_some())
--                .build(),
--        )?;
-+        if origin.is_none() {
-+            let empty = variables::ShellValueLiteral::Array(variables::ArrayLiteral::new(vec![]));
-+            context.shell.assign_env_var(
-+                &self.array_var_name,
-+                None,
-+                empty,
-+                env::AssignmentOptions::default(),
-+            )?;
-+        }
++            empty,
+             env::AssignmentOptions::builder()
+                 .append(origin.is_some())
+                 .build(),
+         )?;
 +        let quantum = u64::from(quantum.unwrap_or(5000));
 +        let max_count = u64::from(max_count.unwrap_or(0));
 +        for done in 1_u64.. {

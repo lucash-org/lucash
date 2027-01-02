@@ -17,7 +17,7 @@ index 8073f9f8d8871c128733eeb7eb1db7dc2293d262..a7860dd777d49c144e0b99e4ec78e36c
              Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
              None => None,
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 5da09d9759edd4982107e8cca62629cb3b810abd..fff5742ab466eb697a429cc55896a1e104d050ae 100644
+index 25ac41218d4d3861ba64d115e9c666ba068a8a3d..b4574f3c1a8363c8eafc9919353b13980df65ee6 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -878,7 +878,6 @@ cases:

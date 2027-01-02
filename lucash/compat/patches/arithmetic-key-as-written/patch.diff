@@ -102,16 +102,19 @@ index ca35ddb8b6790f077079663393c6a8a47f4626c8..94ed6264739396c26a178af15d373172
 +To verify, build the code that matches or constructs the variant, and parse
 +`m[ x ]` to see that the third field is `" x "`.
 diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
-index 8cccb936a035504cf1c0e2b0829d643957a7ad9c..383ced20b6fccd36cf6fbca8b9a9e93dae30059e 100644
+index 8cccb936a035504cf1c0e2b0829d643957a7ad9c..8aaf97a999ee28c40bc36bbd39a322fd2ac0a4ff 100644
 --- a/brush-parser/src/arithmetic.rs
 +++ b/brush-parser/src/arithmetic.rs
-@@ -114,13 +114,19 @@ peg::parser! {
+@@ -114,13 +114,22 @@ peg::parser! {
          // would otherwise take time exponential in their depth.
          #[cache]
          rule lvalue() -> ast::ArithmeticTarget =
 -            name:variable_name() "[" _ index:expression() _ "]" {
 -                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
 +            name:variable_name() "[" text:$(subscript_text()) "]" {?
++                if text.trim().is_empty() {
++                    return Err("array subscript");
++                }
 +                full_expression(text)
 +                    .map(|index| {
 +                        ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())

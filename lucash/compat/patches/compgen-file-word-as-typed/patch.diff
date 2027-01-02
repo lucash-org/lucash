@@ -261,6 +261,27 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d6
          "." => {
              completions.push(".".into());
              completions.push("..".into());
+diff --git a/brush-shell/tests/cases/brush/completion.yaml b/brush-shell/tests/cases/brush/completion.yaml
+index 5e57fc6394e96eb3d23543f5ad4db0de88423d9a..f86c509e3439d2175f0a6ac9069d5e64f2969cd5 100644
+--- a/brush-shell/tests/cases/brush/completion.yaml
++++ b/brush-shell/tests/cases/brush/completion.yaml
+@@ -18,8 +18,8 @@ cases:
+     expected_stdout: "PIDk\n"
+ 
+   - name: "compgen -f with a nested command substitution before a slash"
+-    # Deliberately unlike bash, which performs a substitution nested in the directory part of the
+-    # word. Brush performs none in the word to complete.
++    # Like bash, which performs a substitution nested in the directory part of the word, and
++    # returns each candidate with that part as typed.
+     test_files:
+       - path: "0/file"
+         contents: ""
+@@ -33,4 +33,4 @@ cases:
+         [[ -e ran ]] && echo "$word: ran a command"
+       done
+       compgen -f -- '$((0))/f'
+-    expected_stdout: "0/file\n"
++    expected_stdout: "$(( $(echo 0 >>ran) ))/f: ran a command\n${a[$(echo 0 >>ran)]}/f: ran a command\n${p@P}/f: ran a command\n$((0))/file\n"
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
 index 4e2326b44565810cd03e43827fd93a9cc45862ae..46e40f1df424411bdf466fa80f88662901f72bb2 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml

@@ -244,7 +244,6 @@ impl ExportCommand {
     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
     /// the variable exported (or not, for `-n`). With `-a`, the variable is first
     /// converted to an indexed array, as `declare -a` does.
-    #[expect(clippy::too_many_lines, reason = "export shares one assignment path")]
     async fn assign_and_mark(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
@@ -282,19 +281,6 @@ impl ExportCommand {
             }
             value => value,
         };
-        if let variables::ShellValueLiteral::Array(literal) = &mut value
-            && !self.make_associative_array
-            && !context
-                .shell
-                .env()
-                .get(name)
-                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
-        {
-            context
-                .shell
-                .evaluate_indexed_keys(&context.params, literal)
-                .await?;
-        }
         let integer = (context.shell.env().get(name))
             .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
             .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());

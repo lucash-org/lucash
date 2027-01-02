@@ -36,7 +36,7 @@ index 841721021884966567c5a3608ba6efaf76bfcb65..0268736621bba80747b64b969bf55c6d
              Self::OutputAndError(target, append) => {
                  write!(f, "&>")?;
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 89dc4954472f9f4e96bfd279dfe07cd64ef0cac7..26f6b329d9bf3bb9f98d6c3b36a799ec673e8f83 100644
+index f9199509768cbf12336192fe0394285b750720c2..4955635b6a2708e16898e894cecd54e795cfa398 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -429,9 +429,6 @@ cases:

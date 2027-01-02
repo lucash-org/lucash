@@ -532,7 +532,7 @@ peg::parser! {
         // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
         // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
         rule cmd_word() -> &'input Token =
-            !assignment_word() w:cmd_name() { w }
+            !assignment_word() start:position!() w:word() mark_alias(start, false) { w }
 
         rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
             if let Some(probe) = input.alias_probe {

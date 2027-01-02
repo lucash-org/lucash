@@ -47,10 +47,10 @@ index 29fb723bddf8a2407289545ef9561b7e138c3394..c61d5768c711706b59027188c11fe729
          {
              if self.print() {
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index f0e11666c664d29eb7074a601f4d0bc2123f8801..2dfb96589bc4133902a1cce30b2c94ad737c8674 100644
+index fea45f12b5330b83751abf987d0bde18e2354f46..f9553abc47f83659f5efbe2b1327051922523b82 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1216,7 +1216,6 @@ cases:
+@@ -1215,7 +1215,6 @@ cases:
    - name: "Display filtered by several attributes lists any that match"
      # A shell combines attribute filters as a union: `declare -rt` lists variables that are
      # readonly or traced. brush intersects them, listing only variables that are both.

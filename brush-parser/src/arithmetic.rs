@@ -115,6 +115,9 @@ peg::parser! {
         #[cache]
         rule lvalue() -> ast::ArithmeticTarget =
             name:variable_name() "[" text:$(subscript_text()) "]" {?
+                if text.trim().is_empty() {
+                    return Err("array subscript");
+                }
                 full_expression(text)
                     .map(|index| {
                         ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())

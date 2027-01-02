@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/parser/peg.rs b/brush-parser/src/parser/peg.rs
-index 3597be5bf84dccf149503c6d2b335fb575bd4ab4..3ef754a5dd0bf66c5f4ad360f845b28b68055c1b 100644
+index 3597be5bf84dccf149503c6d2b335fb575bd4ab4..96c6b1f9a1e9468d9cfef1e5b28b9730f90deb17 100644
 --- a/brush-parser/src/parser/peg.rs
 +++ b/brush-parser/src/parser/peg.rs
 @@ -149,7 +149,7 @@ peg::parser! {
@@ -11,6 +11,15 @@ index 3597be5bf84dccf149503c6d2b335fb575bd4ab4..3ef754a5dd0bf66c5f4ad360f845b28b
  
          // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
          // loop, an expression must also stop in front of `;;`.
+@@ -532,7 +532,7 @@ peg::parser! {
+         // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
+         // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
+         rule cmd_word() -> &'input Token =
+-            !assignment_word() w:cmd_name() { w }
++            !assignment_word() start:position!() w:word() mark_alias(start, false) { w }
+ 
+         rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
+             if let Some(probe) = input.alias_probe {
 @@ -706,7 +706,7 @@ peg::parser! {
          // error is reported at the furthest token reached: past where it is, or even at the end of
          // the input, as though more input could mend it.

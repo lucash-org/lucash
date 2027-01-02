@@ -2154,16 +2154,6 @@ async fn apply_assignment(
         }
     };
 
-    let base_name = assignment.name.base_name();
-    if let ShellValueLiteral::Array(literal) = &mut new_value
-        && !shell
-            .env()
-            .get(base_name)
-            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
-    {
-        shell.evaluate_indexed_keys(params, literal).await?;
-    }
-
     if shell.options().print_commands_and_arguments {
         let op = if assignment.append { "+=" } else { "=" };
         shell

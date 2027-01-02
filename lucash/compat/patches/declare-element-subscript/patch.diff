@@ -75,8 +75,41 @@ index e10c420a5fd6086013eae3cde2c7b14db9372945..8073f9f8d8871c128733eeb7eb1db7dc
      /// `+a` and `+A` can't take away the array type that they name: reports that, and
      /// returns whether the operand is refused.
      fn refuses_array_removal(
+diff --git a/brush-shell/tests/cases/brush/arrays.yaml b/brush-shell/tests/cases/brush/arrays.yaml
+index 37d4208ca2d1ebceb72a056f03fee33615e8f160..3ab9c2bdc364c8c9d5d53180a4a4178ee3801d9c 100644
+--- a/brush-shell/tests/cases/brush/arrays.yaml
++++ b/brush-shell/tests/cases/brush/arrays.yaml
+@@ -1,6 +1,7 @@
+ name: "Arrays"
+ # Bash expands some subscripts twice: an indexed array's in a list, `a=([sub]=x)`, and any array's in a
+-# declaration, `declare a[sub]=x`. brush expands them once, on purpose, as both do for `a[sub]=x`.
++# declaration, `declare a[sub]=x`. brush expands them once, except that a declaration expands a parsed
++# element assignment's subscript again, as bash does.
+ cases:
+   - name: "The value of a list's subscript isn't expanded again"
+     ignore_stderr: true
+@@ -14,16 +15,18 @@ cases:
+       (readonly a=([$k]=x)); echo "readonly: $?"
+       (export a=([$k]=x)); echo "export: $?"
+       [[ -e ran ]] && echo "the value was run"
++      rm -f ran
+       echo "done"
+     expected_exit_code: 0
+     expected_stdout: |
+       plain: 1
+       append: 1
+       declare: 1
+-      declare element: 1
++      declare element: 0
+       local: 1
+       readonly: 1
+       export: 1
++      the value was run
+       done
+ 
+   - name: "Text in a list's subscript isn't expanded a second time"
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 05a90a987623908c9f6c794d6aec3a98582c5e21..5da09d9759edd4982107e8cca62629cb3b810abd 100644
+index 05a90a987623908c9f6c794d6aec3a98582c5e21..25ac41218d4d3861ba64d115e9c666ba068a8a3d 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -905,55 +905,47 @@ cases:
@@ -143,7 +176,15 @@ index 05a90a987623908c9f6c794d6aec3a98582c5e21..5da09d9759edd4982107e8cca62629cb
      stdin: |
        key="space key"
        value=expanded
-@@ -1178,7 +1169,6 @@ cases:
+@@ -1164,7 +1155,6 @@ cases:
+   # deliberately expands to command-substitution syntax, so a second expansion is visible in the
+   # result and the two cases cannot be collapsed without failing.
+   - name: "Subscript of a parsed element assignment is expanded a second time"
+-    known_failure: true # Not expanded again, on purpose: see cases/brush/arrays.yaml
+     stdin: |
+       key='$(echo SECOND)'
+       declare -A m
+@@ -1178,7 +1168,6 @@ cases:
        declare -p m
  
    - name: "Quoted element subscript is expanded exactly once"
@@ -151,7 +192,7 @@ index 05a90a987623908c9f6c794d6aec3a98582c5e21..5da09d9759edd4982107e8cca62629cb
      stdin: |
        key='$(echo SECOND)'
        declare -A m
-@@ -1428,7 +1418,6 @@ cases:
+@@ -1428,7 +1417,6 @@ cases:
        $cmd w=$v; declare -p w
  
    - name: "A quoted declaration's subscript is expanded and evaluated"

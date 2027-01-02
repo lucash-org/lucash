@@ -105,10 +105,18 @@ index bf094c8a5c47758b7d36cc7aafc327b3e777f6dc..f920008a12d58a0ba3f379a87d68e031
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
 diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
-index 1a3c0b13c481183cd94ede3e202cb6d9474b4853..8baf95a25de4caeb327f12fd0c36b56b5b0bb070 100644
+index 1a3c0b13c481183cd94ede3e202cb6d9474b4853..52c9d323566a4420b55dacfe7ca14bfaf72866d0 100644
 --- a/brush-shell/tests/cases/compat/builtins/trap.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
-@@ -1019,12 +1019,10 @@ cases:
+@@ -733,7 +733,6 @@ cases:
+       trap -p USR1 USR2
+ 
+   - name: "trap -p - goes on after an invalid signal"
+-    known_failure: true # TODO(trap): it stops at the invalid signal
+     ignore_stderr: true
+     stdin: |
+       trap 'echo x' USR1
+@@ -1019,12 +1018,10 @@ cases:
        echo "done"
  
    - name: "trap -l lists the signals in columns"
