@@ -311,7 +311,7 @@ cases:
           command $'-p' eval "echo eval ran"
           declare -$'\x6e' ref=PATH
     expected_stdout: ""
-    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:4:1: error: the command name `$\"source\"` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:9: error: the command name `$'-p'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:6:9: error: `-$'\\x6e'` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\nlucash: deploy.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_stderr: "deploy.lsh:3:1: error: the command name `$'eval'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:4:1: error: the command name `$\"source\"` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:5:9: error: the command name `$'-p'` is not plain text; use only letters, digits, and `_ . / + : @ % , -`, or a path that starts with `~/`\ndeploy.lsh:6:9: error: `-$'\\x6e'` is not a plain option or name of `declare`; write it without quotes, expansions, or patterns\ndeploy.lsh:6:9: error: `declare -n` makes an indirect name; use a record\nlucash: deploy.lsh is strong and has 5 type errors. No line ran.\n"
     expected_exit_code: 2
 
   - name: "A strong file runs no line when a function reads a string before its number local, in a command substitution, or after a quoted local"
