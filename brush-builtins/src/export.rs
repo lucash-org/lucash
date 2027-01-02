@@ -242,6 +242,7 @@ impl ExportCommand {
     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
     /// the variable exported (or not, for `-n`). With `-a`, the variable is first
     /// converted to an indexed array, as `declare -a` does.
+    #[expect(clippy::too_many_lines, reason = "export shares one assignment path")]
     async fn assign_and_mark(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,

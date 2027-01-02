@@ -38,8 +38,6 @@ jobs:
             os: ubuntu-26.04
           - name: "linux-aarch64"
             os: ubuntu-26.04-arm
-          - name: "macos-aarch64"
-            os: macos-latest
           - name: "macos-x86_64"
             os: macos-26-intel
           # musl + busybox userland, no gh.
@@ -51,6 +49,10 @@ jobs:
           - name: "almalinux-8"
             os: ubuntu-26.04
             container: "almalinux:8"
+          # Apple Silicon is not in this matrix. A queued macos-26 job that
+          # GitHub cancels concludes cancelled, and continue-on-error does not
+          # keep the run green. That test lives in install-script-macos-arm.yaml,
+          # which does not run on pull requests.
 
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}

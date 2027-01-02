@@ -252,3 +252,8 @@ background-job-kill-status
 debug-trap-exit-compound
 integer-associative-pairs
 open-files-grow
+named-arithmetic-subscripts
+named-arithmetic-keys-in-callers
+interrupt-line-at-prompt
+compound-assignment-after-paren
+main-ci-packaging-support

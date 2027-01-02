@@ -315,6 +315,10 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
             }
             Err(e) => Ok(InteractiveExecutionResult::Failed(e)),
         };
+        if matches!(&result, Ok(InteractiveExecutionResult::Executed(result)) if result.is_interrupted())
+        {
+            eprintln!();
+        }
 
         self.terminal_integration
             .on_post_exec_command(result.as_ref().map_or(1, i32::from))?;

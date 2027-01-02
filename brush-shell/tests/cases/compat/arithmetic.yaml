@@ -552,7 +552,6 @@ cases:
       echo $((a[i++] += 5)) $i "${a[@]}"
 
   - name: "Associative array elements in arithmetic"
-    known_failure: true # TODO(arithmetic): brush evaluates the key as an arithmetic expression
     stdin: |
       declare -A m=([x]=1 [y]=2)
       echo $((m[x] + m[y]))

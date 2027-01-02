@@ -1,0 +1,518 @@
+diff --git a/brush-core/src/lucash/subscripts.rs b/brush-core/src/lucash/subscripts.rs
+new file mode 100644
+index 00000000..7acac7ae
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts.rs
+@@ -0,0 +1,16 @@
++//! Keys of associative arrays in arithmetic.
++
++mod brackets;
++mod encode;
++mod expand;
++mod key;
++mod names;
++mod plain;
++mod split;
++mod text;
++
++pub use encode::encode_keys;
++pub(crate) use expand::expand;
++pub(crate) use key::decode;
++pub(crate) use names::can_hold_key;
++pub(crate) use plain::plain_text;
+diff --git a/brush-core/src/lucash/subscripts/brackets.rs b/brush-core/src/lucash/subscripts/brackets.rs
+new file mode 100644
+index 00000000..b36fd8a4
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/brackets.rs
+@@ -0,0 +1,41 @@
++//! The brackets of arithmetic text.
++
++use brush_parser::{
++    ParserOptions,
++    word::{self, WordPiece, WordPieceWithSource},
++};
++
++use super::text::{after, before};
++
++/// Returns the positions of each `[` and its `]`, in the order of the `[`.
++pub(super) fn pairs<'a>(brackets: impl Iterator<Item = (usize, &'a str)>) -> Vec<(usize, usize)> {
++    let (mut opened, mut pairs) = (vec![], vec![]);
++    for (at, bracket) in brackets {
++        if bracket == "[" {
++            opened.push(at);
++            continue;
++        }
++        pairs.extend(opened.pop().map(|open| (open, at)));
++    }
++    pairs.sort_unstable();
++    pairs
++}
++
++/// Returns the pairs of brackets that are not in quotes or in an expansion.
++pub(super) fn unquoted_pairs(text: &str, options: &ParserOptions) -> Vec<(usize, usize)> {
++    let pieces = word::parse(text, options).unwrap_or_default();
++    let plain = pieces
++        .iter()
++        .filter(|piece| matches!(piece.piece, WordPiece::Text(_)));
++    pairs(plain.flat_map(|piece| brackets_of(text, piece)))
++}
++
++fn brackets_of<'a>(
++    text: &'a str,
++    piece: &WordPieceWithSource,
++) -> impl Iterator<Item = (usize, &'a str)> + use<'a> {
++    let start = piece.start_index;
++    let source = after(before(text, piece.end_index), start);
++    let brackets = source.match_indices(['[', ']']);
++    brackets.map(move |(at, bracket)| (start + at, bracket))
++}
+diff --git a/brush-core/src/lucash/subscripts/encode.rs b/brush-core/src/lucash/subscripts/encode.rs
+new file mode 100644
+index 00000000..9ebd04a6
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/encode.rs
+@@ -0,0 +1,36 @@
++//! Keys in arithmetic text that gets no more expansion.
++
++use std::borrow::Cow;
++
++use super::brackets::pairs;
++use super::key;
++use super::names::{can_hold_key, is_associative};
++use super::split::replace_keys;
++use crate::{Shell, extensions::ShellExtensions};
++
++/// Encodes each key in arithmetic text that gets no more expansion.
++pub fn encode_keys<'a>(shell: &Shell<impl ShellExtensions>, text: &'a str) -> Cow<'a, str> {
++    if !can_hold_key(shell, text) {
++        return Cow::Borrowed(text);
++    }
++    Cow::Owned(encode_expanded(shell, text, &[]))
++}
++
++/// Encodes each key in text that an expansion gave.
++pub(super) fn encode_expanded(
++    shell: &Shell<impl ShellExtensions>,
++    text: &str,
++    keys: &[(usize, usize)],
++) -> String {
++    let brackets = text.match_indices(['[', ']']);
++    let outside = |at| !keys.iter().any(|&(open, close)| open < at && at < close);
++    let pairs = pairs(brackets.filter(|&(at, _)| outside(at)));
++    let is_complete = |at| keys.iter().any(|&(open, _)| open == at);
++    let associative = |name: &str| is_associative(shell, name);
++    replace_keys(text, pairs, associative, |open, key| {
++        if !is_complete(open) && key.contains(['$', '`', '\'', '"', '\\']) {
++            return key.to_owned();
++        }
++        key::encode(key)
++    })
++}
+diff --git a/brush-core/src/lucash/subscripts/expand.rs b/brush-core/src/lucash/subscripts/expand.rs
+new file mode 100644
+index 00000000..30afc4a3
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/expand.rs
+@@ -0,0 +1,41 @@
++//! Expansion of arithmetic text.
++
++use super::brackets::unquoted_pairs;
++use super::encode::encode_expanded;
++use super::names::is_associative;
++use super::text::{after, before, last_word};
++use crate::{ExecutionParameters, Shell, error, expansion, extensions::ShellExtensions};
++
++/// Expands arithmetic text, and encodes its keys after their expansion.
++pub(crate) async fn expand(
++    shell: &mut Shell<impl ShellExtensions>,
++    params: &ExecutionParameters,
++    text: &str,
++    options: &expansion::ExpanderOptions,
++) -> Result<String, error::Error> {
++    let mut parser_options = shell.parser_options();
++    parser_options.tilde_expansion_at_word_start = false;
++    parser_options.tilde_expansion_after_colon = false;
++    let (mut expanded, mut keys, mut start) = (String::new(), vec![], 0);
++    for (open, close) in unquoted_pairs(text, &parser_options) {
++        if open < start {
++            continue;
++        }
++        let word = after(before(text, open), start);
++        expanded +=
++            &expansion::basic_expand_word_with_options(shell, params, word, options).await?;
++        start = open;
++        if !is_associative(shell, last_word(&expanded)) {
++            continue;
++        }
++        let word = after(before(text, close), open + 1);
++        let key = expansion::basic_expand_word_with_options(shell, params, word, options).await?;
++        let at = expanded.len();
++        expanded = expanded + "[" + &key;
++        keys.push((at, expanded.len()));
++        start = close;
++    }
++    let word = after(text, start);
++    expanded += &expansion::basic_expand_word_with_options(shell, params, word, options).await?;
++    Ok(encode_expanded(shell, &expanded, &keys))
++}
+diff --git a/brush-core/src/lucash/subscripts/key.rs b/brush-core/src/lucash/subscripts/key.rs
+new file mode 100644
+index 00000000..f2e56cfd
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/key.rs
+@@ -0,0 +1,40 @@
++//! The name that holds the bytes of a key.
++
++use std::fmt::Write;
++
++use super::names::is_associative;
++use crate::{Shell, extensions::ShellExtensions};
++use brush_parser::ast::{ArithmeticExpr, ArithmeticTarget};
++
++pub(super) const PREFIX: &str = "__lucash_key_";
++
++/// Returns the name for a key. An empty key stays, so the parser refuses it.
++pub(super) fn encode(key: &str) -> String {
++    if key.is_empty() {
++        return String::new();
++    }
++    key.bytes().fold(PREFIX.to_owned(), |mut name, byte| {
++        let _ = write!(name, "{byte:02x}");
++        name
++    })
++}
++
++/// Returns the key that a name holds, if `encode` gives this name.
++pub(super) fn decode_name(name: &str) -> Option<String> {
++    let pairs = name.strip_prefix(PREFIX)?.as_bytes().chunks(2);
++    let bytes = pairs.map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok());
++    let key = String::from_utf8(bytes.collect::<Option<Vec<u8>>>()?).ok()?;
++    (encode(&key) == name).then_some(key)
++}
++
++/// Returns the key that a subscript of an associative array holds.
++pub(crate) fn decode(
++    shell: &Shell<impl ShellExtensions>,
++    array: &str,
++    subscript: &ArithmeticExpr,
++) -> Option<String> {
++    let ArithmeticExpr::Reference(ArithmeticTarget::Variable(name)) = subscript else {
++        return None;
++    };
++    is_associative(shell, array).then(|| decode_name(name))?
++}
+diff --git a/brush-core/src/lucash/subscripts/names.rs b/brush-core/src/lucash/subscripts/names.rs
+new file mode 100644
+index 00000000..978c192c
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/names.rs
+@@ -0,0 +1,28 @@
++//! The names of associative arrays.
++
++use super::text::{before, last_word};
++use crate::{Shell, extensions::ShellExtensions, variables::ShellValue};
++
++/// Returns whether a name is an associative array.
++pub(super) fn is_associative(shell: &Shell<impl ShellExtensions>, name: &str) -> bool {
++    let Some((_, variable)) = shell.env().get(name) else {
++        return false;
++    };
++    match variable.value() {
++        ShellValue::Dynamic { .. } => variable.resolve_value(shell).is_associative_array(),
++        value => value.is_associative_array(),
++    }
++}
++
++/// Returns whether arithmetic text can hold a key of an associative array.
++pub(crate) fn can_hold_key(shell: &Shell<impl ShellExtensions>, text: &str) -> bool {
++    text.match_indices('[').any(|(at, _)| {
++        let head = before(text, at);
++        let name = last_word(head);
++        let start = before(head, head.len() - name.len());
++        let special = start.trim_end_matches(['?', '#', '*', '@', '!', '-']);
++        special.ends_with('$')
++            || start.ends_with(['}', ')', ']', '"', '\'', '`', '\\'])
++            || is_associative(shell, name)
++    })
++}
+diff --git a/brush-core/src/lucash/subscripts/plain.rs b/brush-core/src/lucash/subscripts/plain.rs
+new file mode 100644
+index 00000000..3db57d28
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/plain.rs
+@@ -0,0 +1,21 @@
++//! Arithmetic text for messages and traces.
++
++use std::borrow::Cow;
++
++use super::brackets::pairs;
++use super::key::{PREFIX, decode_name};
++use super::names::is_associative;
++use super::split::replace_keys;
++use crate::{Shell, extensions::ShellExtensions};
++
++/// Returns arithmetic text with the keys as the script has them.
++pub(crate) fn plain_text<'a>(shell: &Shell<impl ShellExtensions>, text: &'a str) -> Cow<'a, str> {
++    if !text.contains(PREFIX) {
++        return Cow::Borrowed(text);
++    }
++    let pairs = pairs(text.match_indices(['[', ']']));
++    let associative = |name: &str| is_associative(shell, name);
++    Cow::Owned(replace_keys(text, pairs, associative, |_, key| {
++        decode_name(key).unwrap_or_else(|| key.to_owned())
++    }))
++}
+diff --git a/brush-core/src/lucash/subscripts/split.rs b/brush-core/src/lucash/subscripts/split.rs
+new file mode 100644
+index 00000000..ba70ca7d
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/split.rs
+@@ -0,0 +1,23 @@
++//! The keys of associative arrays in arithmetic text.
++
++use super::text::{after, before, last_word};
++
++/// Replaces each key of a name that `is_associative` accepts.
++pub(super) fn replace_keys(
++    text: &str,
++    pairs: Vec<(usize, usize)>,
++    is_associative: impl Fn(&str) -> bool,
++    replace: impl Fn(usize, &str) -> String,
++) -> String {
++    let (mut replaced, mut start) = (String::new(), 0);
++    for (open, close) in pairs {
++        if open < start || !is_associative(last_word(before(text, open))) {
++            continue;
++        }
++        replaced.push_str(after(before(text, open + 1), start));
++        replaced.push_str(&replace(open, after(before(text, close), open + 1)));
++        start = close;
++    }
++    replaced.push_str(after(text, start));
++    replaced
++}
+diff --git a/brush-core/src/lucash/subscripts/text.rs b/brush-core/src/lucash/subscripts/text.rs
+new file mode 100644
+index 00000000..342bdefc
+--- /dev/null
++++ b/brush-core/src/lucash/subscripts/text.rs
+@@ -0,0 +1,17 @@
++//! Parts of text that never panic at a wrong position.
++
++/// Returns the text from a position to its end.
++pub(super) fn after(text: &str, at: usize) -> &str {
++    text.get(at..).unwrap_or_default()
++}
++
++/// Returns the text before a position.
++pub(super) fn before(text: &str, at: usize) -> &str {
++    text.get(..at).unwrap_or_default()
++}
++
++/// Returns the name or number at the end of the text.
++pub(super) fn last_word(text: &str) -> &str {
++    let head = text.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
++    after(text, head.len())
++}
+diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
+index 2dcacfaa..7db0738c 100644
+--- a/brush-shell/tests/cases/compat/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/arithmetic.yaml
+@@ -552,7 +552,6 @@ cases:
+       echo $((a[i++] += 5)) $i "${a[@]}"
+ 
+   - name: "Associative array elements in arithmetic"
+-    known_failure: true # TODO(arithmetic): brush evaluates the key as an arithmetic expression
+     stdin: |
+       declare -A m=([x]=1 [y]=2)
+       echo $((m[x] + m[y]))
+diff --git a/brush-shell/tests/cases/compat/arithmetic_key_text.yaml b/brush-shell/tests/cases/compat/arithmetic_key_text.yaml
+new file mode 100644
+index 00000000..09b514db
+--- /dev/null
++++ b/brush-shell/tests/cases/compat/arithmetic_key_text.yaml
+@@ -0,0 +1,44 @@
++name: "Text around associative array keys in arithmetic"
++cases:
++  - name: "Array names that an expansion completes in arithmetic"
++    stdin: |
++      declare -a a_t=(10 20 30); declare -A t=([red]=5 ["1+1"]=4)
++      a=a_; red=2; name=t; key='1+1'
++      echo "$(( ${a}t[1+1] )) $(( ${a}t[red] )) $(( "a_"t[1+1] )) $(( $(echo a_)t[red] ))"
++      echo "$(( ${name}[red] )) $(( ${name}[$key] )) $(( "t"[1+1] ))"
++      set -- "1+"; echo "$(( $1t[$key] ))"
++
++  - name: "Quotes and expansions around associative array keys in arithmetic"
++    stdin: |
++      declare -A t=([red]=5); x=1
++      t["a'b]c"]=6; t["{"]=7; t["}"]=8; t["it's"]=9
++      echo "$(( t[$'a\'b]c'] )) $(( t[${none:-{}] + t[}] ))"
++      echo "$(( ${x:-{t[red]} )) $(( ${none:-t[red]} )) $(( $[ t[red] ] ))"
++      echo "$(( t["`echo "it's"`"] + t["$(echo "it's")"] ))"
++      key='$x'; t[$key]=3; echo "$(( "$(echo "it's" | wc -l)" + t[$key] + "$(echo "it's" | wc -l)" ))"
++
++  - name: "Names like encoded keys in arithmetic"
++    ignore_whitespace: true
++    stdin: |
++      list=(10 20 30); declare -A t=([red]=5 [2]=7 [1]=8 [__lucash_key_32]=9)
++      __lucash_key_32=1; __lucash_key_=2; __lucash_key_foo=1
++      echo "$(( list[__lucash_key_32] )) $(( list[__lucash_key_] )) $(( t[__lucash_key_32] ))"
++      (( list[__lucash_key_32] = 99 )); echo "${list[@]}"
++      set -x
++      (( __lucash_key_foo + t[red] == 6 ))
++      (( list[__lucash_key_32] ))
++
++  - name: "Parse errors after associative array elements in arithmetic"
++    ignore_stderr: true
++    stdin: |
++      declare -A t=([red]=5)
++      (( t[red] + ))
++      echo "$? ${t[red]} ${#t[@]}"
++
++  - name: "Tracing associative array elements in arithmetic"
++    ignore_whitespace: true
++    stdin: |
++      declare -A t=([red]=5)
++      name=red
++      set -x
++      (( t[$name] == 5 ))
+diff --git a/brush-shell/tests/cases/compat/arithmetic_keys.yaml b/brush-shell/tests/cases/compat/arithmetic_keys.yaml
+new file mode 100644
+index 00000000..5f38f060
+--- /dev/null
++++ b/brush-shell/tests/cases/compat/arithmetic_keys.yaml
+@@ -0,0 +1,43 @@
++name: "Associative array keys in arithmetic"
++cases:
++  - name: "Associative array keys in arithmetic"
++    stdin: |
++      declare -A t=([red]=5 [2]=9)
++      name=red
++      echo "$(( t[red] )) $(( t[$name] )) $(( t["$name"] )) $(( t['red'] )) $(( t[r${name:1}] )) $(( t[$(echo red)] ))"
++      echo "$(( t[red] + t[$name] * t[2] )) $(( -t[red] )) $(( (t[red]) * 2 )) $(( 1 ? t[red] : t[missing] ))"
++      echo "missing $(( t[missing] )) keys ${#t[@]}"
++      list=(10 20 30); t[one]=1
++      echo "index ${list[t[one]]} $(( list[t[one]] ))"
++
++  - name: "Assignments to associative array elements in arithmetic"
++    stdin: |
++      declare -A t=([red]=5)
++      name=red
++      (( t[$name] += 2 )); echo "add ${t[red]}"
++      (( t[new] = t[red] = 11 )); echo "chain ${t[new]} ${t[red]}"
++      (( t[count]++ )); (( ++t[count] )); echo "count ${t[count]}"
++      let 't[red] = 3' "t[$name] += 1"; echo "let ${t[red]}"
++      for (( t[loop] = 0; t[loop] < 3; t[loop]++ )); do :; done; echo "loop ${t[loop]}"
++      function inner() { local -A t=([x]=4); local key=x; (( t[$key] *= 2 )); echo "local ${t[x]}"; }
++      inner
++      echo "keys ${#t[@]}"
++
++  - name: "Associative array keys with special characters in arithmetic"
++    stdin: |
++      declare -A t
++      t["a b"]=7; t["x]y"]=3; t['$v']=6; t['q"r']=8; t["1+1"]=4; t[" pad "]=2
++      for key in "a b" "x]y" '$v' 'q"r' "1+1" " pad "; do
++        echo "$key: $(( t[$key] )) $(( t["$key"] + 1 ))"
++        (( t[$key] += 10 )); echo "${t[$key]}"
++      done
++      echo "literal $(( t[a b] )) $(( t[1+1] )) keys ${#t[@]}"
++      echo "quotes $(( "$(echo "it's" | wc -l)" + t[1+1] + "$(echo "it's" | wc -l)" ))"
++
++  - name: "Associative array elements in stored expressions and tests"
++    stdin: |
++      declare -A t=([red]=5)
++      t["a b"]=1
++      stored='t[red] + t[a b]'; echo "$(( stored )) $(( $stored ))"
++      [[ t[red] -eq 5 ]] && echo equal
++      text=abcdefgh; echo "${text:t[red]:2}"
+diff --git a/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml b/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml
+new file mode 100644
+index 00000000..0375db73
+--- /dev/null
++++ b/brush-shell/tests/cases/compat/arithmetic_special_keys.yaml
+@@ -0,0 +1,37 @@
++name: "Special keys and arrays in arithmetic"
++cases:
++  - name: "Brackets in associative array keys in arithmetic"
++    stdin: |
++      declare -A t; t['a[b]']=5; t['t[red]']=9
++      echo "$(( t[a[b]] )) $(( t[t[red]] ))"
++      (( t[a[b]] += 1 )); echo "${t['a[b]']} ${#t[@]}"
++
++  - name: "Associative array keys that are also names of all elements"
++    ignore_stderr: true
++    stdin: |
++      declare -A t; all="@"; star="*"; empty=""
++      (( t[$all] = 1 )); (( t[$star] = 2 )); echo "$(( t[$all] + t[$star] )) ${#t[@]}"
++      (( t[$empty] = 1 ))
++      echo "${#t[@]} $(( t[@] )) $(( t["*"] ))"
++
++  - name: "A fatal error in the subscript of an assignment ends the shell"
++    ignore_stderr: true
++    stdin: |
++      a=(1 2); declare -A t=([red]=1)
++      (a[${none:?message}]=9
++      echo "not reached"); echo "$?"
++      (a[t[${none:?message}]]=9
++      echo "not reached"); echo "$?"
++      set -u; a[$none]=9
++      echo "not reached"
++
++  - name: "The trace of an assignment is before its subscript"
++    ignore_whitespace: true
++    stdin: |
++      PS4='+$i '; i=1; a=(1 2 3); declare -A t
++      set -x
++      a[$((i++))]=9; t[$((i++))]=8
++
++  - name: "Associative arrays that the shell provides in arithmetic"
++    stdin: |
++      alias red=5; echo "$(( BASH_ALIASES[red] ))"
+diff --git a/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml b/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml
+new file mode 100644
+index 00000000..c8711fb8
+--- /dev/null
++++ b/brush-shell/tests/cases/compat/arithmetic_subscripts.yaml
+@@ -0,0 +1,41 @@
++name: "Subscripts that hold associative array keys"
++cases:
++  - name: "An assignment expands the subscript of an indexed array one time"
++    stdin: |
++      declare -A t=([red]=2); list=(10 20 30); key='$(echo ran >&2; echo 1)'; t[$key]=1; t['$v']=0
++      list[t[$key]]=99; list[t[red]]+=1; echo "${list[@]}"
++      key='$v'; list[t[$key]]=7; echo "${list[@]}"
++
++  - name: "An assignment does not run a command from the text of a subscript"
++    ignore_stderr: true
++    stdin: |
++      list=(10 20 30); index='$(echo ran >&3; echo 1)'
++      exec 3>&1
++      list[$index]=5
++      echo "${list[@]}"
++
++  - name: "An assignment expands its value before its subscript"
++    stdin: |
++      a=(1 2 3)
++      a[$(echo index >&2; echo 1)]=$(echo value >&2; echo 9); echo "${a[@]}"
++      i=1; a[$((i++))]=$i; echo "${a[@]} $i"
++      declare -A t; t[$(echo key >&2; echo k)]=$(echo value >&2; echo v); echo "${t[k]}"
++      i=1; t[$((i++))]=$i; echo "${t[1]} $i"; unset i; t[$i]=${i:=2}; echo "${t[2]}"
++
++  - name: "Unset of an element at a named key"
++    stdin: |
++      declare -A t=([red]=1 ["a b"]=2); t[$'\n']=1
++      list=(10 20 30); unset 'list[t[red]]'; echo "${list[@]}"
++      list=(10 20 30); unset 'list[t[a b]]'; echo "${list[@]}"
++      list=(10 20 30); unset 'list[t[__lucash_key_a]]'; echo "${list[@]}"
++
++  - name: "Special parameters and unclosed brackets before associative array keys"
++    ignore_whitespace: true
++    stdin: |
++      declare -A t=([red]=5) x0; k='$v'; x0[$k]=6; t[$k]=7
++      true; echo "$(( x$?[$k] ))"
++      [[ x\0[$k] -eq 6 ]]; echo "$?"
++      set -- t; echo "$(( $*[$k] )) $(( $@[$k] ))"
++      t['a[0]']=8; t[' t[red] ']=9; p='t[a'; q='t['
++      echo "$(( $p[0]] )) $(( $q t[red] ] ))"
++      set -x; (( $q t[red] ] ))

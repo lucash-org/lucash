@@ -518,8 +518,10 @@ impl Execute for ast::Pipeline {
         // Wait for the processes. This also has a side effect of updating pipeline status.
         let (mut result, foreground_interrupted) =
             Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
+        let interrupted = crate::lucash::interrupts::take_interrupt(&mut result);
 
         if self.bang
+            && !interrupted
             && matches!(
                 result.next_control_flow,
                 crate::ExecutionControlFlow::Normal
@@ -620,6 +622,9 @@ impl Execute for ast::Pipeline {
         // Apply errexit if not suppressed (and not negated)
         if !params.suppress_errexit && checked {
             shell.apply_errexit_if_enabled(&mut result);
+        }
+        if interrupted && result.is_normal_flow() {
+            result.next_control_flow = crate::ExecutionControlFlow::Interrupt;
         }
 
         // If requested, report timing.
@@ -936,6 +941,7 @@ async fn wait_for_pipeline_processes_and_update_status(
     let mut stopped_children = vec![];
     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
     let mut last_signal = None;
+    let mut interrupted = false;
 
     // Clear our the pipeline status so we can start filling it out.
     shell.last_pipeline_statuses_mut().clear();
@@ -972,6 +978,7 @@ async fn wait_for_pipeline_processes_and_update_status(
                     shell.forget_handled_interrupt(signal);
                 }
                 result = current_result;
+                interrupted |= crate::lucash::interrupts::take_interrupt(&mut result);
                 shell.set_last_exit_status(result.exit_code.into());
                 shell
                     .last_pipeline_statuses_mut()
@@ -1026,6 +1033,10 @@ async fn wait_for_pipeline_processes_and_update_status(
 
         // N.B. We use the '\r' to overwrite any ^Z output.
         writeln!(params.stderr(shell), "\r{formatted}")?;
+    }
+
+    if interrupted {
+        crate::lucash::interrupts::end_line(shell, &mut result);
     }
 
     Ok((result, foreground_interrupted))
@@ -2054,7 +2065,15 @@ async fn expand_element_subscript(
         kind,
         ..Default::default()
     };
-    expansion::basic_expand_word_with_options(shell, params, subscript, &options).await
+    if is_associative {
+        return expansion::basic_expand_word_with_options(shell, params, subscript, &options).await;
+    }
+    if crate::lucash::can_hold_key(shell, subscript) {
+        return Box::pin(crate::lucash::expand(shell, params, subscript, &options)).await;
+    }
+    let text =
+        expansion::basic_expand_word_with_options(shell, params, subscript, &options).await?;
+    Ok(crate::lucash::encode_keys(shell, &text).into_owned())
 }
 
 /// Applies an assignment, either on its own or for a single command (e.g. `FOO=1 cmd`), whose scope
@@ -2091,16 +2110,6 @@ async fn apply_assignment(
     let is_associative = shell
         .env_var(assignment.name.base_name())
         .is_some_and(|var| var.value().is_associative_array());
-
-    // Figure out if we are trying to assign to a variable or assign to an element of an existing
-    // array.
-    let (variable_name, expanded_subscript) = match &assignment.name {
-        ast::AssignmentName::VariableName(name) => (name, None),
-        ast::AssignmentName::ArrayElementName(name, index) => {
-            let expanded = expand_element_subscript(shell, params, index, is_associative).await?;
-            (name, Some(expanded))
-        }
-    };
 
     // Expand the values.
     let mut new_value = match &assignment.value {
@@ -2144,10 +2153,11 @@ async fn apply_assignment(
         }
     };
 
+    let base_name = assignment.name.base_name();
     if let ShellValueLiteral::Array(literal) = &mut new_value
         && !shell
             .env()
-            .get(variable_name.as_str())
+            .get(base_name)
             .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
     {
         shell.evaluate_indexed_keys(params, literal).await?;
@@ -2159,6 +2169,14 @@ async fn apply_assignment(
             .trace_command(params, std::format!("{}{op}{new_value}", assignment.name))
             .await;
     }
+
+    let (variable_name, expanded_subscript) = match &assignment.name {
+        ast::AssignmentName::VariableName(name) => (name, None),
+        ast::AssignmentName::ArrayElementName(name, index) => {
+            let expanded = expand_element_subscript(shell, params, index, is_associative).await?;
+            (name, Some(expanded))
+        }
+    };
 
     // An assignment to a name reference goes to the variable it refers to, which can be
     // an array element.

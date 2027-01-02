@@ -1,0 +1,324 @@
+diff --git a/.config/nextest.toml b/.config/nextest.toml
+index 34500a2a..25eb5162 100644
+--- a/.config/nextest.toml
++++ b/.config/nextest.toml
+@@ -4,5 +4,11 @@ status-level = "slow"
+ slow-timeout = { period = "5s", terminate-after = 3, grace-period = "2s" }
+ fail-fast = false
+ 
++# The macOS CI job collects coverage on an Intel runner. Nested-word compat
++# cases already take more than 10s there, too close to the 15s limit above.
++[[profile.default.overrides]]
++platform = 'cfg(target_os = "macos")'
++slow-timeout = { period = "10s", terminate-after = 3, grace-period = "2s" }
++
+ [profile.default.junit]
+ path = "test-results.xml"
+diff --git a/brush-builtins/Cargo.toml b/brush-builtins/Cargo.toml
+index 545fe49b..2ab8d4bd 100644
+--- a/brush-builtins/Cargo.toml
++++ b/brush-builtins/Cargo.toml
+@@ -1,5 +1,5 @@
+ [package]
+-name = "brush-builtins"
++name = "lucash-brush-builtins"
+ description = "Builtins for a POSIX/bash shell (used by brush-shell)"
+ version = "0.3.0"
+ categories.workspace = true
+@@ -11,6 +11,7 @@ repository.workspace = true
+ rust-version.workspace = true
+ 
+ [lib]
++name = "brush_builtins"
+ bench = false
+ 
+ [features]
+@@ -128,9 +129,9 @@ default = [
+ workspace = true
+ 
+ [dependencies]
+-brush-winnow-args-adapter = { version = "^0.1.0", path = "../brush-winnow-args-adapter" }
+-brush-core = { version = "^0.6.0", path = "../brush-core" }
+-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
++brush-winnow-args-adapter = { package = "lucash-brush-winnow-args-adapter", version = "^0.1.0", path = "../brush-winnow-args-adapter" }
++brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
++brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
+ cfg-if = "1.0.4"
+ fancy-regex = "0.21.0"
+ itertools = "0.16.0"
+diff --git a/brush-bundled-tests/Cargo.toml b/brush-bundled-tests/Cargo.toml
+index ccf9d35f..0be41c78 100644
+--- a/brush-bundled-tests/Cargo.toml
++++ b/brush-bundled-tests/Cargo.toml
+@@ -23,7 +23,7 @@ bench = false
+ workspace = true
+ 
+ [dependencies]
+-brush-shell = { path = "../brush-shell" }
++brush-shell = { package = "lucash-brush-shell", path = "../brush-shell" }
+ 
+ [dev-dependencies]
+ assert_cmd = "2.2.0"
+diff --git a/brush-clap-adapter/Cargo.toml b/brush-clap-adapter/Cargo.toml
+index eedce7d2..289147a4 100644
+--- a/brush-clap-adapter/Cargo.toml
++++ b/brush-clap-adapter/Cargo.toml
+@@ -9,6 +9,7 @@ license.workspace = true
+ readme.workspace = true
+ repository.workspace = true
+ rust-version.workspace = true
++publish = false
+ 
+ [lib]
+ bench = false
+@@ -17,7 +18,7 @@ bench = false
+ workspace = true
+ 
+ [dependencies]
+-brush-core = { version = "^0.6.0", path = "../brush-core" }
++brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
+ clap = { version = "4.6.0", features = ["derive", "wrap_help"] }
+ 
+ [dev-dependencies]
+diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
+index ca3f0cba..70f95846 100644
+--- a/brush-core/Cargo.toml
++++ b/brush-core/Cargo.toml
+@@ -1,5 +1,5 @@
+ [package]
+-name = "brush-core"
++name = "lucash-brush-core"
+ description = "Reusable core of a POSIX/bash shell (used by brush-shell)"
+ version = "0.6.0"
+ categories.workspace = true
+@@ -11,6 +11,7 @@ repository.workspace = true
+ rust-version.workspace = true
+ 
+ [lib]
++name = "brush_core"
+ bench = false
+ 
+ [lints]
+@@ -24,7 +25,7 @@ experimental-parser = ["brush-parser/winnow-parser"]
+ [dependencies]
+ async-recursion = "1.1.1"
+ async-trait = "0.1.89"
+-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
++brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
+ bon = "3.9.1"
+ cached = "2.0.2"
+ cfg-if = "1.0.4"
+diff --git a/brush-coreutils-builtins/Cargo.toml b/brush-coreutils-builtins/Cargo.toml
+index b994dbcf..0abdad4b 100644
+--- a/brush-coreutils-builtins/Cargo.toml
++++ b/brush-coreutils-builtins/Cargo.toml
+@@ -9,6 +9,7 @@ license.workspace = true
+ readme.workspace = true
+ repository.workspace = true
+ rust-version.workspace = true
++publish = false
+ 
+ [lib]
+ bench = false
+diff --git a/brush-experimental-builtins/Cargo.toml b/brush-experimental-builtins/Cargo.toml
+index 6d3da2db..cb7addfc 100644
+--- a/brush-experimental-builtins/Cargo.toml
++++ b/brush-experimental-builtins/Cargo.toml
+@@ -9,6 +9,7 @@ license.workspace = true
+ readme.workspace = true
+ repository.workspace = true
+ rust-version.workspace = true
++publish = false
+ 
+ [lib]
+ bench = false
+@@ -21,7 +22,7 @@ default = ['builtin.save']
+ workspace = true
+ 
+ [dependencies]
+-brush-core = { version = "^0.6.0", path = "../brush-core" }
+-brush-winnow-args-adapter = { version = "^0.1.0", path = "../brush-winnow-args-adapter" }
++brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
++brush-winnow-args-adapter = { package = "lucash-brush-winnow-args-adapter", version = "^0.1.0", path = "../brush-winnow-args-adapter" }
+ winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text"] }
+ serde_json = { version = "1.0.149", optional = true }
+diff --git a/brush-interactive/Cargo.toml b/brush-interactive/Cargo.toml
+index 2d631dac..e01e5fc5 100644
+--- a/brush-interactive/Cargo.toml
++++ b/brush-interactive/Cargo.toml
+@@ -1,5 +1,5 @@
+ [package]
+-name = "brush-interactive"
++name = "lucash-brush-interactive"
+ description = "Interactive layer of brush-shell"
+ version = "0.5.0"
+ authors.workspace = true
+@@ -13,6 +13,7 @@ repository.workspace = true
+ rust-version = "1.95.0"
+ 
+ [lib]
++name = "brush_interactive"
+ bench = false
+ 
+ [features]
+@@ -32,8 +33,8 @@ workspace = true
+ 
+ [dependencies]
+ bon = "3.9.1"
+-brush-parser = { version = "^0.5.0", path = "../brush-parser" }
+-brush-core = { version = "^0.6.0", path = "../brush-core" }
++brush-parser = { package = "lucash-brush-parser", version = "^0.5.0", path = "../brush-parser" }
++brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
+ indexmap = "2.13.0"
+ nu-ansi-term = { version = "0.50.3", optional = true }
+ radix_trie = "0.3.0"
+diff --git a/brush-parser/Cargo.toml b/brush-parser/Cargo.toml
+index 9c9ca580..2703b4e4 100644
+--- a/brush-parser/Cargo.toml
++++ b/brush-parser/Cargo.toml
+@@ -1,5 +1,5 @@
+ [package]
+-name = "brush-parser"
++name = "lucash-brush-parser"
+ description = "POSIX/bash shell tokenizer and parsers (used by brush-shell)"
+ version = "0.5.0"
+ authors.workspace = true
+@@ -15,6 +15,7 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [lib]
++name = "brush_parser"
+ bench = false
+ 
+ [features]
+diff --git a/brush-winnow-args-adapter/Cargo.toml b/brush-winnow-args-adapter/Cargo.toml
+index 8e5da9ce..c9529561 100644
+--- a/brush-winnow-args-adapter/Cargo.toml
++++ b/brush-winnow-args-adapter/Cargo.toml
+@@ -1,5 +1,5 @@
+ [package]
+-name = "brush-winnow-args-adapter"
++name = "lucash-brush-winnow-args-adapter"
+ description = "winnow-args adapter for brush builtins"
+ version = "0.1.0"
+ categories.workspace = true
+@@ -11,11 +11,12 @@ repository.workspace = true
+ rust-version.workspace = true
+ 
+ [lib]
++name = "brush_winnow_args_adapter"
+ bench = false
+ 
+ [lints]
+ workspace = true
+ 
+ [dependencies]
+-brush-core = { version = "^0.6.0", path = "../brush-core" }
++brush-core = { package = "lucash-brush-core", version = "^0.6.0", path = "../brush-core" }
+ winnow-args = { version = "0.6.0", default-features = false, features = ["derive", "help-text", "terminal-size"] }
+diff --git a/brush/Cargo.toml b/brush/Cargo.toml
+index d572f9c2..684792db 100644
+--- a/brush/Cargo.toml
++++ b/brush/Cargo.toml
+@@ -11,6 +11,7 @@ readme.workspace = true
+ repository.workspace = true
+ # Application tier; see docs/reference/msrv-policy.md.
+ rust-version = "1.95.0"
++publish = false
+ 
+ [package.metadata.binstall]
+ pkg-url = "{ repo }/releases/download/brush-shell-v{ version }/brush-{ target }{ archive-suffix }"
+@@ -31,4 +32,4 @@ experimental = ["brush-shell/experimental"]
+ workspace = true
+ 
+ [dependencies]
+-brush-shell = { version = "^0.5.0", path = "../brush-shell", default-features = false }
++brush-shell = { package = "lucash-brush-shell", version = "^0.5.0", path = "../brush-shell", default-features = false }
+diff --git a/scripts/ci/prefer-rustup-rustc.sh b/scripts/ci/prefer-rustup-rustc.sh
+new file mode 100755
+index 00000000..f6adc89c
+--- /dev/null
++++ b/scripts/ci/prefer-rustup-rustc.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# Put the rustup toolchain's rustc ahead of any Homebrew rustc on PATH.
++# Homebrew's rustc does not ship llvm-cov, and a silent empty `rustup which`
++# would otherwise prepend "." to PATH.
++
++set -euo pipefail
++
++rustup_bin="$(command -v rustup || true)"
++if [[ -x /usr/local/opt/rustup/bin/rustup ]]; then
++  rustup_bin=/usr/local/opt/rustup/bin/rustup
++elif [[ -x /opt/homebrew/opt/rustup/bin/rustup ]]; then
++  rustup_bin=/opt/homebrew/opt/rustup/bin/rustup
++fi
++
++if [[ -z "${rustup_bin}" || ! -x "${rustup_bin}" ]]; then
++  echo "rustup was not found" >&2
++  exit 1
++fi
++
++rustc_path="$("${rustup_bin}" which rustc)"
++if [[ -z "${rustc_path}" || ! -x "${rustc_path}" ]]; then
++  echo "rustup which rustc did not return an executable path" >&2
++  exit 1
++fi
++
++dirname "${rustc_path}" >> "${GITHUB_PATH}"
+diff --git a/xtask/src/generate.rs b/xtask/src/generate.rs
+index 0c786940..ef677a74 100644
+--- a/xtask/src/generate.rs
++++ b/xtask/src/generate.rs
+@@ -167,7 +167,7 @@ fn write_man(spec: &Path, output_dir: &Path) -> Result<()> {
+ /// The header and footer of a man page, which name brush's version. The
+ /// command line declares its own `--version`, so its fragment has none.
+ fn manual() -> Result<Manual> {
+-    let version = find_package_version("brush-shell")?;
++    let version = find_package_version("lucash-brush-shell")?;
+     Ok(Manual {
+         source: format!("brush {version}"),
+         // What man shows for section 1 when a page names no manual.
+@@ -212,7 +212,7 @@ fn shell_command(spec: &Path) -> Result<winnow_args_spec::Command> {
+ /// new directory each time has every such crate write its fragments.
+ fn write_fragments(sh: &Shell) -> Result<tempfile::TempDir> {
+     let spec = tempfile::tempdir().context("Failed to create temporary directory")?;
+-    cmd!(sh, "cargo check --package brush-shell")
++    cmd!(sh, "cargo check --package lucash-brush-shell")
+         .env("WINNOW_ARGS_SPEC", spec.path())
+         .run()
+         .context("Failed to check brush-shell for its command-line fragments")?;
+@@ -257,7 +257,7 @@ fn gen_config_schema(sh: &Shell, args: &GenerateSchemaArgs, verbose: bool) -> Re
+     let output_path = &args.output_path;
+     cmd!(
+         sh,
+-        "cargo run --package brush-shell --features schema --example gen -- {output_path}"
++        "cargo run --package lucash-brush-shell --features schema --example gen -- {output_path}"
+     )
+     .run()
+     .context("Failed to run the gen example in brush-shell")?;
+@@ -354,7 +354,10 @@ mod tests {
+         let manual = manual().unwrap();
+         assert_eq!(
+             manual.source,
+-            format!("brush {}", find_package_version("brush-shell").unwrap())
++            format!(
++                "brush {}",
++                find_package_version("lucash-brush-shell").unwrap()
++            )
+         );
+         assert_eq!(manual.manual, "General Commands Manual");
+     }
+diff --git a/xtask/src/test.rs b/xtask/src/test.rs
+index 2fcd2346..647482a1 100644
+--- a/xtask/src/test.rs
++++ b/xtask/src/test.rs
+@@ -373,7 +373,7 @@ fn run_integration_tests_wasi(
+             "--target",
+             "wasm32-wasip3",
+             "-p",
+-            "brush-shell",
++            "lucash-brush-shell",
+             "--bin",
+             "brush",
+         ];

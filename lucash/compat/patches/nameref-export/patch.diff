@@ -103,11 +103,12 @@ index 7b0fb30cb8d72a597658e19f1e42e8e7b469387e..79907f50fe84f5f1dd777c9c1584cf5b
      /// Reports `word` as an invalid name, as bash does, and returns the failure.
      fn invalid_identifier(
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -168,13 +221,19 @@ impl ExportCommand {
+@@ -168,13 +221,20 @@ impl ExportCommand {
      /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
      /// the variable exported (or not, for `-n`). With `-a`, the variable is first
      /// converted to an indexed array, as `declare -a` does.
 -    fn assign_and_mark(
++    #[expect(clippy::too_many_lines, reason = "export shares one assignment path")]
 +    async fn assign_and_mark(
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
@@ -124,7 +125,7 @@ index 7b0fb30cb8d72a597658e19f1e42e8e7b469387e..79907f50fe84f5f1dd777c9c1584cf5b
          if context.shell.env_var(name).is_none() {
              let var = variables::ShellVariable::new(variables::ShellValue::Unset(
                  variables::ShellValueUnsetType::Untyped,
-@@ -256,3 +315,19 @@ fn display_all_exported_vars(
+@@ -256,3 +316,19 @@ fn display_all_exported_vars(
  
      Ok(())
  }

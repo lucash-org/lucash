@@ -149,10 +149,6 @@ peg::parser! {
             // unexpected mismatched closing parenthesis. In the latter case, it may be that this really was never an
             // arithmetic expression in the first place and we need to backtrack and instead try parsing as a subshell
             // command instead.
-            //
-            // An opening parenthesis is never consumed here. If the parenthesized form above
-            // fails, treating `(` as an ordinary token would retry every unmatched prefix and
-            // take time exponential in the nesting depth.
             !arithmetic_end() !specific_operator(")") !specific_operator("(") [_] {}
 
         // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
@@ -710,7 +706,7 @@ peg::parser! {
         // error is reported at the furthest token reached: past where it is, or even at the end of
         // the input, as though more input could mend it.
         pub(crate) rule assignment_word() -> (ast::Assignment, ast::Word) =
-            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
+            non_posix_extensions_enabled() [Token::Word(w, l) if may_join_after_paren(w, parser_options)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
                 let text = compound_assignment_text(w, &elements) + rest;
                 let mut parsed = word::parse_scalar_assignment(&text, parser_options).map_err(|_| "not assignment word")?;
                 let loc = SourceSpan::within(l, rest_loc);
@@ -808,11 +804,18 @@ fn add_pipe_extension_redirection(c: &mut ast::Command) {
 }
 
 #[inline]
-/// Returns the text of a compound assignment: the name and `=`, then each
-/// element in parentheses, with one space between elements.
 fn compound_assignment_text(name: &str, elements: &[&String]) -> String {
     let elements: Vec<&str> = elements.iter().map(|element| element.as_str()).collect();
     format!("{name}({})", elements.join(" "))
+}
+
+fn may_join_after_paren(word: &str, options: &ParserOptions) -> bool {
+    word::parse_array_assignment_name(word, options).is_some()
+        || word.split_once('[').is_some_and(|(name, _)| {
+            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !word.starts_with("[[")
+        })
 }
 
 fn locations_are_contiguous(loc_left: &crate::SourceSpan, loc_right: &crate::SourceSpan) -> bool {

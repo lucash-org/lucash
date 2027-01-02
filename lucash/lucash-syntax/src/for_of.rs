@@ -9,7 +9,17 @@ pub struct ForOf<'source> {
     values: &'source str,
 }
 
-impl ForOf<'_> {
+impl<'source> ForOf<'source> {
+    /// Returns the loop variable name.
+    pub(crate) const fn name(&self) -> &'source str {
+        self.name
+    }
+
+    /// Returns the array name iterated by the loop.
+    pub(crate) const fn values(&self) -> &'source str {
+        self.values
+    }
+
     /// Returns the bash line that opens the loop.
     pub fn to_bash(&self) -> String {
         format!(

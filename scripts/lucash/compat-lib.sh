@@ -23,9 +23,11 @@ readonly lucash_paths=(
   justfile
   CLAUDE.md
   README.md
-  .github/workflows/lucash.yml
-  .github/workflows/upstream-sync.yml
-  .github/workflows/lucash-release.yml
+  .github/workflows
+  .github/actionlint.yaml
+  fuzz
+  .clusterfuzzlite
+  SECURITY.md
   Cargo.lock
 )
 
@@ -177,7 +179,7 @@ compat_build() {
     "${COMPAT_BUILD}" "${source}" "${out}"
     return
   fi
-  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p brush-shell >&2) ||
+  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p lucash-brush-shell >&2) ||
     return 1
   echo "${out}/debug/brush"
 }
@@ -195,7 +197,7 @@ compat_tree_shell() {
   fi
   local target
   target=$(compat_target_dir)
-  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${target}" cargo build -q -p brush-shell -p lucash-shell >&2 ||
+  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${target}" cargo build -q -p lucash-brush-shell -p lucash >&2 ||
     return 1
   echo "${target}/debug/brush"
 }

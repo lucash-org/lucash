@@ -1,15 +1,3 @@
-diff --git a/Cargo.lock b/Cargo.lock
-index 8cff751a7f871634123e045f96189f1dea7147cd..60709ece431d38d2588d9ff4960879013fa172f3 100644
---- a/Cargo.lock
-+++ b/Cargo.lock
-@@ -457,6 +457,7 @@ dependencies = [
-  "rpds",
-  "rustix",
-  "serde",
-+ "serde_json",
-  "strum",
-  "strum_macros",
-  "tempfile",
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
 index af3d0d1f7957ee35d2e31d4cbb623ba0c8afc59f..a313eb268e60141f931b1643c2de4bb12680555a 100644
 --- a/brush-builtins/src/declare.rs

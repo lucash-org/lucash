@@ -64,7 +64,7 @@ jobs:
           key: copilot-code-review
 
       - name: Build brush
-        run: cargo build --package brush-shell --bin brush
+        run: cargo build --package lucash-brush-shell --bin brush
 
       - name: Show shell versions
         run: |

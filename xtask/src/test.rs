@@ -373,7 +373,7 @@ fn run_integration_tests_wasi(
             "--target",
             "wasm32-wasip3",
             "-p",
-            "brush-shell",
+            "lucash-brush-shell",
             "--bin",
             "brush",
         ];
