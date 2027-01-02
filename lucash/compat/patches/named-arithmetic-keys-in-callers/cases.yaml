@@ -11,3 +11,13 @@ cases:
       declare -A m=([" x "]=5)
       unset 'm[ x ]'
       echo "${m[ x ]-gone}"
+
+  - name: "A failed expansion in an associative key ends the shell"
+    ignore_stderr: true
+    stdin: |
+      declare -A m=([key]=1)
+      (set -u; (( m[$u] + 1 )) || echo "or-ran"; echo "not reached"); echo "subshell: $?"
+      echo '(( m[${u:?gone}] + 1 )) || echo "or-ran"' > script.sh
+      echo 'echo "not reached"' >> script.sh
+      "$0" script.sh; echo "rc=$?"
+      rm script.sh

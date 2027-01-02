@@ -52,7 +52,13 @@ async fn expand_with_key_errors(
         let word = after(before(text, close), open + 1);
         let key = expansion::basic_expand_word_with_options(shell, params, word, options)
             .await
-            .map_err(|err| if fatal_keys { err } else { err.into_nonfatal() })?;
+            .map_err(|err| {
+                if fatal_keys || err.is_fatal() {
+                    err
+                } else {
+                    err.into_nonfatal()
+                }
+            })?;
         let at = expanded.len();
         expanded = expanded + "[" + &key;
         keys.push((at, expanded.len()));
