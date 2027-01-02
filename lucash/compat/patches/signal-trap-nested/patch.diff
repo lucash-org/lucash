@@ -1,0 +1,88 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 2485bb8a21154f0a590602b0b6112429d247e987..e46ff69b5dbc1c8858c74c5fe8d97e8c1ac41e15 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -2,6 +2,10 @@
+ 
+ use crate::{ExecutionParameters, ExecutionResult, ProcessGroupPolicy, error, traps::TrapSignal};
+ 
++/// How many traps of one signal can run, one in another. The signal waits for a trap to end
++/// at this depth.
++const MAX_SIGNAL_TRAP_DEPTH: usize = 8;
++
+ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     /// Runs any exit steps for the shell.
+     ///
+@@ -56,22 +60,31 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             let TrapSignal::Signal(native) = signal else {
+                 continue;
+             };
+-            if self.call_stack().is_trap_signal_active(signal)
+-                || !crate::sys::signal::take_caught(native)
++            while self.signal_trap_depth(signal) < MAX_SIGNAL_TRAP_DEPTH
++                && crate::sys::signal::take_caught(native)
+             {
+-                continue;
+-            }
+-            let stages = self.last_pipeline_statuses().to_vec();
+-            let result = self.invoke_trap_handler(signal, params).await;
+-            *self.last_pipeline_statuses_mut() = stages;
+-            let result = result?;
+-            if !result.is_normal_flow() {
+-                return Ok(Some(result));
++                let stages = self.last_pipeline_statuses().to_vec();
++                let result = self.invoke_trap_handler(signal, params).await;
++                *self.last_pipeline_statuses_mut() = stages;
++                let result = result?;
++                if !result.is_normal_flow() {
++                    return Ok(Some(result));
++                }
+             }
+         }
+         Ok(None)
+     }
+ 
++    /// Returns how many traps of `signal` are running, one in another.
++    fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
++        self.call_stack()
++            .iter()
++            .filter(|frame| {
++                matches!(frame.frame_type, crate::callstack::FrameType::TrapHandler(s) if s == signal)
++            })
++            .count()
++    }
++
+     /// Runs the trap for a signal that interrupted an explicit job wait.
+     ///
+     /// The trap sees the interrupted status. If it returns normally the wait
+@@ -229,7 +242,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         // Per-signal self-recursion guard: don't re-enter a trap that is
+         // already being handled. Different traps *can* fire from each
+         // other's handlers (e.g. ERR inside EXIT, EXIT inside ERR).
+-        if self.call_stack().is_trap_signal_active(signal) {
++        if !matches!(signal, TrapSignal::Signal(_))
++            && self.call_stack().is_trap_signal_active(signal)
++        {
+             return Ok(ExecutionResult::success());
+         }
+ 
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 28f2eb2bfc74867d3c94e35668d16bce3d9a6211..25cd2cecce4de5f46c85a97e97dabe3f93efef5f 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -21,7 +21,6 @@ cases:
+       echo done
+ 
+   - name: "trap runs again for its signal arriving during the trap"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       n=0
+       trap 'n=$((n + 1)); echo "in $n"; [ "$n" -lt 3 ] && kill -USR1 $$; echo "out $n"' USR1
+@@ -34,7 +33,6 @@ cases:
+   # brush nests a signal's trap 8 deep, and runs the rest in turn at the eighth level. (One
+   # line, so that the shell doesn't reach a safe point before reading the next.)
+   - name: "trap runs again for its signal, nested many deep"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       n=0; trap 'n=$((n + 1)); [ $n -lt 20 ] && kill -USR1 $$' USR1; kill -USR1 $$; echo "n=$n"
+ 

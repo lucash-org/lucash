@@ -114,12 +114,21 @@ peg::parser! {
         // would otherwise take time exponential in their depth.
         #[cache]
         rule lvalue() -> ast::ArithmeticTarget =
-            name:variable_name() "[" index:expression() "]" {
-                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
+            name:variable_name() "[" text:$(subscript_text()) "]" {?
+                if text.trim().is_empty() {
+                    return Err("array subscript");
+                }
+                full_expression(text)
+                    .map(|index| {
+                        ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())
+                    })
+                    .or(Err("array subscript"))
             } /
             name:variable_name() {
                 ast::ArithmeticTarget::Variable(name.to_owned())
             }
+
+        rule subscript_text() = ([^ '[' | ']'] / "[" subscript_text() "]")*
 
         rule variable_name() -> &'input str =
             $(['a'..='z' | 'A'..='Z' | '_'](['a'..='z' | 'A'..='Z' | '_' | '0'..='9']*))

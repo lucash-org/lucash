@@ -1,0 +1,26 @@
+diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
+index 51905e253c6d97be2b4c1c46be49cc1c3f0b74e2..b80beb8e9e32c9866fc2b2fe15596221da47b1d1 100644
+--- a/brush-core/src/completion.rs
++++ b/brush-core/src/completion.rs
+@@ -646,7 +646,8 @@ impl Spec {
+         if let Some(word_list) = &self.word_list {
+             let params = shell.default_exec_params();
+             let unexpanded_words =
+-                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())?;
++                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())
++                    .map_err(error::Error::into_line_abandoning)?;
+             let options = crate::expansion::ExpanderOptions {
+                 pathname_expand: false,
+                 ..Default::default()
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 1bfd32ea203c5812bc953dd75e3d5c69b4adb420..51cff8e0f102f9bcf31de58aafc8800d23de9405 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -585,7 +585,6 @@ cases:
+       compgen -W "\$(echo \$'\\x41') \`echo \$'\\x42'\`"
+ 
+   - name: "compgen -W with an expansion error"
+-    known_failure: true # brush's compgen fails with status 1, and the line carries on
+     ignore_stderr: true
+     stdin: |
+       w='a $(echo b'; compgen -W "$w"; echo "rc=$?"

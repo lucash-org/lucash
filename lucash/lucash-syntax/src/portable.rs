@@ -96,7 +96,7 @@ fn transpile_mode(source: &str, checks: RuntimeChecks) -> Result<String, Error> 
     crate::portable_reserved::check_reserved(source)?;
     let mut translator = Translator::default();
     let bash = translator.translate(source);
-    portable_substitutions::check(source, &translator)?;
+    portable_substitutions::check(&bash, &translator)?;
     let quoted = crate::quoted_lines::inside_words(source);
     let contracts = contract::contracts(source)
         .into_iter()
@@ -220,7 +220,7 @@ impl LowerState<'_> {
         let supported = if self.checks.erased() {
             signature.to_bash() == lowered.trim_end_matches('\n')
         } else {
-            lowered.matches("__lucash_").count() == 1
+            lowered.matches("__lucash_").count() == 1 + lowered.matches("__lucash_local ").count()
         };
         if !supported {
             return None;

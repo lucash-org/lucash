@@ -527,12 +527,19 @@ peg::parser! {
             expected!("simple command")
 
         rule cmd_name() -> &'input Token =
-            non_reserved_word()
+            start:position!() w:non_reserved_word() mark_alias(start, false) { w }
 
         // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
         // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
         rule cmd_word() -> &'input Token =
-            !assignment_word() w:word() { w }
+            !assignment_word() start:position!() w:word() mark_alias(start, false) { w }
+
+        rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
+            if let Some(probe) = input.alias_probe {
+                probe.mark(input.tokens, index, trailing_only);
+            }
+            peg::RuleResult::Matched(pos, ())
+        }}
 
         rule cmd_prefix() -> ast::CommandPrefix =
             p:(
@@ -556,7 +563,7 @@ peg::parser! {
                     let (assignment, word) = assignment_and_word;
                     ast::CommandPrefixOrSuffixItem::AssignmentWord(assignment, word)
                 } /
-                w:word() {
+                start:position!() w:word() mark_alias(start, true) {
                     ast::CommandPrefixOrSuffixItem::Word(ast::Word::from(w))
                 }
             )+ { ast::CommandSuffix(s) }

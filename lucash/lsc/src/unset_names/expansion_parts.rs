@@ -88,11 +88,15 @@ pub fn parts(expression: &ParameterExpr) -> Option<Parts<'_>> {
         | ParameterExpr::UppercaseFirstChar { .. }
         | ParameterExpr::UppercasePattern { .. }
         | ParameterExpr::LowercaseFirstChar { .. }
-        | ParameterExpr::LowercasePattern { .. } => pattern_parts(expression),
+        | ParameterExpr::LowercasePattern { .. }
+        | ParameterExpr::ToggleCaseFirstChar { .. }
+        | ParameterExpr::ToggleCasePattern { .. } => pattern_parts(expression),
         ParameterExpr::ReplaceSubstring { .. } | ParameterExpr::Substring { .. } => {
             changed_parts(expression)
         }
-        ParameterExpr::VariableNames { .. } | ParameterExpr::MemberKeys { .. } => None,
+        ParameterExpr::VariableNames { .. }
+        | ParameterExpr::FunctionSubstitution { .. }
+        | ParameterExpr::MemberKeys { .. } => None,
     }
 }
 
@@ -189,6 +193,16 @@ fn case_parts(expression: &ParameterExpr) -> Option<Parts<'_>> {
         pattern,
     }
     | ParameterExpr::LowercasePattern {
+        parameter,
+        indirect,
+        pattern,
+    }
+    | ParameterExpr::ToggleCaseFirstChar {
+        parameter,
+        indirect,
+        pattern,
+    }
+    | ParameterExpr::ToggleCasePattern {
         parameter,
         indirect,
         pattern,

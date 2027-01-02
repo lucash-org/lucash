@@ -1,0 +1,255 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 8b8a5c58508935cd8585f41b7711008aef61240d..47e090967ec8e94c1d6233123e4bcd2dd95e88dd 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -423,6 +423,21 @@ impl DeclareCommand {
+                 .await?;
+         }
+ 
++        // A variable with the integer attribute takes the arithmetic value of each value. A
++        // readonly one refuses the value without an evaluation.
++        let existing = context.shell.env().get_using_policy(&name, lookup);
++        let integer = change(&self.make_integer)
++            .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
++        if let Some(value) = &mut initial_value
++            && integer
++            && !existing.is_some_and(ShellVariable::is_readonly)
++        {
++            if create_var_local {
++                self.bind_local(context, &name)?;
++            }
++            context.shell.evaluate_integer_values(value)?;
++        }
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -444,6 +459,7 @@ impl DeclareCommand {
+         if self.refuses_array_removal(context, &name, lookup)? {
+             return Ok(false);
+         }
++        let export_assigned = context.shell.options().export_variables_on_modification;
+         if let Some(var) = inherited {
+             // Refuse what a readonly variable doesn't allow before there's a local variable.
+             if var.is_readonly()
+@@ -502,6 +518,7 @@ impl DeclareCommand {
+             .as_deref()
+             .or_else(|| is_for_first_element.then_some("0"));
+ 
++        let had_value = initial_value.is_some();
+         if let Some(value) = initial_value {
+             if change(&self.make_nameref) == Some(true) && subscript.is_none() {
+                 // A name reference takes the name it points to as its own value.
+@@ -533,6 +550,9 @@ impl DeclareCommand {
+             .env_mut()
+             .get_mut_unresolved_using_policy(&name, lookup)
+         {
++            if export_assigned && had_value && !var.value().is_array() {
++                var.export();
++            }
+             self.apply_attributes_after_update(var, verb)?;
+         }
+ 
+@@ -559,6 +579,34 @@ impl DeclareCommand {
+         }
+     }
+ 
++    /// Binds `name` in the local scope before its value is evaluated, as bash does: empty, or
++    /// with the value and attributes of the variable it inherits with `-I`.
++    fn bind_local(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++    ) -> Result<(), brush_core::Error> {
++        let env = context.shell.env();
++        if env
++            .get_using_policy(
++                name,
++                EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local),
++            )
++            .is_some()
++        {
++            return Ok(());
++        }
++        let inherited = env
++            .get_using_policy(name, EnvironmentLookup::Anywhere)
++            .filter(|_| self.locals_inherit_from_prev_scope)
++            .cloned();
++        let var = inherited
++            .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
++        context
++            .shell
++            .env_mut()
++            .add(name, var, EnvironmentScope::Local)
++    }
+     /// Checks the name of a declaration, and returns the name of the variable that the
+     /// declaration acts on: the variable that a name reference refers to, unless the
+     /// declaration changes the name reference attribute itself. Returns `None` after it
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index 8afca15db95b10e5262ab8030e565ca5d7aaa917..397eace6573151886a459f421b611758e7e0a0f9 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -278,6 +278,14 @@ impl ExportCommand {
+                 .expand_indexed_keys(&context.params, literal)
+                 .await?;
+         }
++        if context
++            .shell
++            .env()
++            .get(name)
++            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++        {
++            context.shell.evaluate_integer_values(&mut value)?;
++        }
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 73a6c2adf0d1215b184937776103262ba1800990..2678a427b89b04f02dd010dfd554534edc7ef93f 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1693,6 +1693,18 @@ async fn apply_assignment(
+         )
+     };
+ 
++    // A variable with the integer attribute takes the arithmetic value of each value. A
++    // readonly one refuses the value without an evaluation, and one for a single command keeps
++    // its text.
++    if !for_command
++        && shell
++            .env()
++            .get(variable_name.as_str())
++            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++    {
++        shell.evaluate_integer_values(&mut new_value)?;
++    }
++
+     // A plain assignment.
+     if !for_command {
+         return shell.assign_env_var(
+diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
+index d7467f491db9022d3025dd3270ac102bbbced1e7..3ad0f9baac5ea5c7245dbf0c72eb9a6065e3872f 100644
+--- a/brush-core/src/shell/expansion.rs
++++ b/brush-core/src/shell/expansion.rs
+@@ -2,7 +2,11 @@
+ 
+ use std::borrow::Cow;
+ 
+-use crate::{error, expansion, extensions, interp::ExecutionParameters, variables::ArrayLiteral};
++use crate::{
++    error, expansion, extensions,
++    interp::ExecutionParameters,
++    variables::{ArrayLiteral, ShellValueLiteral},
++};
+ 
+ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+     /// Returns the current value of the IFS variable, or the default value if it is not set.
+@@ -50,13 +54,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
+     }
+ 
+-    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
+-    /// an indexed array.
+-    ///
+-    /// # Arguments
+-    ///
+-    /// * `params` - The execution parameters to use during expansion.
+-    /// * `literal` - The array literal whose keys are expanded.
++    /// Expands each key of an array literal as arithmetic for an indexed array assignment.
+     pub async fn expand_indexed_keys(
+         &mut self,
+         params: &ExecutionParameters,
+@@ -69,6 +67,29 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(())
+     }
+ 
++    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with the integer attribute. An empty value is 0. # Arguments
++    /// * `literal` - The value whose text is evaluated.
++    pub fn evaluate_integer_values(
++        &mut self,
++        literal: &mut ShellValueLiteral,
++    ) -> Result<(), error::Error> {
++        let values: Vec<&mut String> = match literal {
++            ShellValueLiteral::Scalar(value) => vec![value],
++            ShellValueLiteral::Array(literal) => {
++                literal.0.iter_mut().map(|(_, value)| value).collect()
++            }
++        };
++        for value in values {
++            if value.trim().is_empty() {
++                "0".clone_into(value);
++                continue;
++            }
++            let expression = brush_parser::arithmetic::parse(value)?;
++            *value = self.eval_arithmetic(&expression)?.to_string();
++        }
++        Ok(())
++    }
++
+     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
+     /// expands its elements as a compound assignment does. Returns `None` if the text is
+     /// not a well-formed compound value.
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 1a1af891c4c964b779b6cdc51f2413f41d0d27d5..a44d34117f104b79732dfb65f25e537dd5824acb 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -833,7 +833,6 @@ cases:
+ 
+   - name: "Quoted array assignment applies integer attribute"
+     # Integer assignment expression evaluation is a broader core assignment issue.
+-    known_failure: true
+     stdin: |
+       declare -ai 'arr=(1+2 3*4)'
+       declare -p arr
+@@ -1440,7 +1439,6 @@ cases:
+       f
+ 
+   - name: "the integer attribute evaluates an arithmetic value on assignment"
+-    known_failure: true # TODO: integer-attributed assignments are not evaluated arithmetically
+     stdin: |
+       declare -i x=1+1
+       declare -p x
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index eb32ceecb46b9fcfc78e96c824e5f92ab7b847cb..14a63a235e475e4c86bb7e7cb66efb66b18d7b1f 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -1622,7 +1622,6 @@ cases:
+       rm "$tmp"
+ 
+   - name: "Nameref to integer variable - arithmetic coercion"
+-    known_failure: true
+     stdin: |
+       declare -i num=10
+       declare -n ref=num
+@@ -1705,7 +1704,6 @@ cases:
+   #
+ 
+   - name: "Integer variable evaluates arithmetic on assignment"
+-    known_failure: true
+     stdin: |
+       declare -i x
+       x=20+5
+@@ -1718,7 +1716,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable with variable references in expression"
+-    known_failure: true
+     stdin: |
+       declare -i x
+       y=10
+@@ -1728,7 +1725,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable += with arithmetic"
+-    known_failure: true
+     stdin: |
+       declare -i x=10
+       x+=5
+@@ -1737,7 +1733,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable through nameref evaluates arithmetic"
+-    known_failure: true
+     stdin: |
+       declare -i num=10
+       declare -n ref=num

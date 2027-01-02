@@ -1,0 +1,44 @@
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index 97bf905557426b5220462eaeffdecf67191010cf..8a8bb09063aee0a75daad112b1320f5e4fe94d86 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -235,6 +235,27 @@ impl ExportCommand {
+         if !env::valid_variable_name(name) {
+             return Self::element(context, (written, name), &value, append).await;
+         }
++        // With `-a`, a value in parentheses is a compound value.
++        let value = match value {
++            variables::ShellValueLiteral::Scalar(text)
++                if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
++            {
++                let Some(literal) = context
++                    .shell
++                    .expand_compound_assignment_value(&context.params, &text)
++                    .await?
++                else {
++                    writeln!(
++                        context.stderr(),
++                        "{}: {name}: syntax error in compound assignment `{text}'",
++                        context.command_name
++                    )?;
++                    return Ok(ExecutionResult::general_error());
++                };
++                variables::ShellValueLiteral::Array(literal)
++            }
++            value => value,
++        };
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index 9200cc05b3c05268a988b83d2741d8387a5d5c39..ffbd2e2876bc73c3a39dc7f4e6de4144b1c99777 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -231,7 +231,6 @@ cases:
+       declare -p RANDOM
+ 
+   - name: "Export -a reparses a quoted compound assignment"
+-    known_failure: true # TODO(export): stores the quoted value as element zero, as declare does with quoted compound assignments
+     stdin: |
+       export -a 'q=(1 2)'
+       declare -p q

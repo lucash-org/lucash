@@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;
 /// Represents an error that occurs during evaluation of an arithmetic expression.
 #[derive(Debug, thiserror::Error)]
 pub enum EvalError {
+    /// A function substitution in the expression ended with `exit`, `break`, or `continue`,
+    /// which acts on the command that holds the expression.
+    #[error("a function substitution ended its command")]
+    SubstitutionFlow(crate::ExecutionControlFlow, crate::ExecutionExitCode),
+
     /// Division by zero.
     #[error("division by zero")]
     DivideByZero,
@@ -27,6 +32,10 @@ pub enum EvalError {
     /// Failed to expand an arithmetic expression.
     #[error("failed to expand expression: {0}")]
     FailedToExpandExpression(String),
+
+    /// Failed to expand an arithmetic expression, with a fatal expansion error.
+    #[error("failed to expand expression: {0}")]
+    FailedToExpandFatalExpression(String),
 
     /// Failed to access an element of an array.
     #[error("failed to access array")]
@@ -72,7 +81,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
         params: &ExecutionParameters,
         trace_if_needed: bool,
     ) -> Result<i64, EvalError> {
-        expand_and_eval(shell, params, self.value.as_str(), trace_if_needed).await
+        let kind = expansion::WordKind::ArithmeticText;
+        expand_and_eval_as(shell, params, self.value.as_str(), trace_if_needed, kind).await
     }
 }
 
@@ -92,18 +102,8 @@ pub(crate) async fn expand_and_eval(
     expr: &str,
     trace_if_needed: bool,
 ) -> Result<i64, EvalError> {
-    let options = expansion::ExpanderOptions::default();
-    let expr = expand_and_parse(shell, params, expr, &options).await?;
-
-    // Trace if applicable.
-    if trace_if_needed && shell.options().print_commands_and_arguments {
-        let trace = std::format!("(( {expr} ))");
-        let trace = lucash::plain_text(shell, &trace).into_owned();
-        shell.trace_command(params, trace).await;
-    }
-
-    // Now evaluate.
-    expr.eval(shell)
+    let kind = expansion::WordKind::ArithmeticExpression;
+    expand_and_eval_as(shell, params, expr, trace_if_needed, kind).await
 }
 
 /// Like [`expand_and_eval`], but expands the expression with the given options, and never traces
@@ -121,19 +121,42 @@ pub(crate) async fn expand_and_eval_with_options(
     expr: &str,
     options: &expansion::ExpanderOptions,
 ) -> Result<i64, EvalError> {
-    expand_and_parse(shell, params, expr, options)
+    let kind = expansion::WordKind::ArithmeticText;
+    expand_and_parse_as(shell, params, expr, options, kind)
         .await?
         .eval(shell)
 }
 
-async fn expand_and_parse(
+/// As [`expand_and_eval`], expanding the expression as a word of the given kind.
+async fn expand_and_eval_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    trace_if_needed: bool,
+    kind: expansion::WordKind,
+) -> Result<i64, EvalError> {
+    let options = expansion::ExpanderOptions::default();
+    let expr = expand_and_parse_as(shell, params, expr, &options, kind).await?;
+
+    // Trace if applicable.
+    if trace_if_needed && shell.options().print_commands_and_arguments {
+        let trace = std::format!("(( {expr} ))");
+        let trace = lucash::plain_text(shell, &trace).into_owned();
+        shell.trace_command(params, trace).await;
+    }
+
+    // Now evaluate.
+    expr.eval(shell)
+}
+async fn expand_and_parse_as(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
     expr: &str,
     options: &expansion::ExpanderOptions,
+    kind: expansion::WordKind,
 ) -> Result<ast::ArithmeticExpr, EvalError> {
     // Per documentation, first shell-expand it.
-    let expanded = expand_with_options(shell, params, expr, options).await?;
+    let expanded = expand_with_options_as(shell, params, expr, options, kind).await?;
 
     // Now parse.
     parse_expanded(shell, &expanded)
@@ -153,19 +176,40 @@ pub(crate) async fn expand_with_options(
     expr: &str,
     options: &expansion::ExpanderOptions,
 ) -> Result<String, EvalError> {
-    let options = expansion::ExpanderOptions {
-        kind: expansion::WordKind::ArithmeticExpression,
-        ..*options
-    };
+    let kind = expansion::WordKind::ArithmeticExpression;
+    expand_with_options_as(shell, params, expr, options, kind).await
+}
+
+async fn expand_with_options_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    options: &expansion::ExpanderOptions,
+    kind: expansion::WordKind,
+) -> Result<String, EvalError> {
+    let options = expansion::ExpanderOptions { kind, ..*options };
     if lucash::can_hold_key(shell, expr) {
-        return Box::pin(lucash::expand(shell, params, expr, &options))
-            .await
-            .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()));
+        return Box::pin(lucash::expand_with_keys_nonfatal(
+            shell, params, expr, &options,
+        ))
+        .await
+        .map_err(|e| expand_error(expr, &e));
     }
     let text = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await
-        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
+        .map_err(|e| expand_error(expr, &e))?;
     Ok(lucash::encode_keys(shell, &text).into_owned())
+}
+
+/// Maps an error from expanding an arithmetic expression to an evaluator error.
+fn expand_error(expr: &str, err: &crate::error::Error) -> EvalError {
+    if let crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) = *err.kind() {
+        return EvalError::SubstitutionFlow(flow, exit_code);
+    }
+    if err.is_fatal() {
+        return EvalError::FailedToExpandFatalExpression(expr.to_owned());
+    }
+    EvalError::FailedToExpandExpression(expr.to_owned())
 }
 
 /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
@@ -262,6 +306,15 @@ fn get_var_value<'a>(
     shell: &'a Shell<impl extensions::ShellExtensions>,
     name: &str,
 ) -> Result<Cow<'a, str>, EvalError> {
+    // A name reference to an array element evaluates the element.
+    if let Ok(Some(target)) = shell
+        .env()
+        .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+        && !env::valid_variable_name(&target)
+    {
+        return Ok(target.into());
+    }
+
     let value = shell.env_var(name).map(|var| var.resolve_value(shell));
 
     if let Some(value) = value
@@ -296,7 +349,7 @@ fn deref_lvalue(
 ) -> Result<i64, EvalError> {
     let value_str: Cow<'_, str> = match lvalue {
         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, _text) => {
             let index_str = subscript(shell, name, index_expr, depth)?;
 
             shell
@@ -466,6 +519,17 @@ fn assign(
 ) -> Result<i64, EvalError> {
     let (name, subscript) = match lvalue {
         ast::ArithmeticTarget::Variable(name) => {
+            // A name reference to an array element assigns the element.
+            if let Ok(Some(target)) = shell
+                .env()
+                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+                && let Ok(ast::ArithmeticExpr::Reference(element)) =
+                    brush_parser::arithmetic::parse(lucash::encode_keys(shell, &target).as_ref())
+                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
+            {
+                return assign(shell, &element, value, depth);
+            }
+
             // An indexed array's name stands for its first element. As in bash, an associative
             // array's doesn't.
             let is_indexed_array = shell
@@ -473,7 +537,7 @@ fn assign(
                 .is_some_and(|var| var.value().is_indexed_array());
             (name, is_indexed_array.then(|| "0".to_owned()))
         }
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, _text) => {
             // It's evaluated here, to count towards the depth; a number is then its own value.
             let index_str = subscript(shell, name, index_expr, depth)?;
             (name, Some(index_str))

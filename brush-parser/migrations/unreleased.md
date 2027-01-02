@@ -10,6 +10,7 @@ The baseline is [published 0.5.0](https://docs.rs/brush-parser/0.5.0/brush_parse
 |---|---|
 | [Empty `for` lists](#an-empty-for-list-is-distinct-from-no-list) | Interpreters, visitors, AST construction, serialized ASTs |
 | [Listings](#listings-of-for-and-case-commands-read-back) | Consumers that compare or store the text of displayed ASTs |
+| [Arithmetic array elements keep their subscript text](#arithmetic-array-elements-keep-their-subscript-text) | Consumers that match or construct `ArithmeticTarget` |
 
 ### An empty `for` list is distinct from no list
 
@@ -71,3 +72,26 @@ same command:
 Update expected output and snapshots that hold this text. Regenerate stored
 listings from the original source: the current parser reads a stored
 `for x in ;` as a loop over nothing, and rejects a stored `esac)`.
+
+### Arithmetic array elements keep their subscript text
+
+`brush_parser::ast::ArithmeticTarget::ArrayElement` has a third field: the
+subscript as written, blanks and all, such as `" x "` for `m[ x ]`. An
+associative array uses it as the key. Add the field to each constructor, and
+a binding or `_` for it to each pattern. With the `serde` feature, the variant
+serializes as a sequence of three values.
+
+Before:
+
+```rust,ignore
+ArithmeticTarget::ArrayElement(name, index) => element(name, index),
+```
+
+After:
+
+```rust,ignore
+ArithmeticTarget::ArrayElement(name, index, _text) => element(name, index),
+```
+
+To verify, build the code that matches or constructs the variant, and parse
+`m[ x ]` to see that the third field is `" x "`.

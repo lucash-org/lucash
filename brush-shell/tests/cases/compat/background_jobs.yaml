@@ -89,16 +89,15 @@ cases:
       wait
 
   - name: "Kill a background pipeline by job spec"
-    known_failure: true # TODO(jobs): a background job isn't tied to its processes, so `kill %1` fails, and the job runs to completion
     ignore_stderr: true
     stdin: |
-      sleep 3 | sleep 3 &
-      kill %1
+      hold='n=0; until [ -e go ] || [ "$n" -ge 600 ]; do sleep 0.05; n=$((n + 1)); done'
+      sh -c "$hold" | sh -c "$hold" &
+      kill %1; touch go
       wait %1
       echo "status: $?"
 
   - name: "$! names the last background job's process"
-    known_failure: true # TODO(jobs): a background job isn't tied to its processes, so `$!` is empty
     stdin: |
       sleep 0.1 &
       if [ -n "$!" ] && kill -0 "$!"; then echo "running"; fi
@@ -112,7 +111,6 @@ cases:
       echo "done"
 
   - name: "A background program stops on writing to the terminal, with tostop set"
-    known_failure: true # TODO(jobs): programs inherit the ignored SIGTTOU an interactive shell sets for itself, so the program writes instead
     pty: true
     ignore_stdout: true # Prompts and job notices don't line up
     stdin: |
@@ -120,13 +118,16 @@ cases:
       stty tostop
       #send:Enter
       #expect-prompt
-      sh -c 'echo to-terminal; touch written.txt' &
+      sh -c 'echo to-terminal; touch written.txt; n=0; while [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done' &
       #send:Enter
       #expect-prompt
       sleep 1
       #send:Enter
       #expect-prompt
       kill -9 %1; stty -tostop
+      #send:Enter
+      #expect-prompt
+      sleep 1
       #send:Enter
       #expect-prompt
       #send:Ctrl+D

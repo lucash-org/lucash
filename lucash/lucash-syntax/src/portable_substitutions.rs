@@ -212,8 +212,12 @@ fn parameter_index(expression: &ParameterExpr) -> Option<&str> {
         | ParameterExpr::UppercasePattern { parameter, .. }
         | ParameterExpr::LowercaseFirstChar { parameter, .. }
         | ParameterExpr::LowercasePattern { parameter, .. }
+        | ParameterExpr::ToggleCaseFirstChar { parameter, .. }
+        | ParameterExpr::ToggleCasePattern { parameter, .. }
         | ParameterExpr::ReplaceSubstring { parameter, .. } => Some(parameter),
-        ParameterExpr::VariableNames { .. } | ParameterExpr::MemberKeys { .. } => None,
+        ParameterExpr::VariableNames { .. }
+        | ParameterExpr::FunctionSubstitution { .. }
+        | ParameterExpr::MemberKeys { .. } => None,
     };
     match parameter? {
         Parameter::NamedWithIndex { index, .. } => Some(index.as_str()),
@@ -247,9 +251,12 @@ fn parameter_words(expression: &ParameterExpr) -> Vec<&str> {
         | ParameterExpr::UppercaseFirstChar { .. }
         | ParameterExpr::UppercasePattern { .. }
         | ParameterExpr::LowercaseFirstChar { .. }
-        | ParameterExpr::LowercasePattern { .. } => {
+        | ParameterExpr::LowercasePattern { .. }
+        | ParameterExpr::ToggleCaseFirstChar { .. }
+        | ParameterExpr::ToggleCasePattern { .. } => {
             single_parameter_word(expression).into_iter().collect()
         }
+        ParameterExpr::FunctionSubstitution { command, .. } => vec![command.as_str()],
         ParameterExpr::Parameter { .. }
         | ParameterExpr::ParameterLength { .. }
         | ParameterExpr::Transform { .. }
@@ -273,12 +280,15 @@ fn single_parameter_word(expression: &ParameterExpr) -> Option<&str> {
         | ParameterExpr::UppercaseFirstChar { pattern, .. }
         | ParameterExpr::UppercasePattern { pattern, .. }
         | ParameterExpr::LowercaseFirstChar { pattern, .. }
-        | ParameterExpr::LowercasePattern { pattern, .. } => pattern.as_deref(),
+        | ParameterExpr::LowercasePattern { pattern, .. }
+        | ParameterExpr::ToggleCaseFirstChar { pattern, .. }
+        | ParameterExpr::ToggleCasePattern { pattern, .. } => pattern.as_deref(),
         ParameterExpr::Parameter { .. }
         | ParameterExpr::ParameterLength { .. }
         | ParameterExpr::Substring { .. }
         | ParameterExpr::Transform { .. }
         | ParameterExpr::ReplaceSubstring { .. }
+        | ParameterExpr::FunctionSubstitution { .. }
         | ParameterExpr::VariableNames { .. }
         | ParameterExpr::MemberKeys { .. } => None,
     }

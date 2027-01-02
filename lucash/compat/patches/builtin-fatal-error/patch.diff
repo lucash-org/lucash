@@ -1,0 +1,81 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 431b8f51e7078ac773e58202b61bd992ac2608e6..4c3eb9c73356730efc6706c79f0c4a43ad96a634 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -798,11 +798,25 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+                 }
+             }
+ 
+-            Err(if mark_errors_fatal { e.into_fatal() } else { e })
++            let fatal = mark_errors_fatal || holds_fatal_error(&e);
++            Err(if fatal { e.into_fatal() } else { e })
+         }
+     }
+ }
+ 
++/// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
++/// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
++/// count, as `command` drops it.
++fn holds_fatal_error(error: &error::Error) -> bool {
++    let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
++        return error.is_fatal();
++    };
++    let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
++    inner
++        .downcast_ref::<error::Error>()
++        .is_some_and(holds_fatal_error)
++}
++
+ pub(crate) async fn invoke_shell_function(
+     function: functions::Registration,
+     mut context: ExecutionContext<'_, impl extensions::ShellExtensions>,
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 46e40f1df424411bdf466fa80f88662901f72bb2..52e7ff035449791796ea108b737a05b8cf8fda31 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -596,7 +596,6 @@ cases:
+       echo next2
+ 
+   - name: "compgen -W with an unset variable under set -u"
+-    known_failure: true # brush's compgen fails with status 1, and the script carries on
+     ignore_stderr: true
+     stdin: |
+       set -u
+@@ -604,14 +603,12 @@ cases:
+       echo next
+ 
+   - name: "compgen -W with ${x?} on an unset variable"
+-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the script carries on
+     ignore_stderr: true
+     stdin: |
+       compgen -W '${nope?boom}'; echo "rc=$?"
+       echo next
+ 
+   - name: "compgen -W with an unset variable under set -u, in a function"
+-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the function and script carry on
+     ignore_stderr: true
+     stdin: |
+       set -u
+@@ -620,7 +617,6 @@ cases:
+       echo next
+ 
+   - name: "compgen -W with an unset variable under set -u, before ||"
+-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and || handles it
+     ignore_stderr: true
+     stdin: |
+       set -u
+@@ -628,14 +624,12 @@ cases:
+       echo next
+ 
+   - name: "command compgen -W with ${x?} on an unset variable"
+-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the script carries on
+     ignore_stderr: true
+     stdin: |
+       command compgen -W '${nope?boom}'; echo "rc=$?"
+       echo next
+ 
+   - name: "compgen -W with an unset variable under set -u ends only its subshell"
+-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the subshell carries on
+     ignore_stderr: true
+     stdin: |
+       ( set -u; compgen -W '$nope'; echo in-sub ); echo "rc=$?"

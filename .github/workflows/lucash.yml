@@ -44,6 +44,9 @@ jobs:
         with:
           tool: just
 
+      - name: Fetch the crates.io sources of the copied crates
+        run: scripts/lucash/fetch-vendor-sources.sh
+
       - name: Guardrail scripts
         run: just guardrails
 
@@ -260,8 +263,15 @@ jobs:
           brew install bash
           echo "BASH_PATH=$(brew --prefix bash)/bin/bash" >> "${GITHUB_ENV}"
 
-      - name: Run the compat suite and print the score
+      - name: Run the compat suite with its markers
         run: just compat
+
+      - name: Measure four shells from real behavior, and run the compat gates
+        run: just compat-score
+
+      - name: Show the score
+        if: always()
+        run: cat target/compat/score.md >> "${GITHUB_STEP_SUMMARY}" || true
 
   # lucash-only pull requests skip ci.yaml, which is where these two checks
   # otherwise run. They stay here so a lucash change still gets the MSRV

@@ -202,7 +202,6 @@ cases:
       }
 
   - name: "Arithmetic for loop with nameref"
-    known_failure: true
     stdin: |
       target=0
       declare -n ref=target

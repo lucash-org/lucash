@@ -1,0 +1,54 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index bff3b4edc1fe602ca564b441af44843bb15a2475..f6425c6c73d7067090ab27c6d886504a37c7454f 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1770,7 +1770,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 } else {
+                     self.expand_parameter(&parameter, indirect, context).await?
+                 };
+-                Ok(Expansion::from(expansion.polymorphic_len().to_string()))
++                let length = if expansion.kind.counts_chars() && self.utf8_locale() {
++                    expansion
++                        .fields
++                        .iter()
++                        .flat_map(|field| &field.0)
++                        .map(|piece| piece.as_str().chars().count())
++                        .sum()
++                } else {
++                    expansion.polymorphic_len()
++                };
++                Ok(Expansion::from(length.to_string()))
+             }
+             brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
+                 parameter,
+@@ -2680,6 +2690,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         Ok(value.to_string())
+     }
+ 
++    /// Returns whether the locale of character types, which `LC_ALL`, `LC_CTYPE`, or `LANG`
++    /// gives, uses UTF-8.
++    fn utf8_locale(&self) -> bool {
++        ["LC_ALL", "LC_CTYPE", "LANG"]
++            .iter()
++            .find_map(|name| self.shell.env_str(name).filter(|value| !value.is_empty()))
++            .is_some_and(|value| {
++                let value = value.to_ascii_lowercase();
++                value.contains("utf-8") || value.contains("utf8")
++            })
++    }
++
+     fn pattern_to_first_char<F, I>(
+         s: String,
+         pattern: Option<&patterns::Pattern>,
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 4dac7d049d5c146a8d1e896716a59384cb177c5b..a050b8c6737b54aff53f5a2cb5ab5b4b7a36bc9e 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -885,7 +885,6 @@ cases:
+   - name: "String length counts characters, not bytes"
+     # brush counts UTF-8 bytes. Under the suite's default LC_ALL=C bash agrees, so
+     # the oracle needs a UTF-8 locale for the difference to show at all.
+-    known_failure: true
+     env:
+       LC_ALL: "C.UTF-8"
+     stdin: |

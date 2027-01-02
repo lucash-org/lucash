@@ -1,0 +1,56 @@
+diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
+index 688dcb2b12bffad72c5a74e5ca7e1b3f91d63c2f..5744e13d014b3e0c4780c5c698a6c9875096d779 100644
+--- a/brush-builtins/src/mapfile.rs
++++ b/brush-builtins/src/mapfile.rs
+@@ -39,8 +39,12 @@ pub(crate) struct MapFileCommand {
+     callback_group_size: i64,
+ 
+     /// Name of array to read into.
+-    #[arg(positional, default = "MAPFILE")]
++    #[arg(positional, default = "MAPFILE", stop_flags)]
+     array_var_name: String,
++
++    /// Words after the array name, which are ignored.
++    #[arg(positional)]
++    ignored: Vec<String>,
+ }
+ 
+ /// A count of at least `min`. Each occurrence is checked as it is parsed, so a
+@@ -79,6 +83,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         }
+         let origin = self.origin.last().copied();
+ 
++        if !env::valid_variable_name(&self.array_var_name) {
++            return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
++        }
++
+         if let Some((_, var)) = context.shell.env().get(&self.array_var_name) {
+             if var.value().is_associative_array() {
+                 writeln!(
+@@ -238,6 +246,7 @@ mod tests {
+             callback: None,
+             callback_group_size: 5000,
+             array_var_name: "MAPFILE".to_owned(),
++            ignored: vec![],
+         };
+ 
+         let lines = command.read_lines(file).await.unwrap();
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index 5121521e9c9b77e437d912ef6c39b531e53b0742..554d7324049fb0b79f6b35a012e007ea3b982787 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -287,14 +287,12 @@ cases:
+       mapfile -t -C cb -c 1 arr <<< $'a\nb'; declare -p arr
+ 
+   - name: "mapfile ignores words after the array name"
+-    known_failure: true # TODO(mapfile): an extra word is an error, and later options are parsed
+     ignore_stderr: true
+     stdin: |
+       mapfile -t arr extra <<< a; echo "rc=$?"
+       mapfile -t arr -n 1 <<< $'a\nb'; declare -p arr
+ 
+   - name: "mapfile into an invalid name fails"
+-    known_failure: true # TODO(mapfile): an invalid name is accepted
+     ignore_stderr: true
+     stdin: |
+       mapfile -t 1bad <<< a; echo "rc=$?"

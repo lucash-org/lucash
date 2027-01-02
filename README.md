@@ -227,14 +227,18 @@ Typed projects such as [Amber](https://github.com/amber-lang/Amber) and [Lash](h
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. Not all cases pass yet. [lucash.org](https://lucash.org/#compatibility) shows the score of the newest release. `just compat-score` estimates compatibility from known-failure and skip markers; `just compat` executes the cases against real Bash.
+The goal is that 95% of the bash test cases pass. Not all cases pass yet. `just compat-score` measures the score from real behavior: each case that is not skipped runs in real bash and in the shell, and the harness compares stdout, stderr, and the exit status. The measurement runs `lucash`, `lucash --posix-bash`, patched brush, and pristine upstream brush against the same pinned bash, on a frozen corpus of cases and on the current suite. A skipped case does not run, and it does not count as a pass. `just compat` runs the cases against real bash with their `known_failure` markers.
+
+[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet.
+
+Lucash ships a fix of bash behavior as a small compat patch on top of upstream brush. When upstream gets the same behavior, the weekly upstream sync retires the patch. [lucash/compat/README.md](lucash/compat/README.md) tells how the patch queue works.
 
 ## Build and test
 
 ```bash
 just setup                      # git hooks and cargo tools
 just check                      # the fast gate: format, lint, tests, guardrails
-just compat                     # the bash compatibility score
+just compat-score               # the bash compatibility score, from real behavior
 cargo run -p lucash             # the shell; it reads ~/.bashrc, then ~/.lucashrc
 cargo run -p lsc -- check-hosts # the type checker
 ```

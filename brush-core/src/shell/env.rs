@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use crate::env::{AssignmentOptions, EnvironmentScope};
+use crate::env::{self, AssignmentOptions, EnvironmentScope};
 use crate::variables::{ArrayLiteral, ShellValue, ShellValueLiteral, ShellValueUnsetType};
 use crate::{ShellVariable, arithmetic, error};
 
@@ -72,6 +72,16 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         value: ShellValueLiteral,
         options: AssignmentOptions,
     ) -> Result<(), error::Error> {
+        let lookup_policy = options.lookup_policy;
+        // A name reference is assigned through to the variable it refers to.
+        let resolution = self.env.resolve_nameref(name, lookup_policy)?;
+        let name = resolution.as_deref().unwrap_or(name);
+        if let Some((array, index)) = env::split_subscript(name) {
+            if subscript.is_some() {
+                return Err(error::ErrorKind::BadArraySubscript(name.to_owned()).into());
+            }
+            return self.assign_env_var(array, Some(index), value, options);
+        }
         let AssignmentOptions {
             append,
             lookup_policy,

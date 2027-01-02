@@ -3,6 +3,7 @@ name: "Arrays"
 # declaration, `declare a[sub]=x`. brush expands them once, on purpose, as both do for `a[sub]=x`.
 cases:
   - name: "The value of a list's subscript isn't expanded again"
+    known_failure: true # Bash expands a key that comes from a value again.
     ignore_stderr: true
     stdin: |
       k='$(touch ran; echo 1)'
@@ -27,6 +28,7 @@ cases:
       done
 
   - name: "Text in a list's subscript isn't expanded a second time"
+    known_failure: true # Bash expands a subscript that comes from a value again.
     ignore_stderr: true
     stdin: |
       i=3

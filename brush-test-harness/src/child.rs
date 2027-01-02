@@ -3,7 +3,8 @@
 use nix::libc::{self, c_int};
 use std::os::unix::process::CommandExt;
 
-/// Makes `cmd`'s child start a new session, holding only its stdin, stdout and stderr.
+/// Makes `cmd`'s child start a new session, holding only its stdin, stdout and stderr. If the
+/// child cannot start a new session, the spawn fails, and the shell does not run.
 ///
 /// The new session keeps bash from opening `/dev/tty` and getting tty-related signals. (std's own
 /// `setsid` is unstable, so this uses nix's.) The fds matter because other test threads open fds
@@ -17,7 +18,7 @@ pub(crate) fn isolate(cmd: &mut std::process::Command) {
     // take locks. It only makes syscalls.
     unsafe {
         cmd.pre_exec(move || {
-            let _ = nix::unistd::setsid();
+            nix::unistd::setsid()?;
             mark_fds_cloexec(fd_limit);
             Ok(())
         });

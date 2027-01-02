@@ -105,7 +105,7 @@ impl Signature<'_> {
             .collect()
     }
 
-    /// Returns the `local` command that binds each parameter to its argument,
+    /// Returns the `__lucash_local` command that binds each parameter to its argument,
     /// then the check of each argument, or empty text for a function without
     /// parameters. The checks also convert each argument to its type, and
     /// attach the type, so an expression reads the parameter with its type.
@@ -119,7 +119,11 @@ impl Signature<'_> {
             .zip(1..)
             .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
             .collect();
-        format!("{};{checks}", self.binding_command())
+        format!(
+            "{};{checks}",
+            self.binding_command()
+                .replacen("local ", "__lucash_local ", 1)
+        )
     }
 
     /// Returns the bash line that opens the function and binds each parameter

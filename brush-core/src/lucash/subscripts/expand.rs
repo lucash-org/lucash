@@ -13,6 +13,26 @@ pub(crate) async fn expand(
     text: &str,
     options: &expansion::ExpanderOptions,
 ) -> Result<String, error::Error> {
+    expand_with_key_errors(shell, params, text, options, true).await
+}
+
+/// As [`expand`], but an error in a key is not fatal: the arithmetic evaluator reports it and fails the expression alone.
+pub(crate) async fn expand_with_keys_nonfatal(
+    shell: &mut Shell<impl ShellExtensions>,
+    params: &ExecutionParameters,
+    text: &str,
+    options: &expansion::ExpanderOptions,
+) -> Result<String, error::Error> {
+    expand_with_key_errors(shell, params, text, options, false).await
+}
+
+async fn expand_with_key_errors(
+    shell: &mut Shell<impl ShellExtensions>,
+    params: &ExecutionParameters,
+    text: &str,
+    options: &expansion::ExpanderOptions,
+    fatal_keys: bool,
+) -> Result<String, error::Error> {
     let mut parser_options = shell.parser_options();
     parser_options.tilde_expansion_at_word_start = false;
     parser_options.tilde_expansion_after_colon = false;
@@ -29,7 +49,15 @@ pub(crate) async fn expand(
             continue;
         }
         let word = after(before(text, close), open + 1);
-        let key = expansion::basic_expand_word_with_options(shell, params, word, options).await?;
+        let key = expansion::basic_expand_word_with_options(shell, params, word, options)
+            .await
+            .map_err(|err| {
+                if fatal_keys || err.is_fatal() {
+                    err
+                } else {
+                    err.into_nonfatal()
+                }
+            })?;
         let at = expanded.len();
         expanded = expanded + "[" + &key;
         keys.push((at, expanded.len()));

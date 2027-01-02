@@ -1,0 +1,25 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 1bc3074e6c989a4ecb3b6d247ce4b698743c7d20..bff3b4edc1fe602ca564b441af44843bb15a2475 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2464,6 +2464,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             .await?;
+         if !indirect {
+             Ok(expansion)
++        } else if expansion.fields.is_empty() {
++            Ok(Expansion::undefined())
+         } else {
+             let parameter_str: String = self.fields_to_string(expansion);
+             let inner_parameter =
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 724ea6d651c84cdf7af1d01332492294d26a8ae9..4dac7d049d5c146a8d1e896716a59384cb177c5b 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -198,7 +198,6 @@ cases:
+     # empty array the indices are unset, so these forms behave like an unset value.
+     # (Non-empty arrays intentionally omitted: there bash reinterprets `!` as
+     # indirection, which is a separate behavior.)
+-    known_failure: true
+     stdin: |
+       empty=()
+       echo "[${!empty[@]+ALT}]"

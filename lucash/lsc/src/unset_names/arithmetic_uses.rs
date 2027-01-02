@@ -175,7 +175,7 @@ impl Walk<'_> {
     fn target(&mut self, target: &ArithmeticTarget, effect: Effect) {
         let (name, index) = match target {
             ArithmeticTarget::Variable(name) => (name, None),
-            ArithmeticTarget::ArrayElement(name, index) => (name, Some(index)),
+            ArithmeticTarget::ArrayElement(name, index, _) => (name, Some(index)),
         };
         let skip = self.seen.entry(name.clone()).or_default();
         let read = Read {

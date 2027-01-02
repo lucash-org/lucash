@@ -1,0 +1,187 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 7226153d5a9db89d9451c006807293162ed4fe45..e10c420a5fd6086013eae3cde2c7b14db9372945 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -1,5 +1,5 @@
+ use itertools::Itertools;
+-use std::{io::Write, sync::LazyLock};
++use std::{borrow::Cow, io::Write, sync::LazyLock};
+ 
+ use brush_core::{
+     ErrorKind, ExecutionResult, builtins,
+@@ -305,9 +305,20 @@ impl DeclareCommand {
+         let element = self.element_declaration(context, declaration, lookup, verb)?;
+         let declaration = element.as_ref().unwrap_or(declaration);
+ 
++        let parser_options = context.shell.parser_options();
++        let declaration = match declaration {
++            brush_core::CommandArg::String(word) => {
++                brush_parser::word::parse_scalar_assignment(word, &parser_options)
++                    .map_or(Cow::Borrowed(declaration), |assignment| {
++                        Cow::Owned(brush_core::CommandArg::Assignment(assignment))
++                    })
++            }
++            brush_core::CommandArg::Assignment(_) => Cow::Borrowed(declaration),
++        };
++
+         // Extract the variable name and the initial value being assigned (if any).
+         let (name, assigned_index, initial_value, name_is_array, append) =
+-            Self::declaration_to_name_and_value(declaration)?;
++            Self::declaration_to_name_and_value(&declaration)?;
+ 
+         // Special-case: `local -`
+         if name == "-" && matches!(verb, DeclareVerb::Local) {
+diff --git a/brush-shell/tests/cases/compat/builtins/command.yaml b/brush-shell/tests/cases/compat/builtins/command.yaml
+index 9900bf63d4ed175dc7e85c3fbdefdaf78268542b..29628609010fe57f1a53e9cb44d8c3828f02c779 100644
+--- a/brush-shell/tests/cases/compat/builtins/command.yaml
++++ b/brush-shell/tests/cases/compat/builtins/command.yaml
+@@ -110,7 +110,6 @@ cases:
+       command ls --help
+ 
+   - name: "command forwards expanded declaration assignments"
+-    known_failure: true # TODO: command builtin improvements required
+     stdin: |
+       value=world
+       command declare declared=$value
+@@ -118,7 +117,6 @@ cases:
+       declare -p declared exported
+ 
+   - name: "nested wrappers resolve ordinary and declaration targets"
+-    known_failure: true # TODO: command builtin improvements required
+     stdin: |
+       value=world
+       command builtin echo ordinary=$value
+@@ -158,7 +156,6 @@ cases:
+   # syntax that survives.
+   #
+   - name: "command does not preserve assignment splitting semantics"
+-    known_failure: true # TODO: command builtin improvements required
+     ignore_stderr: true
+     stdin: |
+       v="x y"
+@@ -166,7 +163,6 @@ cases:
+       declare -p b y
+ 
+   - name: "command forwards a value with no field separators intact"
+-    known_failure: true # TODO: command builtin improvements required
+     stdin: |
+       value=world
+       command declare declared=$value
+@@ -425,7 +421,6 @@ cases:
+       declare -p b c
+ 
+   - name: "command passes on declaration expansion only to the next word"
+-    known_failure: true # TODO(command): in POSIX mode, command doesn't expand c=$x as the declaration utility after it would
+     stdin: |
+       set -o posix
+       v="x y"
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 0161f54124ca4ad2bef2c78919ec7c01ee1fc289..05a90a987623908c9f6c794d6aec3a98582c5e21 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -724,20 +724,17 @@ cases:
+       declare -p -n 2>/dev/null | sort
+ 
+   - name: "Single-quoted scalar assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'x=hello'
+       echo "$x"
+ 
+   - name: "Single-quoted scalar with dollar sign preserved"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       Y=world
+       declare 'x=$Y'
+       echo "$x"
+ 
+   - name: "Double-quoted scalar assignment expands"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       Y=world
+       declare "x=$Y"
+@@ -800,7 +797,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Single-quoted array assignment without -a is scalar"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'arr=(1 2 3)'
+       declare -p arr
+@@ -824,13 +820,11 @@ cases:
+       f
+ 
+   - name: "Single-quoted indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'arr[0]=hello'
+       declare -p arr
+ 
+   - name: "Quoted array assignment does not execute value as shell code"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       payload='(x); printf "INJECTED\n"; #'
+       declare -a "arr=$payload"
+@@ -896,7 +890,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Quoted local declaration does not inherit global array type"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       arr=(global)
+       f() {
+@@ -907,7 +900,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Single-quoted nonzero indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'arr[5]=hello'
+       declare -p arr
+@@ -977,7 +969,6 @@ cases:
+       declare -p map
+ 
+   - name: "Single-quoted append assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'text=one'
+       declare 'text+=two' 2>/dev/null
+@@ -985,7 +976,6 @@ cases:
+       declare -p text
+ 
+   - name: "Single-quoted array-like scalar assignment with +a"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare +a 'arr=(1 2)'
+       echo "status: $?"
+@@ -1036,7 +1026,6 @@ cases:
+       f
+ 
+   - name: "Function shadowing declare is reached through command"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare() { echo "shadow declare: [$*]"; }
+       command declare cx=1
+@@ -1118,14 +1107,12 @@ cases:
+   # like a subscript.
+   #
+   - name: "Assignment value ending in a bracket is not a subscripted name"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       v='[a]'
+       declare "x=$v"
+       declare -p x
+ 
+   - name: "Assignment value containing brackets is preserved"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'a[1]=v[2]'
+       declare -p a
+@@ -1414,7 +1401,6 @@ cases:
+       f() { local 1x=2 2>&1 | strip; }; f
+ 
+   - name: "Quoted declaration with = in its subscript"
+-    known_failure: true # TODO(declare): a quoted declaration whose subscript contains `=` isn't assigned
+     ignore_stderr: true
+     stdin: |
+       declare -A m

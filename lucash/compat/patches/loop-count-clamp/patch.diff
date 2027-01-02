@@ -1,0 +1,232 @@
+diff --git a/brush-builtins/src/break_.rs b/brush-builtins/src/break_.rs
+index d6d65479bcc418fbd6f3778de94ca7cce9f0b594..0e3ab42178d2f81b4280d03adfd0cc5c112a374d 100644
+--- a/brush-builtins/src/break_.rs
++++ b/brush-builtins/src/break_.rs
+@@ -33,9 +33,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+ 
+         let mut result = ExecutionResult::success();
+ 
++        let count = usize::from(self.which_loop.unsigned_abs());
+         result.next_control_flow = ExecutionControlFlow::BreakLoop {
+-            #[expect(clippy::cast_sign_loss)]
+-            levels: (self.which_loop - 1) as usize,
++            levels: count
++                .min(context.shell.call_stack().loop_depth())
++                .saturating_sub(1),
+         };
+ 
+         Ok(result)
+diff --git a/brush-builtins/src/continue_.rs b/brush-builtins/src/continue_.rs
+index 94d9ac8939c8ae8ad96ac272c6d0ade097fd3864..213ee3b5a8c8bab22e9488330bfc12e6f4929612 100644
+--- a/brush-builtins/src/continue_.rs
++++ b/brush-builtins/src/continue_.rs
+@@ -33,9 +33,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand
+ 
+         let mut result = ExecutionResult::success();
+ 
++        let count = usize::from(self.which_loop.unsigned_abs());
+         result.next_control_flow = ExecutionControlFlow::ContinueLoop {
+-            #[expect(clippy::cast_sign_loss)]
+-            levels: (self.which_loop - 1) as usize,
++            levels: count
++                .min(context.shell.call_stack().loop_depth())
++                .saturating_sub(1),
+         };
+ 
+         Ok(result)
+diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
+index 84e191e9491ce019121c9b04d80e9da8ce093edb..c93cd3c28c9c419b277da021b88565a0574c7152 100644
+--- a/brush-core/Cargo.toml
++++ b/brush-core/Cargo.toml
+@@ -90,5 +90,6 @@ uuid = { version = "1", features = ["js"] }
+ [dev-dependencies]
+ anyhow = "1.0.102"
+ pretty_assertions = { version = "1.4.1", features = ["unstable"] }
++serde_json = "1.0.149"
+ tempfile = "3.27.0"
+ tokio = { version = "1.52.3", features = ["time"] }
+diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
+index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..571539efdc5ab60439fe3876759e1690c20ec076 100644
+--- a/brush-core/src/callstack.rs
++++ b/brush-core/src/callstack.rs
+@@ -289,6 +289,8 @@ pub struct CallStack {
+     script_source_depth: usize,
+     active_trap_signals: HashSet<traps::TrapSignal>,
+     trap_delivery_suppress_count: usize,
++    #[cfg_attr(feature = "serde", serde(default))]
++    loop_depth: usize,
+ }
+ 
+ impl CallStack {
+@@ -385,6 +387,16 @@ impl CallStack {
+         Self::default()
+     }
+ 
++    /// Returns how many loops enclose the command that runs now: the most that a
++    /// `break` or `continue` can leave.
++    pub const fn loop_depth(&self) -> usize {
++        self.loop_depth
++    }
++
++    pub(crate) const fn set_loop_depth(&mut self, loops: usize) {
++        self.loop_depth = loops;
++    }
++
+     /// Removes the top from from the stack. If the stack is empty, does nothing and
+     /// returns `None`; otherwise, returns the removed call frame.
+     pub fn pop(&mut self) -> Option<Frame> {
+@@ -669,6 +681,13 @@ mod tests {
+     use crate::SourceInfo;
+     use pretty_assertions::assert_matches;
+ 
++    #[cfg(feature = "serde")]
++    #[test]
++    fn call_stack_without_loop_depth_loads() {
++        let saved = serde_json::to_value(CallStack::new()).unwrap();
++        let stack: CallStack = serde_json::from_value(saved).unwrap();
++        assert_eq!(stack.loop_depth, 0);
++    }
+     #[test]
+     fn test_call_stack_new() {
+         let stack = CallStack::new();
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 2678a427b89b04f02dd010dfd554534edc7ef93f..d5256a4c72fe1eeef00a5edf7af7ee316e3416bb 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -854,6 +854,7 @@ impl Execute for ast::ForClauseCommand {
+             shell.current_shell_args().to_vec()
+         };
+ 
++        let mut shell = shell.enter_loop();
+         for value in expanded_values {
+             if shell.options().print_commands_and_arguments {
+                 if let Some(unexpanded_values) = &self.values {
+@@ -890,7 +891,7 @@ impl Execute for ast::ForClauseCommand {
+                 )?;
+             }
+ 
+-            result = self.body.list.execute(shell, params).await?;
++            result = self.body.list.execute(&mut shell, params).await?;
+             if result.is_return_or_exit() {
+                 break;
+             }
+@@ -1049,8 +1050,11 @@ impl Execute for (WhileOrUntil, &ast::WhileOrUntilClauseCommand) {
+         let mut condition_params = params.clone();
+         condition_params.suppress_errexit = true;
+ 
++        let mut shell = shell.enter_loop();
+         loop {
+-            let condition_result = test_condition.execute(shell, &condition_params).await?;
++            let condition_result = test_condition
++                .execute(&mut shell, &condition_params)
++                .await?;
+ 
+             // Update status for condition
+             shell.set_last_exit_status(condition_result.exit_code.into());
+@@ -1068,7 +1072,7 @@ impl Execute for (WhileOrUntil, &ast::WhileOrUntilClauseCommand) {
+                 break;
+             }
+ 
+-            result = body.list.execute(shell, params).await?;
++            result = body.list.execute(&mut shell, params).await?;
+             if result.is_return_or_exit() {
+                 break;
+             }
+@@ -1119,15 +1123,18 @@ impl Execute for ast::ArithmeticForClauseCommand {
+             initializer.eval(shell, params, true).await?;
+         }
+ 
++        let mut shell = shell.enter_loop();
+         loop {
+             if let Some(condition) = &self.condition {
+                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
+-                if !condition.value.is_empty() && condition.eval(shell, params, true).await? == 0 {
++                if !condition.value.is_empty()
++                    && condition.eval(&mut shell, params, true).await? == 0
++                {
+                     break;
+                 }
+             }
+ 
+-            result = self.body.list.execute(shell, params).await?;
++            result = self.body.list.execute(&mut shell, params).await?;
+             if result.is_return_or_exit() {
+                 break;
+             }
+@@ -1141,7 +1148,7 @@ impl Execute for ast::ArithmeticForClauseCommand {
+             }
+ 
+             if let Some(updater) = &self.updater {
+-                updater.eval(shell, params, true).await?;
++                updater.eval(&mut shell, params, true).await?;
+             }
+         }
+ 
+diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
+index 1eb1a50a91ccfb87da6ddda3499b1aeed3801730..59678ae5142bc9b78711858b8cdfeb26e6076e22 100644
+--- a/brush-core/src/shell/callstack.rs
++++ b/brush-core/src/shell/callstack.rs
+@@ -132,6 +132,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         ShellGuard::new(self, Leave::Scope { scopes, scope })
+     }
+ 
++    /// Enters the body of a loop on the shell, until the returned guard is dropped.
++    pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
++        let loops = self.call_stack.loop_depth();
++        self.call_stack.set_loop_depth(loops + 1);
++        ShellGuard::new(self, Leave::Loop { loops })
++    }
++
+     /// Blocks the delivery of traps until the returned guard is dropped. Blocks nest: traps
+     /// are delivered again only once every block is dropped.
+     pub(crate) const fn block_trap_delivery(&mut self) -> ShellGuard<'_, SE> {
+@@ -185,7 +192,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
+ }
+ 
+ /// Guards something entered on a shell -- a function call, a script, a trap handler, a
+-/// variable scope, or a block on trap delivery -- and leaves it when dropped: when
++/// variable scope, a block on trap delivery, or a loop -- and leaves it when dropped: when
+ /// whatever runs in it returns, fails, or is cancelled (its future dropped, as when the
+ /// user hits Ctrl-C during completion).
+ ///
+@@ -215,6 +222,9 @@ enum Leave {
+         scope: env::EnvironmentScope,
+     },
+     TrapBlock,
++    Loop {
++        loops: usize,
++    },
+ }
+ 
+ impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
+@@ -309,6 +319,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+                 self.shell.call_stack.release_trap_delivery_block();
+                 blocked
+             }
++            Leave::Loop { loops } => {
++                self.shell.call_stack.set_loop_depth(loops);
++                true
++            }
+         };
+ 
+         if !left {
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+index 4e50825e5efc0da0e7c693e939426fd7aaa6eab6..57af22fca01335fa522625788bb4b7fab5252690 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+@@ -194,7 +194,6 @@ cases:
+       done
+ 
+   - name: "Continue in nested for loop with too large N"
+-    known_failure: true
+     stdin: |
+       for f in a b c; do
+         for g in 1 2 3; do
+@@ -314,7 +313,6 @@ cases:
+       for i in 1; do cat <(break; echo "not read"); echo "after process substitution"; done
+ 
+   - name: "break and continue past the outermost loop"
+-    known_failure: true # TODO(loops): a count past the outermost loop doesn't stop there
+     stdin: |
+       for i in 1 2; do for j in a b; do break 5; done; echo "not reached"; done
+       echo "after break: $?"

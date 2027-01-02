@@ -1,0 +1,18 @@
+name: "Compat patch interrupt-line-at-prompt"
+cases:
+  - name: "SIGINT ends a line at the prompt and starts a fresh one"
+    pty: true
+    ignore_stdout: true
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      echo before; sleep 5; echo after
+      #send:Enter
+      #expect:before
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D

@@ -15,7 +15,14 @@ use super::{
 use crate::{calls::Found, strict::assigned_name, strict_reads::is_environment_name};
 
 /// The commands that declare the names of their arguments.
-const DECLARATIONS: [&str; 5] = ["local", "declare", "typeset", "readonly", "export"];
+const DECLARATIONS: [&str; 6] = [
+    "local",
+    "__lucash_local",
+    "declare",
+    "typeset",
+    "readonly",
+    "export",
+];
 
 /// The flags that make a declaration command print or find names, not
 /// declare them: `-p` prints, and `-f` and `-F` name functions.

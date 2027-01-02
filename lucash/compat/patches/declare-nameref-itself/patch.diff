@@ -1,0 +1,193 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index c067a94b630e49280a45b1064e9a76f40b14549b..98951d34a2bec991e3489b50d5195c25a2943eab 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -380,7 +380,9 @@ impl DeclareCommand {
+         let lookup = self.declaration_lookup_policy(create_var_local, assigned_index.is_some());
+ 
+         // Make sure it's a valid name, and find the variable it names.
+-        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
++        let Some(name) =
++            self.declared_name(context, name, initial_value.as_ref(), lookup)?
++        else {
+             return Ok(false);
+         };
+ 
+@@ -388,7 +390,7 @@ impl DeclareCommand {
+             && context
+                 .shell
+                 .env()
+-                .get_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
++                .get_unresolved_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
+                 .is_some_and(ShellVariable::is_readonly)
+         {
+             let command = &context.command_name;
+@@ -399,16 +401,17 @@ impl DeclareCommand {
+             crate::export::trace_assignment(context, &name, value, append).await;
+         }
+ 
+-        // `-g` names the global, but an element operand still finds a local of the same name.
+-        let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
+-        {
+-            EnvironmentLookup::OnlyInGlobal
++        let attribute_lookup = if self.locals_inherit_from_prev_scope && create_var_local {
++            EnvironmentLookup::Anywhere
+         } else {
+             lookup
+         };
+ 
+         let mut assigned_index = match assigned_index {
+-            Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
++            Some(index) => Some(
++                self.subscript(context, &name, &index, attribute_lookup)
++                    .await?,
++            ),
+             None => None,
+         };
+ 
+@@ -419,7 +422,7 @@ impl DeclareCommand {
+             && (assigned_index.is_none() || arrays)
+             && text.starts_with('(')
+             && text.ends_with(')')
+-            && self.takes_compound_value(context, &name, lookup, verb)
++            && self.takes_compound_value(context, &name, attribute_lookup, verb)
+         {
+             let Some(literal) = context
+                 .shell
+@@ -437,14 +440,12 @@ impl DeclareCommand {
+             assigned_index = None;
+         }
+ 
+-        // The keys of a compound value for an indexed array are arithmetic.
++        // The keys of a compound value for an indexed array are arithmetic. A readonly array
++        // refuses the value without an evaluation.
+         if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
+-            && !self.associative_target(context, &name, lookup)
+-            && !context
+-                .shell
+-                .env()
+-                .get_using_policy(&name, lookup)
+-                .is_some_and(|var| var.is_readonly())
++            && !self.associative_target(context, &name, attribute_lookup)
++            && !(self.existing(context.shell.env(), &name, attribute_lookup))
++                .is_some_and(ShellVariable::is_readonly)
+         {
+             context
+                 .shell
+@@ -454,7 +455,7 @@ impl DeclareCommand {
+ 
+         // A variable with the integer attribute takes the arithmetic value of each value. A
+         // readonly one refuses the value without an evaluation.
+-        let existing = context.shell.env().get_using_policy(&name, lookup);
++        let existing = self.existing(context.shell.env(), &name, attribute_lookup);
+         let integer = change(&self.make_integer)
+             .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
+         if let Some(value) = &mut initial_value
+@@ -473,7 +474,7 @@ impl DeclareCommand {
+         // inherited value. With no same-name variable anywhere, fall through
+         // to ordinary creation.
+         let inherited = if self.locals_inherit_from_prev_scope && create_var_local {
+-            context.shell.env_var(&name).cloned()
++            inherited(context.shell.env(), &name)
+         } else {
+             None
+         };
+@@ -625,10 +626,7 @@ impl DeclareCommand {
+         {
+             return Ok(());
+         }
+-        let inherited = env
+-            .get_using_policy(name, EnvironmentLookup::Anywhere)
+-            .filter(|_| self.locals_inherit_from_prev_scope)
+-            .cloned();
++        let inherited = inherited(env, name).filter(|_| self.locals_inherit_from_prev_scope);
+         let var = inherited
+             .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
+         context
+@@ -789,6 +787,22 @@ impl DeclareCommand {
+         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+     }
+ 
++    /// Returns the variable that a declaration of `name` finds with `lookup`: the name
++    /// reference itself when the declaration changes the name reference attribute, and else
++    /// the variable that a name reference refers to.
++    fn existing<'a>(
++        &self,
++        environment: &'a env::ShellEnvironment,
++        name: &str,
++        lookup: EnvironmentLookup,
++    ) -> Option<&'a ShellVariable> {
++        if change(&self.make_nameref).is_some() || self.locals_inherit_from_prev_scope {
++            environment.get_unresolved_using_policy(name, lookup)
++        } else {
++            environment.get_using_policy(name, lookup)
++        }
++    }
++
+     /// Whether the variable that a declaration of `name` assigns is or becomes an
+     /// associative array.
+     fn associative_target(
+@@ -798,10 +812,8 @@ impl DeclareCommand {
+         lookup: EnvironmentLookup,
+     ) -> bool {
+         change(&self.make_associative_array) == Some(true)
+-            || context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
++            || self
++                .existing(context.shell.env(), name, lookup)
+                 .is_some_and(|var| var.value().is_associative_array())
+     }
+ 
+@@ -820,10 +832,8 @@ impl DeclareCommand {
+             return true;
+         }
+         !matches!(verb, DeclareVerb::Readonly)
+-            && context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
++            && self
++                .existing(context.shell.env(), name, lookup)
+                 .is_some_and(|var| var.value().is_array())
+     }
+ 
+@@ -835,7 +845,7 @@ impl DeclareCommand {
+         name: &str,
+         lookup: EnvironmentLookup,
+     ) -> Result<bool, brush_core::Error> {
+-        let Some(var) = context.shell.env().get_using_policy(name, lookup) else {
++        let Some(var) = self.existing(context.shell.env(), name, lookup) else {
+             return Ok(false);
+         };
+         let indexed = matches!(
+@@ -1247,3 +1257,13 @@ fn report_operand_error(
+     }
+     Ok(false)
+ }
++
++/// Returns the variable that `local -I` inherits for `name`: the nearest one itself, and not a
++/// variable that it refers to, without the name reference attribute, as in bash.
++fn inherited(environment: &env::ShellEnvironment, name: &str) -> Option<ShellVariable> {
++    let mut var = environment
++        .get_unresolved_using_policy(name, EnvironmentLookup::Anywhere)?
++        .clone();
++    var.unset_treat_as_nameref();
++    Some(var)
++}
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index a67f02391b4341871f82366b28ef88f13d782dde..2910af0849b5ae3026a1c7e3af77082f696ea2f1 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -286,9 +286,7 @@ impl ExportCommand {
+                 .shell
+                 .env()
+                 .get(name)
+-                .is_some_and(|(_, var)| {
+-                    var.value().is_associative_array() || var.is_readonly()
+-                })
++                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
+         {
+             context
+                 .shell

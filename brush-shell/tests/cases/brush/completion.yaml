@@ -18,19 +18,24 @@ cases:
     expected_stdout: "PIDk\n"
 
   - name: "compgen -f with a nested command substitution before a slash"
-    # Deliberately unlike bash, which performs a substitution nested in the directory part of the
-    # word. Brush performs none in the word to complete.
+    # Command substitution forks a subshell, which WASI doesn't support.
+    incompatible_platforms: ["wasi"]
+    # Like bash, which performs a substitution nested in the directory part of the word, and
+    # returns each candidate with that part as typed.
     test_files:
       - path: "0/file"
         contents: ""
       - path: "v/file"
         contents: ""
     stdin: |
-      a=(v) p='$(echo v; echo 0 >>ran)'
-
-      for word in '$(( $(echo 0 >>ran) ))/f' '${a[$(echo 0 >>ran)]}/f' '${p@P}/f'; do
+      x= q=v a=(v) p='$(echo v; echo 0 >>ran)'
+      declare -A m=([v]=v)
+      for word in '$(( $(echo 0 >>ran) ))/f' '${a[$(echo 0 >>ran)]}/f' '${p@P}/f' \
+          '${x:-$(echo v; echo 0 >>ran)}/f' '${q#$(echo 0 >>ran)}/f' \
+          '${q/$(echo 0 >>ran)/v}/f' '${m[$(echo v; echo 0 >>ran)]}/f'; do
+        rm -f ran
         compgen -f -- "$word" >/dev/null
         [[ -e ran ]] && echo "$word: ran a command"
       done
       compgen -f -- '$((0))/f'
-    expected_stdout: "0/file\n"
+    expected_stdout: "$(( $(echo 0 >>ran) ))/f: ran a command\n${a[$(echo 0 >>ran)]}/f: ran a command\n${p@P}/f: ran a command\n${x:-$(echo v; echo 0 >>ran)}/f: ran a command\n${q#$(echo 0 >>ran)}/f: ran a command\n${q/$(echo 0 >>ran)/v}/f: ran a command\n${m[$(echo v; echo 0 >>ran)]}/f: ran a command\n$((0))/file\n"

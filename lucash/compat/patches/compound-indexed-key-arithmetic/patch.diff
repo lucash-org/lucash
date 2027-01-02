@@ -1,0 +1,162 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 57b3ebefa55c9e21520f6545359715c9264fcc62..fca7cab3123c8452ebf75ff870f1676b840a4b88 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -374,6 +374,21 @@ impl DeclareCommand {
+             initial_value = Some(ShellValueLiteral::Array(literal));
+         }
+ 
++        // The keys of a compound value for an indexed array are arithmetic.
++        if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
++            && !self.associative_target(context, &name, lookup)
++            && !context
++                .shell
++                .env()
++                .get_using_policy(&name, lookup)
++                .is_some_and(|var| var.is_readonly())
++        {
++            context
++                .shell
++                .expand_indexed_keys(&context.params, literal)
++                .await?;
++        }
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -650,25 +665,29 @@ impl DeclareCommand {
+             .shell
+             .basic_expand_string(&context.params, index)
+             .await?;
+-        let associative = change(&self.make_associative_array) == Some(true)
+-            || context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
+-                .is_some_and(|var| {
+-                    matches!(
+-                        var.value(),
+-                        ShellValue::AssociativeArray(_)
+-                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
+-                    )
+-                });
+-        if associative {
++        if self.associative_target(context, name, lookup) {
+             return Ok(expanded);
+         }
+         let expression = brush_parser::arithmetic::parse(&expanded)?;
+         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+     }
+ 
++    /// Whether the variable that a declaration of `name` assigns is or becomes an
++    /// associative array.
++    fn associative_target(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        lookup: EnvironmentLookup,
++    ) -> bool {
++        change(&self.make_associative_array) == Some(true)
++            || context
++                .shell
++                .env()
++                .get_using_policy(name, lookup)
++                .is_some_and(|var| var.value().is_associative_array())
++    }
++
+     /// Whether a declaration of `name` takes a value in parentheses as a compound value:
+     /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
+     fn takes_compound_value(
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index 8a8bb09063aee0a75daad112b1320f5e4fe94d86..453824239afa8cf87f1fd5ca8e0028a63dc226e8 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -236,7 +236,7 @@ impl ExportCommand {
+             return Self::element(context, (written, name), &value, append).await;
+         }
+         // With `-a`, a value in parentheses is a compound value.
+-        let value = match value {
++        let mut value = match value {
+             variables::ShellValueLiteral::Scalar(text)
+                 if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
+             {
+@@ -256,6 +256,20 @@ impl ExportCommand {
+             }
+             value => value,
+         };
++        if let variables::ShellValueLiteral::Array(literal) = &mut value
++            && !context
++                .shell
++                .env()
++                .get(name)
++                .is_some_and(|(_, var)| {
++                    var.value().is_associative_array() || var.is_readonly()
++                })
++        {
++            context
++                .shell
++                .expand_indexed_keys(&context.params, literal)
++                .await?;
++        }
+         if context.shell.env_var(name).is_none() {
+             let var = variables::ShellVariable::new(variables::ShellValue::Unset(
+                 variables::ShellValueUnsetType::Untyped,
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 64701687df19bb84802cc22bd6178554d2fc0679..73a6c2adf0d1215b184937776103262ba1800990 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1617,7 +1617,7 @@ async fn apply_assignment(
+     };
+ 
+     // Expand the values.
+-    let new_value = match &assignment.value {
++    let mut new_value = match &assignment.value {
+         ast::AssignmentValue::Scalar(unexpanded_value) => {
+             let value =
+                 expansion::basic_expand_assignment_word(shell, params, unexpanded_value).await?;
+@@ -1658,6 +1658,15 @@ async fn apply_assignment(
+         }
+     };
+ 
++    if let ShellValueLiteral::Array(literal) = &mut new_value
++        && !shell
++            .env()
++            .get(variable_name.as_str())
++            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
++    {
++        shell.expand_indexed_keys(params, literal).await?;
++    }
++
+     if shell.options().print_commands_and_arguments {
+         let op = if assignment.append { "+=" } else { "=" };
+         shell
+diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
+index 57d38e3ffe3870e0194854b9a9766be3b57774ae..d7467f491db9022d3025dd3270ac102bbbced1e7 100644
+--- a/brush-core/src/shell/expansion.rs
++++ b/brush-core/src/shell/expansion.rs
+@@ -50,6 +50,25 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
+     }
+ 
++    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
++    /// an indexed array.
++    ///
++    /// # Arguments
++    ///
++    /// * `params` - The execution parameters to use during expansion.
++    /// * `literal` - The array literal whose keys are expanded.
++    pub async fn expand_indexed_keys(
++        &mut self,
++        params: &ExecutionParameters,
++        literal: &mut ArrayLiteral,
++    ) -> Result<(), error::Error> {
++        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
++            let options = expansion::ExpanderOptions::default();
++            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
++        }
++        Ok(())
++    }
++
+     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
+     /// expands its elements as a compound assignment does. Returns `None` if the text is
+     /// not a well-formed compound value.

@@ -1,0 +1,131 @@
+diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
+index bf094c8a5c47758b7d36cc7aafc327b3e777f6dc..f920008a12d58a0ba3f379a87d68e031ed70f243 100644
+--- a/brush-builtins/src/trap.rs
++++ b/brush-builtins/src/trap.rs
+@@ -16,6 +16,10 @@ pub(crate) struct TrapCommand {
+     #[arg(short = 'p')]
+     print_trap_commands: bool,
+ 
++    /// Print the action of each given signal alone.
++    #[arg(short = 'P')]
++    print_actions: bool,
++
+     #[arg(positional, double_dash = "automatic")]
+     args: Vec<String>,
+ }
+@@ -30,13 +34,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+         mut context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<ExecutionResult, Self::Error> {
+         if self.list_signals {
+-            brush_core::traps::format_signals(context.stdout(), TrapSignal::iterator())
+-                .map(|()| ExecutionResult::success())
++            Self::list_signals(context.stdout()).map(|()| ExecutionResult::success())
++        } else if self.print_actions {
++            self.display_actions(&context)
+         } else if self.print_trap_commands || self.args.is_empty() {
+             if !self.args.is_empty() {
+-                for signal_type in &self.args {
+-                    Self::display_handlers_for(&context, signal_type.parse()?)?;
+-                }
++                return Self::for_each_signal(&context, &self.args, |signal| {
++                    Self::display_handlers_for(&context, signal)
++                });
+             } else {
+                 Self::display_all_handlers(&context)?;
+             }
+@@ -75,6 +80,70 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+ }
+ 
+ impl TrapCommand {
++    /// Lists the signals in a table of five columns, as `number) name`.
++    fn list_signals(mut output: impl Write) -> Result<(), brush_core::Error> {
++        let mut signals: Vec<(i32, TrapSignal)> = TrapSignal::iterator()
++            .filter_map(|signal| Some((i32::try_from(signal).ok()?, signal)))
++            .filter(|(number, _)| *number > 0)
++            .collect();
++        signals.sort_by_key(|(number, _)| *number);
++
++        for (index, (number, signal)) in signals.iter().enumerate() {
++            let separator = if (index + 1).is_multiple_of(5) {
++                '\n'
++            } else {
++                '\t'
++            };
++            write!(output, "{number:>2}) {signal}{separator}")?;
++        }
++        if !signals.len().is_multiple_of(5) {
++            writeln!(output)?;
++        }
++        Ok(())
++    }
++
++    /// Prints the action of each signal in the arguments that has a handler.
++    fn display_actions(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        if self.args.is_empty() {
++            writeln!(
++                context.stderr(),
++                "{}: -P requires at least one signal name",
++                context.command_name
++            )?;
++            return Ok(ExecutionResult::new(2));
++        }
++
++        Self::for_each_signal(context, &self.args, |signal| {
++            if let Some(handler) = context.shell.traps().get_handler(signal) {
++                writeln!(context.stdout(), "{}", handler.command)?;
++            }
++            Ok(())
++        })
++    }
++
++    /// Calls `act` for each signal of `names`. An invalid name is reported and fails the
++    /// command, but the valid names around it still count, as in bash.
++    fn for_each_signal(
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        names: &[String],
++        mut act: impl FnMut(TrapSignal) -> Result<(), brush_core::Error>,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        let mut result = ExecutionResult::success();
++        for name in names {
++            match name.parse() {
++                Ok(signal) => act(signal)?,
++                Err(e) => {
++                    writeln!(context.stderr(), "{}: {e}", context.command_name)?;
++                    result = ExecutionResult::general_error();
++                }
++            }
++        }
++        Ok(result)
++    }
++
+     fn display_all_handlers(
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+     ) -> Result<(), brush_core::Error> {
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 1a3c0b13c481183cd94ede3e202cb6d9474b4853..52c9d323566a4420b55dacfe7ca14bfaf72866d0 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -733,7 +733,6 @@ cases:
+       trap -p USR1 USR2
+ 
+   - name: "trap -p - goes on after an invalid signal"
+-    known_failure: true # TODO(trap): it stops at the invalid signal
+     ignore_stderr: true
+     stdin: |
+       trap 'echo x' USR1
+@@ -1019,12 +1018,10 @@ cases:
+       echo "done"
+ 
+   - name: "trap -l lists the signals in columns"
+-    known_failure: true # TODO(trap): one signal a line, starting with EXIT, not bash's table
+     stdin: |
+       trap -l | head -n 1
+ 
+   - name: "trap -P prints the action alone"
+-    known_failure: true # TODO(trap): -P is an unknown flag
+     min_oracle_version: "5.3"
+     stdin: |
+       trap 'echo x' USR1

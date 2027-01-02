@@ -1,0 +1,42 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 7ec157a57292da79137258413d721a977c7375f0..222f3bb3667c6d6ba3ed54a79dc941be545bd039 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2560,12 +2560,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+     {
+         if let Some(pattern) = pattern {
+             if !pattern.is_empty() {
+-                let regex = pattern.to_regex(false, false)?;
+-                let result = regex
+-                    .replace_all(s.as_ref(), |caps: &fancy_regex::Captures<'_, str>| {
+-                        transform(&caps[0])
+-                    });
+-                Ok(result.into_owned())
++                let regex = pattern.to_regex(true, true)?;
++                let mut result = String::with_capacity(s.len());
++                let mut text = String::with_capacity(4);
++                for c in s.chars() {
++                    text.clear();
++                    text.push(c);
++                    if regex.is_match(&text)? {
++                        result.push_str(&transform(&text));
++                    } else {
++                        result.push(c);
++                    }
++                }
++                Ok(result)
+             } else {
+                 Ok(transform(s))
+             }
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index ed78b164e8bed9928d42fdeafb82d6a6d13373c8..b6df4cb508d1e0162d721c8b04ec9fc941c0585a 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -515,7 +515,6 @@ cases:
+       echo "\${arr[*],,}: ${arr[*],,}"
+ 
+   - name: "Case modification with a pattern longer than one character"
+-    known_failure: true # the pattern is tried on each character by itself, so one needing two characters matches nothing; brush matches it against longer runs
+     stdin: |
+       lower="foobar"
+       upper="FOOBAR"

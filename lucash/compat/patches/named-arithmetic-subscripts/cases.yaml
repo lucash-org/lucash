@@ -1,0 +1,11 @@
+name: "Compat patch named-arithmetic-subscripts"
+cases:
+  - name: "Associative array keys in arithmetic"
+    stdin: |
+      declare -A m=([a-b]=5 ["a - b"]=7 [x]=1)
+      echo $(( m[a-b] )) $(( m[a - b] )) $(( m[ x ] ))
+  - name: "An assignment expands the subscript of an indexed array one time"
+    stdin: |
+      declare -A t=([red]=4)
+      name=red
+      echo $(( t[red] )) $(( t[$name] )) $(( t["$name"] ))

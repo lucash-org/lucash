@@ -80,6 +80,15 @@ impl TestCaseResult {
             self.write_expectation_details(&mut writer, &self.comparison.expectation)?;
         }
 
+        let oracle_timed_out = self.comparison.oracle.as_ref().is_some_and(|o| o.timed_out);
+        if self.comparison.timed_out || oracle_timed_out {
+            writeln!(
+                writer,
+                "    {}",
+                "a run reached its time limit".bright_red()
+            )?;
+        }
+
         if !self.success {
             writeln!(writer, "    {}", "FAILED.".bright_red())?;
         }
@@ -437,6 +446,7 @@ pub fn report_results(results: Vec<TestCaseSetResults>, options: &TestOptions) -
         OutputFormat::Pretty => report_results_pretty(results, options),
         OutputFormat::Junit => report_results_junit(results, options),
         OutputFormat::Terse => Ok(()),
+        OutputFormat::Outcomes => Ok(crate::lucash::write_outcomes(&results, std::io::stdout())?),
     }
 }
 
@@ -511,6 +521,7 @@ mod tests {
                 oracle: Some(oracle),
                 expectation: ExpectationComparison::not_specified(),
                 duration: std::time::Duration::default(),
+                timed_out: false,
             },
         };
 

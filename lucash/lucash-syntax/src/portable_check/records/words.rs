@@ -92,7 +92,10 @@ impl Checker<'_> {
             | ParameterExpr::UppercasePattern { .. }
             | ParameterExpr::LowercaseFirstChar { .. }
             | ParameterExpr::LowercasePattern { .. }
+            | ParameterExpr::ToggleCaseFirstChar { .. }
+            | ParameterExpr::ToggleCasePattern { .. }
             | ParameterExpr::ReplaceSubstring { .. }
+            | ParameterExpr::FunctionSubstitution { .. }
             | ParameterExpr::MemberKeys { .. }
             | ParameterExpr::VariableNames { .. } => false,
         }

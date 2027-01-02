@@ -1,0 +1,173 @@
+diff --git a/brush-parser/src/parser/peg.rs b/brush-parser/src/parser/peg.rs
+index 3597be5bf84dccf149503c6d2b335fb575bd4ab4..96c6b1f9a1e9468d9cfef1e5b28b9730f90deb17 100644
+--- a/brush-parser/src/parser/peg.rs
++++ b/brush-parser/src/parser/peg.rs
+@@ -149,7 +149,7 @@ peg::parser! {
+             // unexpected mismatched closing parenthesis. In the latter case, it may be that this really was never an
+             // arithmetic expression in the first place and we need to backtrack and instead try parsing as a subshell
+             // command instead.
+-            !arithmetic_end() !specific_operator(")") [_] {}
++            !arithmetic_end() !specific_operator(")") !specific_operator("(") [_] {}
+ 
+         // The tokenizer reads `;;` as a single operator, so in the header of an arithmetic for
+         // loop, an expression must also stop in front of `;;`.
+@@ -532,7 +532,7 @@ peg::parser! {
+         // N.B. Reserved words aren't recognized after an assignment or redirection prefix, so the
+         // command name can be any word there (e.g. bash runs a command named `}` for `y=1 }`).
+         rule cmd_word() -> &'input Token =
+-            !assignment_word() w:cmd_name() { w }
++            !assignment_word() start:position!() w:word() mark_alias(start, false) { w }
+ 
+         rule mark_alias(index: usize, trailing_only: bool) = #{|input, pos| {
+             if let Some(probe) = input.alias_probe {
+@@ -706,7 +706,7 @@ peg::parser! {
+         // error is reported at the furthest token reached: past where it is, or even at the end of
+         // the input, as though more input could mend it.
+         pub(crate) rule assignment_word() -> (ast::Assignment, ast::Word) =
+-            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
++            non_posix_extensions_enabled() [Token::Word(w, l) if may_join_after_paren(w, parser_options)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
+                 let text = compound_assignment_text(w, &elements) + rest;
+                 let mut parsed = word::parse_scalar_assignment(&text, parser_options).map_err(|_| "not assignment word")?;
+                 let loc = SourceSpan::within(l, rest_loc);
+@@ -804,13 +804,20 @@ fn add_pipe_extension_redirection(c: &mut ast::Command) {
+ }
+ 
+ #[inline]
+-/// Returns the text of a compound assignment: the name and `=`, then each
+-/// element in parentheses, with one space between elements.
+ fn compound_assignment_text(name: &str, elements: &[&String]) -> String {
+     let elements: Vec<&str> = elements.iter().map(|element| element.as_str()).collect();
+     format!("{name}({})", elements.join(" "))
+ }
+ 
++fn may_join_after_paren(word: &str, options: &ParserOptions) -> bool {
++    word::parse_array_assignment_name(word, options).is_some()
++        || word.split_once('[').is_some_and(|(name, _)| {
++            name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
++                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
++                && !word.starts_with("[[")
++        })
++}
++
+ fn locations_are_contiguous(loc_left: &crate::SourceSpan, loc_right: &crate::SourceSpan) -> bool {
+     loc_left.end.byte_offset == loc_right.start.byte_offset
+ }
+diff --git a/brush-parser/src/parser/tests/compound_commands.rs b/brush-parser/src/parser/tests/compound_commands.rs
+index 7e9f8fdcbfec12535a6cc29578b19261e2ff7cdf..4e399082d6dcaaf8feccb81711b77759c1770acd 100644
+--- a/brush-parser/src/parser/tests/compound_commands.rs
++++ b/brush-parser/src/parser/tests/compound_commands.rs
+@@ -1,8 +1,9 @@
+ //! Tests for compound command parsing.
+ 
+-use super::{ParseResult, test_with_snapshot};
++use super::{ParseResult, parse_with_config, parser_configs, test_with_snapshot};
+ use crate::assert_snapshot_redacted;
+ use anyhow::Result;
++use std::time::{Duration, Instant};
+ 
+ // Arithmetic commands
+ 
+@@ -39,6 +40,37 @@ fn parse_arithmetic_complex() -> Result<()> {
+     Ok(())
+ }
+ 
++#[test]
++fn parse_arithmetic_with_nested_parentheses() -> Result<()> {
++    let input = "(( (1 + 2) * 3 ))";
++    let result = test_with_snapshot(input)?;
++    assert_snapshot_redacted!(ParseResult {
++        input,
++        result: &result
++    });
++    Ok(())
++}
++
++#[test]
++fn parse_unclosed_nested_parentheses_fails_quickly() {
++    let input = "(".repeat(64);
++    for config in parser_configs() {
++        let start = Instant::now();
++        let result = parse_with_config(&input, &config);
++        assert!(
++            start.elapsed() < Duration::from_secs(5),
++            "parsing 64 nested '(' with {} took {:?}",
++            config.name,
++            start.elapsed()
++        );
++        assert!(
++            result.is_err(),
++            "unclosed nested parentheses must not parse with {}",
++            config.name
++        );
++    }
++}
++
+ #[test]
+ fn parse_arithmetic_open_with_line_continuations() -> Result<()> {
+     // Line continuations are removed, so the parentheses still touch.
+diff --git a/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap b/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap
+new file mode 100644
+index 0000000000000000000000000000000000000000..d07cca2feeee980cf782cb7c5116c5ca61bbbe80
+--- /dev/null
++++ b/brush-parser/src/parser/tests/snapshots/brush_parser__parser__tests__compound_commands__parse_arithmetic_with_nested_parentheses.snap
+@@ -0,0 +1,25 @@
++---
++source: brush-parser/src/parser/tests/compound_commands.rs
++expression: "ParseResult { input, result: &result }"
++---
++ParseResult(
++  input: "(( (1 + 2) * 3 ))",
++  result: Program(
++    complete_commands: [
++      CompoundList([
++        CompoundListItem(AndOrList(
++          first: Pipeline(
++            seq: [
++              Compound(Arithmetic(ArithmeticCommand(
++                expr: UnexpandedArithmeticExpr(
++                  value: "(1 + 2) * 3",
++                ),
++                loc: "[location]",
++              )), None),
++            ],
++          ),
++        ), Sequence),
++      ]),
++    ],
++  ),
++)
+diff --git a/brush-shell/tests/cases/compat/arrays.yaml b/brush-shell/tests/cases/compat/arrays.yaml
+index 27ea20bf689e8f1ae7819370a3a9c964ba590bcf..e909f00d64024bc0dcf11b84f62ed358f05e61bf 100644
+--- a/brush-shell/tests/cases/compat/arrays.yaml
++++ b/brush-shell/tests/cases/compat/arrays.yaml
+@@ -956,3 +956,30 @@ cases:
+       declare -A m
+       : "${m[$k]:=p}" "${m[i + 1]:=q}"
+       echo "${m[x y]} ${m[i + 1]} ${#m[@]}"
++
++  - name: "Text right after the parentheses of a compound assignment makes a string assignment"
++    stdin: |
++      a=(1   2)z
++      declare -p a
++      b=x
++      c=("$b" 'q r')"z"
++      declare -p c
++
++  - name: "A brace right after a compound assignment in a function body is part of a string assignment"
++    stdin: |
++      f() {
++        if true; then
++          a=("x")}
++        fi
++        declare -p a
++      }
++      f
++
++  - name: "Text right after the parentheses of a local compound assignment makes a string"
++    stdin: |
++      g() {
++        local a=(1 2)z
++        declare -p a
++      }
++      g
++
