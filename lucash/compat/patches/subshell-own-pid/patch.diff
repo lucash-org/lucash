@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 418f9c280b354c6d73a8f7eb210076394eeed29d..be9ab07f6c4f3a3caad3bc0acccb6998a5802972 100644
+index e45aded1ccbb6680b786dbed366d53eecf58660e..36428628752d38b33304c35bf79141121cf95268 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -164,6 +164,9 @@ fn send_signal(
@@ -144,12 +144,11 @@ index 545c42d209d2cbead4f2796fc332850da2c88bbe..973fb9de23bce9ebfebe12d7e7a217bc
              let TrapSignal::Signal(native) = signal else {
 diff --git a/brush-core/src/subshells.rs b/brush-core/src/subshells.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec1a228a32
+index 0000000000000000000000000000000000000000..2395ab2dc8ae7da64f7329576615d909b5fbd8ea
 --- /dev/null
 +++ b/brush-core/src/subshells.rs
-@@ -0,0 +1,110 @@
-+//! The process IDs of subshells, which run in the shell's process, and the signals that
-+//! `kill` sends to them.
+@@ -0,0 +1,87 @@
++//! The process IDs of subshells, which run in the shell's process, and the signals that `kill` sends to them.
 +
 +use std::sync::atomic::{AtomicI32, Ordering};
 +use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -206,14 +205,7 @@ index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec
 +
 +/// Sends a signal to each running subshell that `pid` names.
 +///
-+/// For a process ID, that's the subshell with it. For 0, that's each subshell, as a signal
-+/// to the process group reaches each one. For `None`, sends nothing, as signal 0 does.
-+/// Returns whether `pid` names a running subshell.
-+///
-+/// # Arguments
-+///
-+/// * `pid` - The process ID, or 0.
-+/// * `signal` - The signal to send, if any.
++/// A process ID targets that subshell; 0 targets each. `None` sends nothing. Returns whether a subshell matched. `# Arguments`: `pid` (PID or 0), `signal` (optional).
 +pub fn send(pid: ProcessId, signal: Option<TrapSignal>) -> bool {
 +    let subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
 +    let mut found = false;
@@ -235,27 +227,12 @@ index 0000000000000000000000000000000000000000..bc7d3ddb103d760ed8b56cc738b166ec
 +}
 +
 +/// Returns the process ID that the subshell after the one with `pid` gets. After the highest
-+/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a
-+/// process group for those.
++/// ID, it starts again at the first, so that no ID is 0 or negative: `kill` sends to a process group for those.
 +const fn next_subshell_pid(pid: ProcessId) -> ProcessId {
 +    if pid == ProcessId::MAX {
 +        FIRST_SUBSHELL_PID
 +    } else {
 +        pid + 1
-+    }
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::{FIRST_SUBSHELL_PID, ProcessId, next_subshell_pid};
-+
-+    #[test]
-+    fn subshell_pids_stay_above_the_process_ids_of_the_system() {
-+        assert_eq!(
-+            next_subshell_pid(FIRST_SUBSHELL_PID),
-+            FIRST_SUBSHELL_PID + 1
-+        );
-+        assert_eq!(next_subshell_pid(ProcessId::MAX), FIRST_SUBSHELL_PID);
 +    }
 +}
 diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs

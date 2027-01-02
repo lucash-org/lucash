@@ -16,7 +16,7 @@ index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98
  
  // Detects a subshell command that consists solely of a single input redirection
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index cbe3fcced384eb47ad2b0a21e43fff67589bffef..2d46b35bdf55f77ea6cc17902d12ac0117bd9a8e 100644
+index 5e8edc089cdf6cec3e1dfed6c55630967e796c2a..5d8a2a706b91a02b721524181425739ba9685920 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -288,6 +288,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(

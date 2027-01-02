@@ -37,8 +37,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
     /// Parses a part of a larger input that starts on the line after `line_offset`, so that the
     /// source locations of the program are those of the larger input. The aliases in effect
-    /// are substituted first. Only a first line without aliases goes into the cache of parsed
-    /// strings, so that a long script does not stay in it.
+    /// are substituted first. Only a first line without aliases goes into the cache of parsed strings, so that a long script does not stay in it.
     pub(super) fn parse_input(
         &self,
         input: &str,

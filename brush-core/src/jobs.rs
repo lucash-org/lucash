@@ -787,8 +787,7 @@ impl Job {
 
     /// Sends a signal to a job of shell code, which has no process of its own. The job passes
     /// the signal to each program that it runs at the time. A signal that would end a process in
-    /// the background ends a job that runs no program at the time; another signal does nothing
-    /// to such a job.
+    /// the background ends a job that runs no program at the time; another signal does nothing to such a job.
     fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
         self.note_final_status()?;
         let Some(abort) = self.abort.as_ref().filter(|_| self.final_status.is_none()) else {
@@ -817,8 +816,7 @@ impl Job {
         Ok(())
     }
 
-    /// Keeps the status of the job if its shell code ended since the last poll, for a later
-    /// `wait` on its process ID.
+    /// Keeps the status of the job if its shell code ended since the last poll, for a later `wait` on its process ID.
     pub fn note_final_status(&mut self) -> Result<(), error::Error> {
         if self.final_status.is_none()
             && let Some(result) = self.poll_done()?

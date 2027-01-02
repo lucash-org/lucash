@@ -207,8 +207,7 @@ fn format_current_working_directory(
 }
 
 /// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
-/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
-/// byte without its high bit.
+/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the byte without its high bit.
 fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
     ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()

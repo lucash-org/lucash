@@ -12,7 +12,7 @@ index 4c3eb9c73356730efc6706c79f0c4a43ad96a634..9ad0734d64a416670255e34934bbb7b5
          return error.is_fatal();
      };
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 61f62f0f3fdc4d3eef6727b868bcdb1e8a571cf4..05c57703d8047d4b4f1c9fba796291e873042e6c 100644
+index 130dfaf5c9ab3a3589dcbbfa70fea34b017b85c2..14486558fca8819b33f73f9acf1f43619c934513 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1364,6 +1364,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma

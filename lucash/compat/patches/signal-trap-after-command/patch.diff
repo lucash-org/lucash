@@ -24,7 +24,7 @@ index f920008a12d58a0ba3f379a87d68e031ed70f243..70d8b9865d7a8ecf2789cdc80fc3775d
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bfb726e43867e7de4da7bbf8b4c55a43f811e3c7..ae0ec04ece77f6121a7b7ef4e306c0c3a7cc8202 100644
+index e720467141264692c24cf229d815230dbcb9d5e2..3e58bcad4d75f9dbb3a865e8e7dc9d4c377703ed 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -556,6 +556,12 @@ impl Execute for ast::Pipeline {

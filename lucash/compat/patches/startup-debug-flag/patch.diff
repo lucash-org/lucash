@@ -1,14 +1,13 @@
 diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
-index b49e5d3e100d77fc122a3f630b91e5dcf8036b3a..edb34dd335d3007ca650df58132ee65440095f86 100644
+index b49e5d3e100d77fc122a3f630b91e5dcf8036b3a..bcc491b0dc1cf49e5a069e57371d7a11153b755e 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
-@@ -209,14 +209,15 @@ pub struct CommandLineArgs {
+@@ -209,14 +209,14 @@ pub struct CommandLineArgs {
      )]
      pub load_file: Option<PathBuf>,
  
 -    /// Enable debug logging for classes of tracing events.
-+    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it,
-+    /// enables none.
++    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it, enables none.
      #[arg(
          long = "debug",
          alias = "log-enable",
@@ -21,7 +20,7 @@ index b49e5d3e100d77fc122a3f630b91e5dcf8036b3a..edb34dd335d3007ca650df58132ee654
      /// Disable logging for classes of tracing events (takes same event types as `--debug`).
      #[arg(
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 07bd395873f2524ed0be20536bdc583a349e540b..635a123c9bd0e1d734a62c7f89e5117f955d891f 100644
+index 30233e0e20f6fdadaca852c1b93b5ff53e245048..fe5b859fe946ec4f6b9a32ecf4e2c8288e08f82f 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -233,7 +233,7 @@ async fn run_async(
@@ -34,7 +33,7 @@ index 07bd395873f2524ed0be20536bdc583a349e540b..635a123c9bd0e1d734a62c7f89e5117f
      ));
      drop(event_config);
 diff --git a/brush-shell/src/entry/argv.rs b/brush-shell/src/entry/argv.rs
-index ad9a3bb3e3587df346866192873f4c660daf1e4f..a1cebccf7fafdab264f56341da74af44056a4a18 100644
+index ad9a3bb3e3587df346866192873f4c660daf1e4f..6605eb1469ce208d87ef0cf2bdd612bcbfb02c16 100644
 --- a/brush-shell/src/entry/argv.rs
 +++ b/brush-shell/src/entry/argv.rs
 @@ -13,7 +13,8 @@ pub(super) struct Normalized {
@@ -59,12 +58,11 @@ index ad9a3bb3e3587df346866192873f4c660daf1e4f..a1cebccf7fafdab264f56341da74af44
              } else {
                  None
              };
-@@ -117,6 +115,21 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
+@@ -117,6 +115,20 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
      })
  }
  
-+/// Takes the value of the long option `name` from `words`: the next word, or for an optional
-+/// value, the next word unless it is an option.
++/// Takes the value of the long option `name` from `words`: the next word, or for an optional value, the next word unless it is an option.
 +fn long_value(
 +    words: &mut std::iter::Peekable<impl Iterator<Item = String>>,
 +    definition: Option<&winnow_args::help::Item>,

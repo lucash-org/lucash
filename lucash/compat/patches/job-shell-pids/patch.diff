@@ -73,7 +73,7 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..7805d1d3e7ed6ff04941a85364db5985
              }
          } else {
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index e6e014ee43bafe9465740531953ee38fe34fca1d..418f9c280b354c6d73a8f7eb210076394eeed29d 100644
+index 3fe50c1a20ff9a6a7be79961cffecd13a8b157a3..e45aded1ccbb6680b786dbed366d53eecf58660e 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -164,6 +164,15 @@ fn send_signal(
@@ -176,7 +176,7 @@ index 7d82e9895e424468bdb811f9fdb399ea6600030f..78eb04f3514b11708223626f9185383a
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 0d0acfec882e68a92bd53db5f1d892cea5c8979b..3c2f11ab8fbcc45a4b04d3b7db5e7ee0f1bfe333 100644
+index 3e1eae493c1c805d3e9e5dad007ccf3657b53057..f82432d235e66566931cbf5fee41ebc3a2f7b6d7 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -368,7 +368,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(

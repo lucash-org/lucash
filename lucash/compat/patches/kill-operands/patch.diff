@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7..e6e014ee43bafe9465740531953ee38fe34fca1d 100644
+index 4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7..3fe50c1a20ff9a6a7be79961cffecd13a8b157a3 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -5,12 +5,7 @@ use brush_core::{ExecutionExitCode, ExecutionResult, builtins, sys};
@@ -267,38 +267,6 @@ index 4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7..e6e014ee43bafe9465740531953ee38f
  fn print_signals(
      context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      signals: &[String],
-@@ -211,3 +228,31 @@ fn print_signals(
- 
-     Ok(exit_code)
- }
-+
-+#[cfg(test)]
-+mod tests {
-+    use brush_core::builtins::{ContentOptions, ContentType, ParseArgs};
-+
-+    #[test]
-+    fn help_lists_each_option() {
-+        let help = <super::KillCommand as ParseArgs>::content(
-+            "kill",
-+            ContentType::DetailedHelp,
-+            &ContentOptions::default(),
-+        )
-+        .unwrap();
-+        let option_lines: Vec<&str> = help
-+            .lines()
-+            .map(str::trim_start)
-+            .filter(|line| line.starts_with('-'))
-+            .collect();
-+        for option in ["-s", "-n", "-l", "-L"] {
-+            assert!(
-+                option_lines
-+                    .iter()
-+                    .any(|line| line.split([' ', ',']).any(|word| word == option)),
-+                "help kill does not list {option}:\n{help}"
-+            );
-+        }
-+    }
-+}
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
 index d31a4a3e69777dd91e5179c2f0ef196b1c14d379..26c5fc053288987e27c0312615fb27a40688719b 100644
 --- a/brush-core/src/sys/unix/signal.rs

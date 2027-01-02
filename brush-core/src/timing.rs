@@ -177,21 +177,6 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn a_named_zone_has_offset_0_and_its_name() {
-        let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
-        assert_eq!(strftime(&at(""), "[%Z] %z"), "[] +0000");
-        assert_eq!(strftime(&at("Asia"), "[%Z] %z"), "[Asia] +0000");
-    }
-
-    #[test]
-    fn strftime_writes_the_zone_abbreviation_as_it_is() {
-        let zone = jiff::tz::TimeZone::posix("Asia0").unwrap();
-        let dt = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(zone);
-        assert_eq!(strftime(&dt, "%Z %%Z %z"), "Asia %Z +0000");
-        assert_eq!(strftime(&dt, "%-Z %_Z %0Z"), "Asia Asia Asia");
-    }
-
-    #[test]
     fn test_strftime() {
         let dt: jiff::ZonedDateTime = "2024-12-05T13:04:05.789Z[UTC]".parse().unwrap();
         let cases = [

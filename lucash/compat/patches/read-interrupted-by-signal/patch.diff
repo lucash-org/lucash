@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb92b4b2f5 100644
+index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..8ce89ab2f6bc8452127fecaa286cc4ef7d490d88 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -131,14 +131,13 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
              None,
              variables::ShellValueLiteral::Scalar(value),
              env::AssignmentOptions::default(),
-@@ -265,6 +294,36 @@ fn assign_to_named_variables(
+@@ -265,6 +294,35 @@ fn assign_to_named_variables(
      Ok(())
  }
  
 +/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
 +/// a name reference, that element with its subscript expanded, and evaluated for an indexed
-+/// array, as an assignment does, in the order of the assignments. A subscript that fails to
-+/// evaluate abandons the line, as in bash.
++/// array, as an assignment does, in the order of the assignments. A subscript that fails to evaluate abandons the line, as in bash.
 +async fn assigned_name(
 +    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
 +    params: &brush_core::ExecutionParameters,
@@ -168,7 +167,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
  /// Fails unless `name` is a variable name, or one with a subscript.
  fn check_name(name: &str) -> Result<(), brush_core::Error> {
      let array = name.strip_suffix(']').and_then(|n| n.split_once('['));
-@@ -321,6 +380,8 @@ enum ReadResult {
+@@ -321,6 +379,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -177,7 +176,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -352,6 +413,8 @@ enum InputEvent {
+@@ -352,6 +412,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -186,7 +185,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -365,6 +428,7 @@ impl InputReader {
+@@ -365,6 +427,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -194,7 +193,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -374,6 +438,8 @@ impl InputReader {
+@@ -374,6 +437,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -203,7 +202,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
                  },
              ),
              pending: VecDeque::new(),
-@@ -414,6 +480,9 @@ impl InputReader {
+@@ -414,6 +479,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -213,7 +212,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -445,6 +514,10 @@ struct PolledInput {
+@@ -445,6 +513,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -224,7 +223,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
  }
  
  impl Read for PolledInput {
-@@ -452,6 +525,26 @@ impl Read for PolledInput {
+@@ -452,6 +524,26 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -251,7 +250,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -522,6 +615,8 @@ async fn read_line_with_reader(
+@@ -522,6 +614,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -260,7 +259,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -606,6 +701,7 @@ impl ReadCommand {
+@@ -606,6 +700,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -268,7 +267,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -640,7 +736,7 @@ impl ReadCommand {
+@@ -640,7 +735,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -277,7 +276,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -812,7 +908,8 @@ mod tests {
+@@ -812,7 +907,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -287,7 +286,7 @@ index 95b96f0864b3f60e2705dc76183abfed0bbeaa12..049f0e582c7fe78eefba7cf10faedddb
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -841,7 +938,7 @@ mod tests {
+@@ -841,7 +937,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);

@@ -11,7 +11,7 @@ index 43b53679f16a65e4c51f7b17691a0decbaa4cb12..de0e50f58b220b6912b0083a96f328b5
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 94f701d5024073cb4eb1a86b6ac647fcf21d325f..16640ee4e3f9b97fe4319eb274ae00ddeb2aef12 100644
+index 3c39b14eaa3d3ce9b14ff9eebafee2f47d3adb12..8e18eae49e42bc35edf237869df27db4de145dde 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1149,11 +1149,13 @@ impl Execute for ast::CoprocessCommand {
@@ -82,16 +82,15 @@ index 11132b4a2032f22d6468dc0b150c22419833e7f3..fae8083e5143ade7c5a95f0c44f7c9d8
      }
  
 diff --git a/brush-core/src/shell/job_control.rs b/brush-core/src/shell/job_control.rs
-index 61653f72339fb60c167ce37615d8ee1c18b27191..0028e834ee49e372e48417380f8724afadbab196 100644
+index 61653f72339fb60c167ce37615d8ee1c18b27191..67801a6973a451764032a930deaa240fe2519929 100644
 --- a/brush-core/src/shell/job_control.rs
 +++ b/brush-core/src/shell/job_control.rs
-@@ -21,4 +21,16 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -21,4 +21,15 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
  
          Ok(())
      }
 +
-+    /// Unsets the variables of each coprocess that `wait` returned, and closes its file
-+    /// descriptors, as bash does once it reaps a coprocess.
++    /// Unsets the variables of each coprocess that `wait` returned, and closes its file descriptors, as bash does once it reaps a coprocess.
 +    pub fn forget_waited_coprocesses(&mut self) {
 +        for (name, fds) in std::mem::take(&mut self.jobs.waited_coprocesses) {
 +            for fd in fds {

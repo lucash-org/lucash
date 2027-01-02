@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 10cbc85bad3282c5c2dd479b1f8b89f8a67c8d87..56414d5d5c3f0125ea6a04dcd618f5e0f9a9eb64 100644
+index dd50c9dbfd686d3209a71641787de36928816332..d145a24da24ebc8f4b7659410b3ab0ba068a2c69 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;
@@ -14,7 +14,7 @@ index 10cbc85bad3282c5c2dd479b1f8b89f8a67c8d87..56414d5d5c3f0125ea6a04dcd618f5e0
      /// Division by zero.
      #[error("division by zero")]
      DivideByZero,
-@@ -165,7 +170,12 @@ async fn expand_with_options_as(
+@@ -184,7 +189,12 @@ async fn expand_with_options_as(
      };
      expansion::basic_expand_word_with_options(shell, params, expr, &options)
          .await
@@ -29,7 +29,7 @@ index 10cbc85bad3282c5c2dd479b1f8b89f8a67c8d87..56414d5d5c3f0125ea6a04dcd618f5e0
  
  /// Evaluate an arithmetic expression that has been expanded already, returning the resulting
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index fe63fa5a6a592a27f2ef42b50ca87e246074622b..7d18e4f78d1474b52f1c01f6c64739410a70ef8a 100644
+index 9d3cecf78f09ffeba0b2fdfd5f26c48c922eeb42..a49a54727fc38eb95be04befcdc474fdff59dde5 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
 @@ -293,6 +293,8 @@ pub struct CallStack {
@@ -113,10 +113,10 @@ index cf058979a94a4306b500eb1524a244b7468a5b7a..af69f799211394af739c274ff1b2ecde
          let exit_code = if self.fatal
              && self.is_parameter_error()
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 7f9cc371f098e2cc902fa9e185c0a7879145f7ec..d3f9d3ca35da63d2d9ff258d342d53d7a95101c0 100644
+index 9d94aef30c6819b3186b722ae9c54d649697b212..5319161c017bd6eaca2f973f2169f0dfaa82b4f3 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2298,35 +2298,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2304,35 +2304,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .await;
          let mut params = self.params.clone();
          params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
@@ -195,7 +195,7 @@ index 7f9cc371f098e2cc902fa9e185c0a7879145f7ec..d3f9d3ca35da63d2d9ff258d342d53d7
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4dfa31d3a9db210774796836f970d7895e1f3f5d..5faec0d86e83cf52d9b4f434105aededf391ecc9 100644
+index 1e581192670bbb6db6eb176d79c1cbb1ea0ee9bc..05e2a88482d4d286f18f6d1d9fad2f465f61f649 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -842,6 +842,28 @@ async fn spawn_pipeline_processes(

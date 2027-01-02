@@ -622,8 +622,7 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
     }
 }
 
-/// Splits the name of an array element, such as `arr[1]`, into the array name and the
-/// subscript.
+/// Splits the name of an array element, such as `arr[1]`, into the array name and the subscript.
 pub(crate) fn split_subscript(name: &str) -> Option<(&str, &str)> {
     let (array, rest) = name.split_once('[')?;
     let index = rest.strip_suffix(']')?;

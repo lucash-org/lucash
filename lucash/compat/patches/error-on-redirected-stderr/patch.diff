@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
-index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e847f2a7f6 100644
+index 042d963887ddaa70533f6dd784cf9e2b32c95d64..9e818a1f7c748229b648b9a3ab431a0ab0d6cfdd 100644
 --- a/brush-builtins/src/loop_count.rs
 +++ b/brush-builtins/src/loop_count.rs
 @@ -69,7 +69,8 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
@@ -113,7 +113,7 @@ index db008ddd969c23c52bbbc2394c4de1078fa0a48c..eeb2c56ed8ad20850ecc9c62e846a743
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c0a5fee3ec2f1340e85e4a7bfedd57a8c1453324..7a7e2ed81a3316ecf7aec4a34c11f3f191a34d71 100644
+index 4d741a07a520be757df688ad2351c5f8198a8e76..1f64154601ea3e2d55efb1c6babf1d135bf80fd4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -937,7 +937,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {

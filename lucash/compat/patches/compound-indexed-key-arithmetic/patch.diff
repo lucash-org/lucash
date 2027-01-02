@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 57b3ebefa55c9e21520f6545359715c9264fcc62..9d45c54b5f233cf4aa0a9dcafab5349332f02d0a 100644
+index 57b3ebefa55c9e21520f6545359715c9264fcc62..fca7cab3123c8452ebf75ff870f1676b840a4b88 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -374,6 +374,21 @@ impl DeclareCommand {
@@ -68,7 +68,7 @@ index 57b3ebefa55c9e21520f6545359715c9264fcc62..9d45c54b5f233cf4aa0a9dcafab53493
      /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
      fn takes_compound_value(
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 8a8bb09063aee0a75daad112b1320f5e4fe94d86..bc91e00c30e555f013be6ba4afc3b96775a375a3 100644
+index 8a8bb09063aee0a75daad112b1320f5e4fe94d86..453824239afa8cf87f1fd5ca8e0028a63dc226e8 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -236,7 +236,7 @@ impl ExportCommand {
@@ -102,7 +102,7 @@ index 8a8bb09063aee0a75daad112b1320f5e4fe94d86..bc91e00c30e555f013be6ba4afc3b967
              let var = variables::ShellVariable::new(variables::ShellValue::Unset(
                  variables::ShellValueUnsetType::Untyped,
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 64701687df19bb84802cc22bd6178554d2fc0679..8aa624f0644c1c968048f689fe1654e0d18c6a5f 100644
+index 64701687df19bb84802cc22bd6178554d2fc0679..73a6c2adf0d1215b184937776103262ba1800990 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1617,7 +1617,7 @@ async fn apply_assignment(
@@ -131,7 +131,7 @@ index 64701687df19bb84802cc22bd6178554d2fc0679..8aa624f0644c1c968048f689fe1654e0
          let op = if assignment.append { "+=" } else { "=" };
          shell
 diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
-index 57d38e3ffe3870e0194854b9a9766be3b57774ae..35863fa40153014f492f0fadee37521b86aff4f5 100644
+index 57d38e3ffe3870e0194854b9a9766be3b57774ae..d7467f491db9022d3025dd3270ac102bbbced1e7 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
 @@ -50,6 +50,25 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {

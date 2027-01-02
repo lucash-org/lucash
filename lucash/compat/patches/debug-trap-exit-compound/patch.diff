@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ea41015f91be64a717613b03555fdbbf6d89e11c..6265e488cada7d52dda5d66d320384acee13db81 100644
+index 93f72b32339618e65c3af1551b4c7ae6629d529f..99b32f8fb6a353e4d71951ab914e2467617f7450 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -768,10 +768,19 @@ async fn spawn_pipeline_processes(
@@ -144,16 +144,15 @@ index ea41015f91be64a717613b03555fdbbf6d89e11c..6265e488cada7d52dda5d66d320384ac
                  && let Err(err) = updater.eval(&mut shell, params, true).await
              {
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 8b22cb991db253542c29e7908f8974181a0494c5..c3cfb182f2602a495062c94da71d9870dfdd0a7c 100644
+index 8b22cb991db253542c29e7908f8974181a0494c5..82484bbf4c55c4fd1d885414ad5c63857a9444fe 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -405,6 +405,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -405,6 +405,20 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          })
      }
  
 +    /// Runs the steps before a command, as [`Self::before_command`] does, and returns the result
-+    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or
-+    /// with extdebug, a status that skips the command.
++    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or with extdebug, a status that skips the command.
 +    pub(crate) async fn result_before_command(
 +        &mut self,
 +        text: String,

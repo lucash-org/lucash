@@ -16,8 +16,7 @@ pub(crate) async fn expand(
     expand_with_key_errors(shell, params, text, options, true).await
 }
 
-/// As [`expand`], but an error in a key is not fatal: the arithmetic evaluator reports it and
-/// fails the expression alone.
+/// As [`expand`], but an error in a key is not fatal: the arithmetic evaluator reports it and fails the expression alone.
 pub(crate) async fn expand_with_keys_nonfatal(
     shell: &mut Shell<impl ShellExtensions>,
     params: &ExecutionParameters,

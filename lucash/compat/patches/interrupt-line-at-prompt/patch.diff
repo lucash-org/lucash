@@ -55,10 +55,10 @@ index 08e83c20c06f7ff2866b211aba73c28440eef058..3a565e2197b1d7ec7541e2b9f667886d
      // shell to run the substitution.
 diff --git a/brush-core/src/lucash/interrupts.rs b/brush-core/src/lucash/interrupts.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a1e11bba50b8a0442be89c9e4a97aa6305a4c6a
+index 0000000000000000000000000000000000000000..f5d059eec4b8e76fad921a37320cdde907757d27
 --- /dev/null
 +++ b/brush-core/src/lucash/interrupts.rs
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,53 @@
 +//! The end of a line at the prompt when Ctrl+C ends a program of the line.
 +
 +use crate::{
@@ -75,8 +75,7 @@ index 0000000000000000000000000000000000000000..2a1e11bba50b8a0442be89c9e4a97aa6
 +    result
 +}
 +
-+/// Returns whether Ctrl+C ended a program of the result, and makes the flow of
-+/// the result normal again.
++/// Returns whether Ctrl+C ended a program of the result, and makes the flow of the result normal again.
 +pub(crate) const fn take_interrupt(result: &mut ExecutionResult) -> bool {
 +    let interrupted = result.is_interrupted();
 +    if interrupted {
@@ -85,8 +84,7 @@ index 0000000000000000000000000000000000000000..2a1e11bba50b8a0442be89c9e4a97aa6
 +    interrupted
 +}
 +
-+/// Ends the line after a pipeline with an interrupted program. A script goes
-+/// on, and so does a shell with a trap for the signal.
++/// Ends the line after a pipeline with an interrupted program. A script goes on, and so does a shell with a trap for the signal.
 +pub(crate) fn end_line(shell: &mut Shell<impl ShellExtensions>, result: &mut ExecutionResult) {
 +    let signal = "INT".parse::<TrapSignal>();
 +    let trapped = signal
@@ -156,18 +154,17 @@ index b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745..e8cdff9bc0dca5b586eac86f44f36d1b
  
  impl ExecutionControlFlow {
 diff --git a/brush-core/src/terminal.rs b/brush-core/src/terminal.rs
-index 55c1da524593ef4a310c08cb7af9ed363e2efef4..30b1ddb88152f1053fd4956b9387c6ebec4e8178 100644
+index 55c1da524593ef4a310c08cb7af9ed363e2efef4..68676dedadf0ca107251cbe4d0a4d983abe80d69 100644
 --- a/brush-core/src/terminal.rs
 +++ b/brush-core/src/terminal.rs
-@@ -1,7 +1,16 @@
+@@ -1,7 +1,15 @@
  //! Terminal control utilities.
  
 +use futures::FutureExt;
 +
  use crate::{error, openfiles, sys};
  
-+/// Keeps the shell alive when Ctrl+C reaches it. The first wait for a program
-+/// does this too, but a program in the process group of the shell can get
++/// Keeps the shell alive when Ctrl+C reaches it. The first wait for a program does this too, but a program in the process group of the shell can get
 +/// Ctrl+C, together with the shell, before that wait.
 +pub(crate) fn survive_interrupts() {
 +    let _ = sys::signal::await_ctrl_c().now_or_never();

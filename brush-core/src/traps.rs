@@ -280,8 +280,7 @@ impl TrapHandlerConfig {
         self.exit_trap_on_signal && self.observe_process_signals
     }
 
-    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell:
-    /// the process catches it. Call this as the shell starts.
+    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell: the process catches it. Call this as the shell starts.
     pub fn abort_line_on_interrupt(&mut self) -> std::io::Result<()> {
         self.interrupt_aborts_line = true;
         match TrapSignal::try_from("SIGINT") {

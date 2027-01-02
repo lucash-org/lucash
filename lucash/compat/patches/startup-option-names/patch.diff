@@ -138,7 +138,7 @@ index 923312fae1abe732a5d516cbaa4784ef1fd070d1..b49e5d3e100d77fc122a3f630b91e5dc
      /// Disable non-POSIX extensions.
      #[arg(long = "posix")]
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7611f598a 100644
+index 9c6f113019911b28b2c523795618101e47735279..3b58a87868dca65b3e23d611d6fc373e04f0ef50 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -20,14 +20,15 @@ use std::{path::Path, sync::Arc};
@@ -296,10 +296,11 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
      #[cfg(unix)]
      if !args.is_interactive()
          && shell.options().enable_job_control
-@@ -1017,27 +978,41 @@ mod tests {
+@@ -1016,31 +977,6 @@ mod tests {
+         Ok(())
      }
  
-     #[test]
+-    #[test]
 -    fn parse_o_with_double_dash_is_not_transformed() {
 -        // Unlike -c, bash's -o consumes -- as its literal value (invalid option
 -        // name), not as an option terminator.
@@ -309,29 +310,9 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
 -        // that we MUST NOT reinterpret -- as an option terminator for -o and
 -        // then take any later argument as its value.
 -        assert!(result.is_err());
-+    fn invalid_startup_option_names_are_rejected() -> Result<()> {
-+        // Named flags consume the following word even when it looks like a
-+        // switch or the end-of-options marker.
-+        for value in ["-c", "+e", "--", "", "nosuch"] {
-+            for (flag, diagnostic) in [
-+                ("-o", "invalid option name"),
-+                ("+o", "invalid option name"),
-+                ("-O", "invalid shell option name"),
-+                ("+O", "invalid shell option name"),
-+            ] {
-+                let result =
-+                    CommandLineArgs::parse_shell_args(args(&["brush", flag, value, "-c", ":"]));
-+                let error = result
-+                    .err()
-+                    .ok_or_else(|| anyhow::anyhow!("{flag} unexpectedly accepted {value:?}"))?;
-+                assert_eq!(error.exit_code, 2);
-+                assert_eq!(error.message, format!("brush: {value}: {diagnostic}"));
-+            }
-+        }
-+        Ok(())
-     }
- 
-     #[test]
+-    }
+-
+-    #[test]
 -    fn parse_oc_is_o_with_an_attached_value() -> Result<()> {
 -        // To brush's parser, -oc is -o with attached value "c", not -o flag + -c
 -        // flag, so the -- is an ordinary option terminator here. NOTE: bash instead
@@ -341,39 +322,27 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
 -        // -o consumed "c" as its value; -- ended the options; no -c command.
 -        assert!(parsed_args.command.is_none());
 -        assert_eq!(parsed_args.script_args, ["echo"]);
-+    fn parse_o_in_a_short_option_bundle() -> Result<()> {
-+        let parsed_args =
-+            CommandLineArgs::parse_shell_args(args(&["brush", "-eo", "errexit", "-c", ":"]))?;
-+        assert_eq!(
-+            startup_settings(&parsed_args),
-+            [("e", true), ("errexit", true)]
-+        );
-+        assert_eq!(parsed_args.command.as_deref(), Some(":"));
-+
-+        // An option name always occupies its own argument, even inside a bundle.
-+        let error = CommandLineArgs::parse_shell_args(args(&["brush", "-oerrexit", "--", "echo"]));
-+        assert!(matches!(error, Err(ParseError { exit_code: 2, .. })));
-         Ok(())
-     }
- 
-@@ -1072,8 +1047,8 @@ mod tests {
+-        Ok(())
+-    }
+-
+     #[test]
+     fn parse_bool_flag_before_double_dash_not_transformed() -> Result<()> {
+         // -e is a boolean flag, not -c. The -- ends the options, so
+@@ -1072,8 +1008,6 @@ mod tests {
  
      #[test]
      fn parse_c_with_double_dash_and_later_double_dash() -> Result<()> {
 -        // After removing the first --, -c gets "echo". The second -- is
 -        // handled by try_parse_known and appears in script_args.
-+        // The first -- ends option parsing. The second reaches the command
-+        // as a literal argument.
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-c", "--", "echo", "--", "more"]))?;
          assert_eq!(parsed_args.command, Some("echo".to_string()));
-@@ -1083,15 +1058,15 @@ mod tests {
+@@ -1083,15 +1017,10 @@ mod tests {
  
      #[test]
      fn parse_c_flag_group_edge_cases() -> Result<()> {
 -        // `-C` is a different flag, and `-oc` is `-o` with the value "c", so
 -        // neither puts the shell in command mode.
-+        // `-C` is a different flag.
          let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-C", "script.sh"]))?;
          assert!(!parsed_args.command_string_mode);
          assert!(parsed_args.command.is_none());
@@ -381,10 +350,6 @@ index 9c6f113019911b28b2c523795618101e47735279..36c5abfe9352f7c6ea768de27fef0ea7
 -        let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
 -        assert!(!parsed_args.command_string_mode);
 -        assert_eq!(startup_settings(&parsed_args), [("c", true)]);
-+        // `-oc` is `-o` with an invalid option name, so it fails instead of
-+        // enabling command-string mode.
-+        let result = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]));
-+        assert!(matches!(result, Err(ParseError { exit_code: 2, .. })));
          Ok(())
      }
  

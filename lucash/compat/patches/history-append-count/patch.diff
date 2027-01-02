@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index b3fd22135da25becdf291ebe6c336015bcd507a2..41647358fa4a86205832d57472cf1d2587335fd7 100644
+index 1ddf49b8922eeb42f53586fff7f398ecb5ecd04d..64e91e970d580711ffbf0ec03bdc0c25abc3c969 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
 @@ -130,6 +130,7 @@ impl History {

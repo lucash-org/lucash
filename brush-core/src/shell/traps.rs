@@ -406,8 +406,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Runs the steps before a command, as [`Self::before_command`] does, and returns the result
-    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or
-    /// with extdebug, a status that skips the command.
+    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or with extdebug, a status that skips the command.
     pub(crate) async fn result_before_command(
         &mut self,
         text: String,

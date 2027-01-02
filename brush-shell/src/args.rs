@@ -209,8 +209,7 @@ pub struct CommandLineArgs {
     )]
     pub load_file: Option<PathBuf>,
 
-    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it,
-    /// enables none.
+    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it, enables none.
     #[arg(
         long = "debug",
         alias = "log-enable",
