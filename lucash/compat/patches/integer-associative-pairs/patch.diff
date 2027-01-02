@@ -90,8 +90,8 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
          Ok(ExecutionResult::general_error())
      }
  
-+    /// Evaluates indexed array keys that came from a compound assignment.
-+    async fn evaluate_indexed_compound_keys(
++    /// Expands indexed array keys that came from a compound assignment.
++    async fn expand_indexed_compound_keys(
 +        &self,
 +        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
 +        name: &str,
@@ -107,7 +107,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
 +        {
 +            context
 +                .shell
-+                .evaluate_indexed_keys(&context.params, literal)
++                .expand_indexed_keys(&context.params, literal)
 +                .await?;
 +        }
 +        Ok(())
@@ -134,7 +134,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
 -        {
 -            context
 -                .shell
--                .evaluate_indexed_keys(&context.params, literal)
+-                .expand_indexed_keys(&context.params, literal)
 -                .await?;
 -        }
 -        if context
@@ -143,7 +143,7 @@ index acafe11e8bdf624be16ab30707279bcb28dc19d5..4292ab32ed145191385ba4b19f937792
 -            .get(name)
 -            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 -        {
-+        self.evaluate_indexed_compound_keys(context, name, &mut value)
++        self.expand_indexed_compound_keys(context, name, &mut value)
 +            .await?;
 +        let integer = (context.shell.env().get(name))
 +            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())

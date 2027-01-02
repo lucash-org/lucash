@@ -90,7 +90,7 @@ index 4e41d38f995ba13280a12ba8244e746f2bedfa4e..67293876ba9351e2f54a2d1ba26cf8a4
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -278,6 +278,14 @@ impl ExportCommand {
-                 .evaluate_indexed_keys(&context.params, literal)
+                 .expand_indexed_keys(&context.params, literal)
                  .await?;
          }
 +        if context

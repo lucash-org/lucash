@@ -241,8 +241,8 @@ impl ExportCommand {
         Ok(ExecutionResult::general_error())
     }
 
-    /// Evaluates indexed array keys that came from a compound assignment.
-    async fn evaluate_indexed_compound_keys(
+    /// Expands indexed array keys that came from a compound assignment.
+    async fn expand_indexed_compound_keys(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: &str,
@@ -258,7 +258,7 @@ impl ExportCommand {
         {
             context
                 .shell
-                .evaluate_indexed_keys(&context.params, literal)
+                .expand_indexed_keys(&context.params, literal)
                 .await?;
         }
         Ok(())
@@ -304,7 +304,7 @@ impl ExportCommand {
             }
             value => value,
         };
-        self.evaluate_indexed_compound_keys(context, name, &mut value)
+        self.expand_indexed_compound_keys(context, name, &mut value)
             .await?;
         let integer = (context.shell.env().get(name))
             .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())

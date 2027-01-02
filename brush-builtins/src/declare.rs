@@ -440,7 +440,7 @@ impl DeclareCommand {
         {
             context
                 .shell
-                .evaluate_indexed_keys(&context.params, literal)
+                .expand_indexed_keys(&context.params, literal)
                 .await?;
         }
 

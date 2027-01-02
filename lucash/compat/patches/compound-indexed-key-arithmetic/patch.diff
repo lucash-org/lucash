@@ -17,7 +17,7 @@ index 57b3ebefa55c9e21520f6545359715c9264fcc62..9d45c54b5f233cf4aa0a9dcafab53493
 +        {
 +            context
 +                .shell
-+                .evaluate_indexed_keys(&context.params, literal)
++                .expand_indexed_keys(&context.params, literal)
 +                .await?;
 +        }
 +
@@ -95,7 +95,7 @@ index 8a8bb09063aee0a75daad112b1320f5e4fe94d86..bc91e00c30e555f013be6ba4afc3b967
 +        {
 +            context
 +                .shell
-+                .evaluate_indexed_keys(&context.params, literal)
++                .expand_indexed_keys(&context.params, literal)
 +                .await?;
 +        }
          if context.shell.env_var(name).is_none() {
@@ -124,7 +124,7 @@ index 64701687df19bb84802cc22bd6178554d2fc0679..8aa624f0644c1c968048f689fe1654e0
 +            .get(variable_name.as_str())
 +            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
 +    {
-+        shell.evaluate_indexed_keys(params, literal).await?;
++        shell.expand_indexed_keys(params, literal).await?;
 +    }
 +
      if shell.options().print_commands_and_arguments {
@@ -134,26 +134,25 @@ diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.
 index 57d38e3ffe3870e0194854b9a9766be3b57774ae..35863fa40153014f492f0fadee37521b86aff4f5 100644
 --- a/brush-core/src/shell/expansion.rs
 +++ b/brush-core/src/shell/expansion.rs
-@@ -50,6 +50,26 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -50,6 +50,25 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
          Ok(result)
      }
  
-+    /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
++    /// Expands each key of an array literal as arithmetic, in order, for an assignment to
 +    /// an indexed array.
 +    ///
 +    /// # Arguments
 +    ///
-+    /// * `params` - The execution parameters to use during evaluation.
-+    /// * `literal` - The array literal whose keys are evaluated.
-+    pub async fn evaluate_indexed_keys(
++    /// * `params` - The execution parameters to use during expansion.
++    /// * `literal` - The array literal whose keys are expanded.
++    pub async fn expand_indexed_keys(
 +        &mut self,
 +        params: &ExecutionParameters,
 +        literal: &mut ArrayLiteral,
 +    ) -> Result<(), error::Error> {
 +        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
-+            *key = crate::arithmetic::expand_and_eval(self, params, key, false)
-+                .await?
-+                .to_string();
++            let options = expansion::ExpanderOptions::default();
++            *key = crate::arithmetic::expand_with_options(self, params, key, &options).await?;
 +        }
 +        Ok(())
 +    }
