@@ -78,10 +78,8 @@ impl<'source> Each<'source> {
     pub fn to_bash(&self) -> String {
         let opening = self.loop_opening();
         let body = match self.opener {
-            Opener::Brace => self
-                .rest
-                .trim_end()
-                .strip_suffix('}')
+            Opener::Brace => tokens::last_brace(self.rest)
+                .and_then(|end| self.rest.get(..end))
                 .map(|body| closed_body(body.trim())),
             Opener::Do => Some(self.rest.to_owned()),
         };

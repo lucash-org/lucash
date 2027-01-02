@@ -35,7 +35,7 @@ mod tests {
     #[test]
     fn shadowed_helpers_disable_proofs() {
         let (status, text) = run(
-            "function __lucash_condition(): boolean {\n  return 1\n}\nfunction f(): boolean\n  ensures result\n{\n  if (true) { return 0 }\n  return 1\n}\n",
+            "# lsc-expect-error\nfunction __lucash_condition(): boolean {\n  return 1\n}\nfunction f(): boolean\n  ensures result\n{\n  if (true) { return 0 }\n  return 1\n}\n",
         );
         assert_eq!(status, Some(0), "{text}");
         assert!(

@@ -6,9 +6,35 @@ use crate::Diagnostic;
 
 const COMMENT: &str = "# lsc-expect-error";
 
+const FORBIDDEN: &str = "`# lsc-expect-error` is not allowed in this project \
+                         (`allow-expect-error = false`); fix the error on the next line";
+
+/// What the comments of a project can do: `allow-expect-error` in the
+/// `[types]` table of `lucash.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Comments {
+    /// Each comment allows the type errors on the next line.
+    Allowed,
+    /// Each comment is an error, and it allows no error.
+    Forbidden,
+}
+
 /// Removes each error that a comment allows, and adds an error for each
-/// comment that allows no error.
-pub fn apply(file: &str, source: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+/// comment that allows no error. In a project that forbids the comment,
+/// each comment is an error and each error stays.
+pub fn apply(
+    file: &str,
+    source: &str,
+    diagnostics: Vec<Diagnostic>,
+    rule: Comments,
+) -> Vec<Diagnostic> {
+    if rule == Comments::Forbidden {
+        let mut kept = diagnostics;
+        kept.extend(comments(source).iter().map(|comment| {
+            Diagnostic::at(file, comment.line, comment.column, FORBIDDEN.to_owned())
+        }));
+        return kept;
+    }
     let comments = comments(source);
     let (allowed, mut kept): (Vec<Diagnostic>, Vec<Diagnostic>) =
         diagnostics.into_iter().partition(|diagnostic| {
@@ -34,7 +60,11 @@ pub fn apply(file: &str, source: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diag
     kept
 }
 
-pub fn has_unexpected(source: &str, diagnostics: &[Diagnostic]) -> bool {
+/// Returns `true` if an error has no comment that allows it.
+pub fn has_unexpected(source: &str, diagnostics: &[Diagnostic], rule: Comments) -> bool {
+    if rule == Comments::Forbidden {
+        return !diagnostics.is_empty();
+    }
     let comments = comments(source);
     diagnostics.iter().any(|diagnostic| {
         !comments

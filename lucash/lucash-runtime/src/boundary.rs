@@ -5,17 +5,27 @@ use brush_core::ShellValue;
 use crate::{json, tags, value::Value};
 
 /// Returns the JSON text of a bash value with its type tag, or of its
-/// element at a literal index or key. A variable that does not exist, and
-/// an element that the value does not have, give `null`.
-pub fn json_text(tag: Option<&str>, value: Option<&ShellValue>, index: Option<&str>) -> String {
-    let value = value
-        .and_then(|shell_value| tags::read(tag, shell_value))
-        .unwrap_or(Value::Null);
+/// element at a literal index or key.
+///
+/// A variable that does not exist, and an element that the value does not
+/// have, give `null`. A variable without a value whose type does not take
+/// `null`, such as after `declare name: string`, has no lucash value, and
+/// gives `None`.
+pub fn json_text(
+    tag: Option<&str>,
+    shell_value: Option<&ShellValue>,
+    index: Option<&str>,
+) -> Option<String> {
+    let read = shell_value.and_then(|found| tags::read(tag, found));
+    if read.is_none() && matches!(shell_value, Some(ShellValue::Unset(_))) {
+        return None;
+    }
+    let value = read.unwrap_or(Value::Null);
     let value = match index {
         Some(index) => element(value, index),
         None => value,
     };
-    json::text(&value)
+    Some(json::text(&value))
 }
 
 fn element(value: Value, index: &str) -> Value {

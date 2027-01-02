@@ -21,13 +21,10 @@ struct Output {
     errors: String,
 }
 
-/// Runs `curl -fsSL` with the extra arguments. Only `http` and `https`
-/// are allowed, also after a redirect.
+/// Runs `curl -fsSL` with the extra arguments.
 fn curl(url: &str, extra: &[&str]) -> Result<Output, String> {
     let output = Command::new("curl")
-        .args(["-fsSL", "--proto", "=http,https", "--max-time", "300"])
-        .args(extra)
-        .arg(url)
+        .args(arguments(url, extra))
         .output()
         .map_err(|error| format!("cannot run curl: {error}"))?;
     let stdout = String::from_utf8(output.stdout)
@@ -46,4 +43,27 @@ fn found(url: &str, code: &str, errors: &str) -> Result<bool, String> {
         "000" | "" => Err(format!("cannot reach {url}: {errors}")),
         code => Err(format!("{url} answered with HTTP status {code}")),
     }
+}
+
+/// Returns the arguments of `curl` for a URL: the fixed options, the extra
+/// arguments, then the URL. Only `http` and `https` are allowed. After a
+/// URL with `https`, a redirect can go only to `https`, so it cannot drop
+/// TLS. The scheme can have capital letters.
+pub(crate) fn arguments<'text>(url: &'text str, extra: &[&'text str]) -> Vec<&'text str> {
+    let is_https = url
+        .get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+    let redirect = if is_https { "=https" } else { "=http,https" };
+    let mut arguments = vec![
+        "-fsSL",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        redirect,
+        "--max-time",
+        "300",
+    ];
+    arguments.extend(extra);
+    arguments.push(url);
+    arguments
 }

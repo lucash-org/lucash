@@ -47,16 +47,18 @@ fn a_script_without_imports_has_no_dependencies() {
 }
 
 #[test]
-fn a_package_import_depends_on_the_lockfile_of_the_project() {
+fn a_package_import_depends_on_the_lockfile_and_the_lucash_toml_of_the_project() {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join("lucash.toml"), "").unwrap();
     let real = fs::canonicalize(directory.path()).unwrap();
     let source = "import { retry } from \"gh:acme/retry@^1\"\n";
+    let mut expected = vec![
+        real.join("lucash.lock"),
+        directory.path().join("lucash.toml"),
+    ];
+    expected.sort();
 
-    assert_eq!(
-        dependencies_of(directory.path(), source),
-        vec![real.join("lucash.lock")]
-    );
+    assert_eq!(dependencies_of(directory.path(), source), expected);
 }
 
 #[test]

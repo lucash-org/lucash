@@ -82,8 +82,8 @@ fn each_value_of_a_bash_associative_array_converts_to_its_field() {
 }
 
 #[test]
-fn an_empty_bash_array_is_null() {
-    assert_eq!(shell("null", &Value::Array(Vec::new())), Some(Value::Null));
+fn an_empty_bash_array_is_not_null() {
+    assert_eq!(shell("null", &Value::Array(Vec::new())), None);
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::ast::{
     Command, CommandPrefixOrSuffixItem, CompoundCommand, CompoundListItem, SimpleCommand,
+    SourceLocation,
 };
 use lucash_syntax::{TypedFunction, types::Type};
 
@@ -11,19 +12,39 @@ use crate::{
     aliases::Aliases,
     calls::Found,
     strict::{DECLARATION_COMMANDS, assigned_name},
+    words,
 };
 
-/// Returns each name that the program declares only with the type `number`.
-/// A name with one other declaration anywhere in the file is not a number.
-pub fn number_names<'program>(
-    found: &Found<'program>,
-    functions: &[TypedFunction],
-    aliases: &Aliases,
-) -> BTreeSet<&'program str> {
+/// A declaration of a name: a declaration command, a typed parameter, or
+/// the name of a `for` loop.
+pub struct Declaration<'program> {
+    /// The name.
+    pub name: &'program str,
+    /// `true` if the declaration gives the type `number` or `integer`.
+    pub is_number: bool,
+    /// The byte offsets of the start and the end of the declaration.
+    pub bytes: Option<(usize, usize)>,
+    /// The command of the declaration. A loop has no command.
+    pub command: Option<&'program SimpleCommand>,
+    /// The bash half of a typed declaration of two commands, which makes
+    /// the variable (see [`crate::pairs`]).
+    pub bash_half: Option<&'program SimpleCommand>,
+    /// `false` for the bash command of a typed declaration, such as
+    /// `local count` before `__lucash_type`: the call of `__lucash_type` on
+    /// its line gives the type.
+    pub gives_type: bool,
+}
+
+/// Returns each name that the declarations give only the type `number`. A
+/// name with one other declaration is not a number.
+pub fn only_numbers<'program>(declarations: &[Declaration<'program>]) -> BTreeSet<&'program str> {
     let mut only_numbers: BTreeMap<&str, bool> = BTreeMap::new();
-    for (name, is_number) in declarations(found, functions, aliases) {
-        let entry = only_numbers.entry(name).or_insert(true);
-        *entry = *entry && is_number;
+    for declaration in declarations
+        .iter()
+        .filter(|declaration| declaration.gives_type)
+    {
+        let entry = only_numbers.entry(declaration.name).or_insert(true);
+        *entry = *entry && declaration.is_number;
     }
     only_numbers
         .into_iter()
@@ -38,61 +59,59 @@ pub fn block_names<'program>(
 ) -> BTreeSet<&'program str> {
     parameter_bindings(found, functions)
         .into_iter()
-        .flat_map(|(binding, types)| declared_names(binding).into_iter().zip(types.iter()))
+        .flat_map(|(binding, types)| {
+            declared_names(suffix_items(binding))
+                .into_iter()
+                .zip(types.iter())
+        })
         .filter(|(_name, type_name)| *type_name == lucash_syntax::BLOCK_TYPE)
         .map(|(name, _type_name)| name)
         .collect()
 }
 
-fn declarations<'program>(
+/// Returns each declaration of a program.
+pub fn declarations<'program>(
     found: &Found<'program>,
     functions: &[TypedFunction],
     aliases: &Aliases,
-) -> Vec<(&'program str, bool)> {
+) -> Vec<Declaration<'program>> {
     let bindings = parameter_bindings(found, functions);
-    let typed = crate::typed_names::typed_names(found);
-    let commands = found.commands.iter().flat_map(|command| {
+    let pairs = crate::pairs::pairs(found);
+    let pairs = &pairs;
+    let commands = found.commands.iter().flat_map(move |command| {
         let parameter_types = bindings
             .iter()
             .find(|(binding, _types)| std::ptr::eq(*binding, *command))
             .map(|(_binding, types)| *types);
-        let typed_here = typed_on_line(command, &typed);
+        let bytes = command
+            .location()
+            .map(|span| (span.start.byte_offset, span.end.byte_offset));
         command_declarations(command, parameter_types, aliases)
             .into_iter()
-            .filter(move |(name, _is_number)| !typed_here.contains(name))
+            .map(move |(name, is_number)| Declaration {
+                name,
+                is_number,
+                bytes,
+                command: Some(*command),
+                bash_half: crate::pairs::bash_half(pairs, command),
+                gives_type: !crate::pairs::is_bash_half(pairs, command, name),
+            })
     });
-    let loops = found
-        .loops
-        .iter()
-        .map(|clause| (clause.variable_name.as_str(), false));
+    let loops = found.loops.iter().map(|clause| Declaration {
+        name: clause.variable_name.as_str(),
+        is_number: false,
+        bytes: Some((clause.loc.start.byte_offset, clause.loc.end.byte_offset)),
+        command: None,
+        bash_half: None,
+        gives_type: true,
+    });
     commands.chain(loops).collect()
 }
 
-/// Returns the names that a typed declaration types on the line of a plain
-/// declaration command, such as `local count=0` before `__lucash_type`. The
-/// type of `__lucash_type` counts, and the plain command does not.
-fn typed_on_line<'program>(
-    command: &SimpleCommand,
-    typed: &[crate::typed_names::TypedName<'program>],
-) -> Vec<&'program str> {
-    let is_plain = command
-        .word_or_name
-        .as_ref()
-        .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()));
-    let line = command
-        .word_or_name
-        .as_ref()
-        .and_then(|name| name.loc.as_ref())
-        .map(|span| span.start.line);
-    typed
-        .iter()
-        .filter(|entry| is_plain && Some(entry.line) == line)
-        .map(|entry| entry.name)
-        .collect()
-}
-
 /// Returns the `local` command that binds the parameters of each typed
-/// function, with the types of the parameters.
+/// function, with the types of the parameters. A function without
+/// parameters has no such command, so its first command is code of the
+/// file.
 pub fn parameter_bindings<'program, 'functions>(
     found: &Found<'program>,
     functions: &'functions [TypedFunction],
@@ -101,7 +120,8 @@ pub fn parameter_bindings<'program, 'functions>(
         .functions
         .iter()
         .filter_map(|definition| {
-            let function = crate::generated::typed_function(functions, &definition.fname.value)?;
+            let function = crate::generated::signature_of(found, functions, definition)
+                .filter(|function| !function.parameter_types.is_empty())?;
             let binding = first_command(&definition.body.0)?;
             Some((binding, function.parameter_types.as_slice()))
         })
@@ -124,10 +144,12 @@ fn command_declarations<'program>(
     parameter_types: Option<&[String]>,
     aliases: &Aliases,
 ) -> Vec<(&'program str, bool)> {
-    let names = declared_names(command);
     if let Some(types) = parameter_types {
         let are_numbers = types.iter().map(|type_name| is_numeric(type_name, aliases));
-        return names.into_iter().zip(are_numbers).collect();
+        return declared_names(suffix_items(command))
+            .into_iter()
+            .zip(are_numbers)
+            .collect();
     }
     let Some(command_name) = &command.word_or_name else {
         return Vec::new();
@@ -135,14 +157,24 @@ fn command_declarations<'program>(
     if command_name.value == "__lucash_declare" || command_name.value == "__lucash_type" {
         return lucash_declaration(command, aliases).into_iter().collect();
     }
-    if DECLARATION_COMMANDS.contains(&command_name.value.as_str()) {
-        return names.into_iter().map(|name| (name, false)).collect();
+    let Some((name, items)) = words::invocation_items(command) else {
+        return Vec::new();
+    };
+    if DECLARATION_COMMANDS.contains(&words::literal(name).as_str()) {
+        return declared_names(items)
+            .into_iter()
+            .map(|declared| (declared, false))
+            .collect();
     }
     Vec::new()
 }
 
-fn declared_names(command: &SimpleCommand) -> Vec<&str> {
-    suffix_items(command)
+/// Returns the names of the items of a declaration command.
+pub fn declared_names<'program>(
+    items: impl IntoIterator<Item = &'program CommandPrefixOrSuffixItem>,
+) -> Vec<&'program str> {
+    items
+        .into_iter()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))

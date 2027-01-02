@@ -157,15 +157,23 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 
+A strict or strong file cannot write the names of the code that lucash makes, such as `__lucash_type`, `__lucash_declare`, or a name that starts with `__lucash_value_`, `__lucash_body_`, or `__lucash_block_`. `lsc` reads the source as bash can join it: it joins a line that ends in an odd number of `\` outside a comment with the next line, and it removes each quote and backslash, also in `"$( … )"`. `lsc` trusts that code, so a file must not look like it. A `#` line is a comment and can name them only where a command starts, outside quotes and heredocs; a `#` line in a word, such as inside `${ … }`, is scanned like other text.
+
 #### 2.4.3 Strong rules
 
-- No `eval`, and no `source` or `.`, also after `builtin` or `command`. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
+- No `eval`, and no `source` or `.`, also after `builtin`, `command`, or `exec`. In a subshell, `exec eval` runs the `eval` builtin. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
+- No `alias`. With `shopt -s expand_aliases`, an alias can give a fixed name to `eval`. Use a function.
+- Each word that names a command is plain text: the first word, and after `builtin`, `command`, or `exec`, each of their options and the command name. A process substitution in that place, as in `command <(…) args`, is an error, because bash runs its path as the command. The value of `exec -a NAME`, also in the form `-aNAME`, names the command: a value that can give exactly one word is used as the command name, while a value that can give zero words or more than one word is itself the command name and must be plain text. Thus `exec -a "$name" echo` and `exec -a 'a b' echo` are allowed, while `{a,eval}`, `*`, `"$@"`, and the attached form `-a"$name"` are errors. Plain text has only letters, digits, and `_ . / + : @ % , -`, or it is a path that starts with `~/`, or it is `[` alone. Bash runs such a word as it is.
+  - Quotes, `\`, `$'…'` and `$"…"` quotes, a brace expansion, a pattern, and a `~` alone are errors in these words. Each of `'eval'`, `ev$'\x61'l`, `ev{a..a}l`, `e?al`, `command -{p..p} eval`, and `~` after `HOME=eval` can run `eval`.
+  - A value in these quotes is allowed, as in `local tab: string = $'\t'`.
+- Each word of `local`, `declare`, `typeset`, `readonly`, or `export` is a plain option such as `-rx`, a plain name, or an assignment to a plain name with no `[`, such as `count=5`. Bash expands the other words before the command reads them, so `declare -r "$flag" ref`, `local -r "count=a b"`, and `local -a count[=]` are errors.
 - No unquoted expansion that can split into words. The rule applies to each argument of a command, to the word list of `for … in`, and to the target of a redirect such as `> $log`. A here-string does not split. A `number` cannot split, so these expansions need no quotes:
   - `$name` and `${name}`, if the file declares `name` only as a `number`, with `var`, `const`, or a typed parameter.
+  - In a function, `$name` and `${name}`, if each declaration of `name` in the function gives a `number`, and a command of the function body that always runs declares it before the read. On one line, the declaration command must end before the read starts. A typed parameter counts. Such a local name hides the declarations of `name` in the file and in other functions. A declaration in a branch, a loop, a pipeline, or the background does not always run, so a read after it keeps the rule of the file. A name that the function does not declare also keeps the rule of the file, because the function can read it from the function that calls it. A declaration in a function that the body defines belongs to that inner function. A read in a command substitution has the names at the start of the word that holds it, without each name that the text of the substitution declares. A typed declaration of two commands, such as `local count=$(…)` and the call that attaches the type, always runs only if both commands do. A function that the file defines again has the signature of its own definition, also the body of a function with an `ensures` clause.
   - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
 - An expansion in an assignment does not split, so `x=$y` and `local x=$y` need no quotes. In `echo x=$y`, the word `x=$y` is an argument, so it needs quotes.
 - No unquoted expansion in a pattern: the right side of `==`, `=`, or `!=` in `[[ … ]]`, and a `case` pattern. Bash does not split these words, but it matches the expansion as a pattern. The right side of `=~` is a regular expression, so it is allowed.
-- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed, because the runtime checked that it names a function.
+- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A path that starts with `~/` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed as the first word, because the runtime checked that it names a function. After `builtin`, `command`, or `exec` it is an error: bash runs a builtin or external command of that name instead of the function, such as `eval`.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
 - No read of a name that the file does not set (section 2.4.8).
 - The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
@@ -183,11 +191,19 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 "$tool" run
 ```
 
+An agent can also add the comment to get past an error. To stop that, set `allow-expect-error = false` in the `[types]` table of `lucash.toml`. In that project, each comment is an error, and it allows no error. The value must be `true` or `false`, and the default is `true`.
+
+```toml
+[types]
+level = "strong"
+allow-expect-error = false
+```
+
 #### 2.4.5 Cost
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
 - The cache keeps only a check that passed. A file with errors gets a check on each run.
-- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, also through another module, the declaration file of each module, the module, the declaration file, and the manifest of each WebAssembly extension, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- The key of an entry is the lucash version, the level, the path of the file, the path of the `lucash.toml` of its project, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, also through another module, the declaration file of each module, the module, the declaration file, and the manifest of each WebAssembly extension, the `lucash.toml` of the project, and `lucash.lock` for a package import. A missing file counts as `missing`.
 - An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
 - The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.
@@ -904,6 +920,8 @@ Expressions occur:
 | Record | Empty text, as for a bash associative array | One word per value | The value | JSON object |
 
 - An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
+- A `const` or `var` with the value `null` is a bash variable without a value. An empty array is an empty bash array, so `null` and `[]` stay apart. A bash assignment, such as `port=80` after `var port: number | null = null`, gives the variable a value.
+- A typed variable without a value is `null` only if its type takes `null`. After `declare name: string`, `name` has no value, `${name@J}` gives `null`, and `export name` gives a child process no value, as in bash. An empty array is never `null`, also when `null` comes first in a union such as `null | number[]`.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
   - It gives the JSON text of the whole variable, as compact JSON on one line. The keys of a record come in sorted order.
   - A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.
@@ -1452,7 +1470,7 @@ The proxy keeps each published version of a `gh:` package available, even after 
 
 - On the first request for a version, the proxy fetches the tag from the git host, stores the archive, and never changes it after that.
 - The proxy knows a module after its first fetch of a version of the module. A search term has 1 to 100 letters, digits, `.`, `_`, `-`, and `/`, and case does not matter. The search does not ask GitHub.
-- `gh:` specifiers use the proxy by default. The `tar` command unpacks the archive without its top folder, and the files then take the same path into the cache as a git fetch. Thus the hash (section 10.3.2) is the same.
+- `gh:` specifiers use the proxy by default. Lucash unpacks the archive itself, without its top folder, and needs no `tar` command. It writes only the regular files and the folders, keeps the executable bit, and skips symlinks, hard links, and special files. A path that is absolute, that has `..` or a backslash, or that the system reads as more than plain names, such as `C:` on Windows, is an error. A header with a wrong checksum, a number field that is not octal, and a pax header whose record lengths are wrong are errors too. Each pax record ends where its length says, so a value can hold a newline. The files then take the same path into the cache as a git fetch. Thus the hash (section 10.3.2) is the same.
 - `LUCASH_PROXY=<url>` names another proxy, and `LUCASH_PROXY=direct` fetches from the git host. `git:` specifiers always fetch with git.
 - `LUCASH_PRIVATE` lists the private sources: globs over `host/path`, with commas between them, for example `github.com/acme/*`. A glob matches the start of a source, one part for each `/`. `*` matches any characters in one part, and case does not matter. A private source never uses the proxy or the checksum log.
 - Lucash gets each URL with `curl -fsSL`, only over `http` and `https`. A 404 answer means that the proxy or the log does not have the item.
